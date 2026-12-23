@@ -54,6 +54,15 @@ def resolve_bgm_segments(
             elif (bgm_root / explicit).is_file():
                 chosen = bgm_root / explicit
 
+        # Auto-discover Phase -1 cloud-generated ACE-Step BGM in works/<id>/bgm/<seg_id>.wav
+        if chosen is None and provider == "colab_acestep":
+            seg_id = seg.get("id", "")
+            for ext in (".wav", ".mp3", ".flac"):
+                cand = work_dir / "bgm" / f"{seg_id}{ext}"
+                if cand.is_file():
+                    chosen = cand
+                    break
+
         if chosen is None and provider == "local_catalog" and tracks:
             ranked = sorted(
                 tracks,

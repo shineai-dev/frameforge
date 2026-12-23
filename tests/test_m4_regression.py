@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT / "skills" / "frameforge-director"
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
+from bgm_matcher import resolve_bgm_segments
 from comfy_client import ComfyClient
 from official_proxy_runner import compute_resume_skips
 from cu_report import write_cost_report
@@ -28,10 +29,51 @@ class TestM4Regression(unittest.TestCase):
         self.assertTrue(txt.startswith("---\nname: frameforge-director\n"))
         self.assertIn("Gate 0", txt)
         self.assertIn("Gate 2A", txt)
+        self.assertIn("Gate 3.2", txt)
         self.assertIn("Gate 3.5", txt)
+        self.assertIn("run_bgm.py", txt)
         self.assertIn("official_proxy_runner.py", txt)
         skills_json = json.loads((ROOT / ".agents" / "skills.json").read_text(encoding="utf-8"))
         self.assertEqual(skills_json.get("entries"), [{"path": "skills"}])
+
+    def test_phase_minus1_acestep_bgm_resolution_and_tab3_preview(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "bgm_work"
+            (work / "bgm").mkdir(parents=True)
+            (work / "bgm" / "bgm_01.wav").write_bytes(b"RIFF0000WAVE")
+            sb = {
+                "version": "1.0",
+                "work_id": "bgm-work",
+                "title": "Phase -1 BGM 测试",
+                "resolution": {"width": 720, "height": 1280, "fps": 24},
+                "audio": {"mode": "native_h3", "subtitles": True},
+                "bgm_segments": [
+                    {
+                        "id": "bgm_01",
+                        "shots": ["shot_01"],
+                        "provider": "colab_acestep",
+                        "mood": ["upbeat", "comedy"],
+                        "description": "playful orchestral brass",
+                    }
+                ],
+                "shots": [
+                    {"id": "shot_01", "duration_sec": 6, "video_provider": "colab_h3", "prompt": "p1"}
+                ],
+            }
+            (work / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+            (work / "state.json").write_text(
+                json.dumps({"phase": "audio_review", "bgm": {"bgm_01": {"status": "done", "elapsed_sec": 9.4}}}),
+                encoding="utf-8",
+            )
+            resolved = resolve_bgm_segments(sb, work)
+            self.assertEqual(resolved[0]["status"], "ready")
+            self.assertTrue(resolved[0]["resolved_path"].endswith("bgm_01.wav"))
+
+            studio = build_studio_html(work, default_tab="progress")
+            html_txt = studio.read_text(encoding="utf-8")
+            self.assertIn("Phase -1", html_txt)
+            self.assertIn("../bgm/bgm_01.wav", html_txt)
+            self.assertIn("9.4s", html_txt)
 
     def test_vertical_9x16_ass_sizing_and_cjk_wrapping(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

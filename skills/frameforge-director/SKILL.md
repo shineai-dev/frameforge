@@ -114,6 +114,23 @@ After user confirms:
 ### Optional Local Parallel Subagent Editing
 - If multiple shots require complex `edit_prompt` post-editing, Remotion/HyperFrames motion graphics, or custom overlays, **present the shot task list and ask user consent first** before spawning parallel subagents (each isolated to `works/<work_id>/shots/shot_XX/`).
 
+### Phase -1 (Parallel BGM) → Phase 0 (Voice) → Gate 3.2 (2-Min Audio Hot-Review) → Phase 1 (Shots)
+Whenever a work needs **Phase -1 AI BGM (`bgm_segments[].provider == "colab_acestep"`)** OR **Phase 0 Voice Bootstrap (`cast[].voice_provider == "bootstrap_first"` with no local wav)**:
+1. **Overlap Phase -1 BGM with Step B1 H3 Model Download (0s extra wall time)**:
+   - After Step A clones `/content/ComfyUI`, run `upload --phase audio` right away.
+   - If any `colab_acestep` BGM segment is needed, launch `/content/ff_work/run_bgm.py` in a short-lived subprocess **in parallel while Step B1 downloads the 37 GB MiniMax-H3 models** (network I/O overlaps GPU BGM generation; once `run_bgm.py` exits, Linux/CUDA reclaims 100% VRAM before ComfyUI loads MiniMax-H3!).
+2. **Run Phase 0 Voice Bootstrap (`--phase audio`)**:
+   - After Step B2 starts ComfyUI, launch `/content/ff_work/run_local.py` (with `phase="audio"`) and `sync` — downloads all generated `bgm/<seg_id>.wav` and `cast/<cid>_voice.wav` locally and refreshes `output/studio.html` (**Tab 3** now plays both Phase -1 BGM and Phase 0 Voices live!).
+3. **Gate 3.2: Audio Hot-Review Window (Max 2-Min Auto-Continue)**:
+   - Notify the user that Phase -1 BGM and/or Phase 0 Voice anchors are ready to preview in **Tab 3**, and schedule a **2-minute auto-continue timer**:
+     `schedule(DurationSeconds: 120, TimerCondition: "any", Prompt: "Gate 3.2 2-minute audio hot-review timeout reached: automatically proceed to Phase 1 video shot rendering")`
+   - **If 2 minutes pass with no reply** → timer fires → **automatically proceed to Phase 1** (`upload --phase shots` → launch `run_local.py` → `sync`).
+   - **If user replies "继续 / 没问题"** → immediately proceed to Phase 1.
+   - **If user replies "再等 X 分钟"** → reschedule timer for X minutes.
+   - **If user requests BGM or voice changes** → update `bgm_segments` description/mood or `cast.voice_prompt`/`voice_sample_line` → hot-reroll ONLY the target audio (`upload --phase audio --only-bgm <seg_id>` or `--only-voice <cid>` → launch `run_local.py` → `sync`) → refresh Tab 3 → **re-enter Gate 3.2** (another 2-min window).
+4. **Phase 1 Video Shot Rendering (`--phase shots`)**:
+   - Run `upload --phase shots` (reusing all approved `bgm/*.wav` and `cast/*_voice.wav`), launch `run_local.py`, and run `sync` to pull every completed shot live into Tab 3.
+
 ---
 
 ## Gate 3.5: Pre-Shutdown Hot Review & Warm Reroll Window (Max 5-Min Auto-Timeout)

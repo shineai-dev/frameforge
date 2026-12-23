@@ -31,8 +31,115 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 from preview import build_studio_html
 from video_md import validate_storyboard
 
+REMOTE_BGM_RUNNER_TEMPLATE = r'''
+"""Standalone Phase -1 ACE-Step 1.5 BGM worker (runs in its own short-lived process).
+
+Designed to run on L4 in parallel while Step B1 downloads the 37 GB MiniMax-H3 models,
+then exit cleanly so Linux/CUDA reclaims 100% VRAM before ComfyUI loads MiniMax-H3.
+"""
+import json, random, subprocess, sys, time
+from pathlib import Path
+
+WORK = Path("/content/ff_work")
+BGM_OUT = WORK / "bgm"
+BGM_OUT.mkdir(parents=True, exist_ok=True)
+STATE_PATH = WORK / "state.json"
+
+cfg = json.loads((WORK / "job_config.json").read_text(encoding="utf-8"))
+sb = json.loads((WORK / "storyboard.json").read_text(encoding="utf-8"))
+only_bgm = set(cfg.get("only_bgm") or [])
+override_seed = cfg.get("override_seed")
+phase_mode = cfg.get("phase", "all")
+
+state = json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.is_file() else {}
+state.setdefault("bgm", {})
+state.setdefault("voices", {})
+state.setdefault("shots", {})
+state["phase"] = "bgm_gen"
+if phase_mode == "bgm":
+    state["done"] = False
+    state["error"] = ""
+
+def save():
+    STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+save()
+
+shot_dur_map = {s["id"]: float(s.get("duration_sec", 6.0)) for s in sb.get("shots", [])}
+acestep_segs = [
+    seg for seg in sb.get("bgm_segments", [])
+    if seg.get("provider") == "colab_acestep"
+    and (not only_bgm or seg["id"] in only_bgm)
+]
+
+if not acestep_segs:
+    if phase_mode == "bgm":
+        state["phase"] = "bgm_done"
+        state["done"] = True
+        save()
+    sys.exit(0)
+
+try:
+    try:
+        from acestep.pipeline_ace_step import ACEStepPipeline
+    except ImportError:
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-q", "git+https://github.com/ace-step/ACE-Step.git"],
+            check=True,
+        )
+        from acestep.pipeline_ace_step import ACEStepPipeline
+
+    pipe = ACEStepPipeline(checkpoint_dir="/content/acestep_ckpt", dtype="bfloat16", cpu_offload=False)
+    for seg in acestep_segs:
+        sid = seg["id"]
+        dst = BGM_OUT / f"{sid}.wav"
+        if dst.is_file() and sid not in only_bgm and not cfg.get("force"):
+            state["bgm"][sid] = {"status": "reused", "remote_file": f"content/ff_work/bgm/{sid}.wav"}
+            save()
+            continue
+
+        covered_dur = sum(shot_dur_map.get(sh, 6.0) for sh in seg.get("shots", []))
+        target_dur = max(12.0, min(180.0, covered_dur + 4.0))
+        moods = ", ".join(seg.get("mood") or [])
+        desc = (seg.get("description") or "").strip()
+        prompt = f"instrumental background music, no vocals, {moods}, {desc}".strip(", ")
+        seed = int(override_seed) if override_seed is not None else random.randint(0, 2**31 - 1)
+
+        state["bgm"][sid] = {"status": "running", "seed": seed, "duration_sec": round(target_dur, 1)}
+        save()
+        t0 = time.time()
+        pipe(
+            audio_duration=target_dur,
+            prompt=prompt,
+            lyrics="[inst]",
+            infer_step=27,
+            guidance_scale=12.0,
+            manual_seeds=[seed],
+            save_path=str(dst),
+        )
+        state["bgm"][sid] = {
+            "status": "done",
+            "seed": seed,
+            "duration_sec": round(target_dur, 1),
+            "elapsed_sec": round(time.time() - t0, 1),
+            "remote_file": f"content/ff_work/bgm/{sid}.wav",
+        }
+        save()
+
+    if phase_mode == "bgm":
+        state["phase"] = "bgm_done"
+        state["done"] = True
+        save()
+except Exception as e:
+    state["error"] = f"BGM error: {e}"
+    if phase_mode == "bgm":
+        state["done"] = True
+    save()
+    raise
+'''.lstrip()
+
 REMOTE_RUNNER_TEMPLATE = r'''
-import copy, json, random, shutil, subprocess, time, urllib.request
+import copy, json, random, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 WORK = Path("/content/ff_work")
@@ -45,11 +152,22 @@ sb = json.loads((WORK / "storyboard.json").read_text(encoding="utf-8"))
 wf_ref_tpl = json.loads((WORK / "h3_ref2va.json").read_text(encoding="utf-8"))
 wf_ext_tpl = json.loads((WORK / "h3_motion_extend.json").read_text(encoding="utf-8"))
 
+phase_mode = cfg.get("phase", "all")  # all | bgm | audio | shots
 only_shots = set(cfg.get("only_shots") or [])
+only_voices = set(cfg.get("only_voices") or [])
+only_bgm = set(cfg.get("only_bgm") or [])
 override_seed = cfg.get("override_seed")
 skip_shots = set(cfg.get("skip_shots") or [])
 
-state = {"phase": "init", "done": False, "error": "", "voices": {}, "shots": {}}
+prev_state = json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.is_file() else {}
+state = {
+    "phase": "init",
+    "done": False,
+    "error": "",
+    "bgm": prev_state.get("bgm", {}),
+    "voices": prev_state.get("voices", {}),
+    "shots": prev_state.get("shots", {}),
+}
 def save():
     STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 save()
@@ -113,65 +231,93 @@ def run_comfy_prompt(wf):
 
 prev_mp4 = None
 try:
-    # ---------- Phase 0: Clean Soundproof Studio Voice Bootstrap ----------
-    state["phase"] = "voice_bootstrap"
-    save()
-    for c in sb.get("cast", []):
-        cid = c["id"]
-        vp = c.get("voice_provider", "bootstrap_first")
-        if vp == "none":
-            continue
-        v_in = COMFY_IN / f"{cid}_voice.wav"
-        if v_in.is_file():
-            state["voices"][cid] = {"status": "reused", "name": c.get("name", cid)}
+    # ---------- Phase -1: AI Segmented/Global BGM (isolated subprocess -> 100% VRAM reclaimed) ----------
+    if phase_mode in ("all", "bgm", "audio"):
+        needs_bgm = [
+            seg for seg in sb.get("bgm_segments", [])
+            if seg.get("provider") == "colab_acestep"
+            and (not only_bgm or seg["id"] in only_bgm)
+            and (not (WORK / "bgm" / f"{seg['id']}.wav").is_file() or seg["id"] in only_bgm)
+        ]
+        if needs_bgm and (WORK / "run_bgm.py").is_file():
+            subprocess.run([sys.executable, "-u", str(WORK / "run_bgm.py")], check=True)
+            refreshed = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            state["bgm"] = refreshed.get("bgm", state["bgm"])
             save()
-            continue
-        if vp != "bootstrap_first":
-            continue
-        c_img = f"{cid}.jpg"
-        if not (COMFY_IN / c_img).is_file():
-            continue
-        voice_desc = c.get("voice_prompt") or f"distinctive clear expressive character voice matching {c.get('description', c.get('name', cid))}"
-        sample_line = c.get("voice_sample_line") or f"大家好，我是{c.get('name', cid)}，这是我的专属试音，今天一切准备就绪！"
-        lang_hint = "English" if all(ord(ch) < 128 for ch in sample_line) else "Chinese"
-        v_prompt = (
-            "integrated_multimodal_description:\n"
-            "Global visual direction:\n"
-            f"Creative intent: Clean voice-anchoring recording for {c.get('name', cid)} inside a dead-silent soundproof recording studio.; "
-            "Look: Static clean medium portrait, minimal movement, pure focus on crisp vocal delivery.\n"
-            "Timeline:\n"
-            f"[Shot 1, 0.0-4.0s]; The character speaks clearly and naturally in a quiet soundproof vocal booth with zero background noise.; "
-            f"Sound: Pure, crystal-clear {voice_desc} speaking clearly in {lang_hint}: '{sample_line}'\n"
-            "overall_soundscape:\nDead-silent studio room tone with zero ambient noise.\n"
-            "non_diegetic_music:\nNone."
-        )
-        v_shot = {
-            "id": f"voice_{cid}",
-            "h3_mode": "ref2va",
-            "duration_sec": 4,
-            "megapixels": 0.1,
-            "prompt": v_prompt,
-            "seed": -1,
-        }
-        v_wf, v_seed = build_wf(v_shot, c_img, [], [])
-        state["voices"][cid] = {"status": "running", "name": c.get("name", cid), "seed": v_seed}
+    if phase_mode == "bgm":
+        state["phase"] = "bgm_done"
+        state["done"] = True
         save()
-        vt0 = time.time()
-        v_mp4 = run_comfy_prompt(v_wf)
-        v_work = WORK / f"{cid}_voice.wav"
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(v_mp4), "-vn", "-ac", "1", "-ar", "24000", str(v_in)],
-            check=True, capture_output=True,
-        )
-        shutil.copy2(str(v_in), str(v_work))
-        state["voices"][cid] = {
-            "status": "done",
-            "name": c.get("name", cid),
-            "seed": v_seed,
-            "elapsed_sec": round(time.time() - vt0, 1),
-            "remote_file": f"content/ff_work/{cid}_voice.wav",
-        }
+        sys.exit(0)
+
+    # ---------- Phase 0: Clean Soundproof Studio Voice Bootstrap ----------
+    if phase_mode in ("all", "audio") and not (only_bgm and not only_voices):
+        state["phase"] = "voice_bootstrap"
         save()
+        for c in sb.get("cast", []):
+            cid = c["id"]
+            if only_voices and cid not in only_voices:
+                continue
+            vp = c.get("voice_provider", "bootstrap_first")
+            if vp == "none":
+                continue
+            v_in = COMFY_IN / f"{cid}_voice.wav"
+            if v_in.is_file() and cid not in only_voices:
+                state["voices"][cid] = {"status": "reused", "name": c.get("name", cid)}
+                save()
+                continue
+            if vp != "bootstrap_first":
+                continue
+            c_img = f"{cid}.jpg"
+            if not (COMFY_IN / c_img).is_file():
+                continue
+            voice_desc = c.get("voice_prompt") or f"distinctive clear expressive character voice matching {c.get('description', c.get('name', cid))}"
+            sample_line = c.get("voice_sample_line") or f"大家好，我是{c.get('name', cid)}，这是我的专属试音，今天一切准备就绪！"
+            lang_hint = "English" if all(ord(ch) < 128 for ch in sample_line) else "Chinese"
+            v_prompt = (
+                "integrated_multimodal_description:\n"
+                "Global visual direction:\n"
+                f"Creative intent: Clean voice-anchoring recording for {c.get('name', cid)} inside a dead-silent soundproof recording studio.; "
+                "Look: Static clean medium portrait, minimal movement, pure focus on crisp vocal delivery.\n"
+                "Timeline:\n"
+                f"[Shot 1, 0.0-4.0s]; The character speaks clearly and naturally in a quiet soundproof vocal booth with zero background noise.; "
+                f"Sound: Pure, crystal-clear {voice_desc} speaking clearly in {lang_hint}: '{sample_line}'\n"
+                "overall_soundscape:\nDead-silent studio room tone with zero ambient noise.\n"
+                "non_diegetic_music:\nNone."
+            )
+            v_shot = {
+                "id": f"voice_{cid}",
+                "h3_mode": "ref2va",
+                "duration_sec": 4,
+                "megapixels": 0.1,
+                "prompt": v_prompt,
+                "seed": int(override_seed) if (override_seed is not None and cid in only_voices) else -1,
+            }
+            v_wf, v_seed = build_wf(v_shot, c_img, [], [])
+            state["voices"][cid] = {"status": "running", "name": c.get("name", cid), "seed": v_seed}
+            save()
+            vt0 = time.time()
+            v_mp4 = run_comfy_prompt(v_wf)
+            v_work = WORK / f"{cid}_voice.wav"
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(v_mp4), "-vn", "-ac", "1", "-ar", "24000", str(v_in)],
+                check=True, capture_output=True,
+            )
+            shutil.copy2(str(v_in), str(v_work))
+            state["voices"][cid] = {
+                "status": "done",
+                "name": c.get("name", cid),
+                "seed": v_seed,
+                "elapsed_sec": round(time.time() - vt0, 1),
+                "remote_file": f"content/ff_work/{cid}_voice.wav",
+            }
+            save()
+
+    if phase_mode == "audio":
+        state["phase"] = "audio_review"
+        state["done"] = True
+        save()
+        sys.exit(0)
 
     # ---------- Phase 1: Shot Rendering ----------
     state["phase"] = "shot_render"
@@ -289,6 +435,9 @@ def upload_job(
     only_shots: list[str] | None = None,
     force: bool = False,
     override_seed: int | None = None,
+    phase: str = "all",
+    only_bgm: list[str] | None = None,
+    only_voices: list[str] | None = None,
 ) -> dict[str, Any]:
     sb_path = work_dir / "storyboard.json"
     sb = json.loads(sb_path.read_text(encoding="utf-8"))
@@ -296,12 +445,25 @@ def upload_job(
     if errs:
         raise ValueError("Invalid storyboard.json:\n- " + "\n- ".join(errs))
 
-    try:
-        proxy_put_json(base, token, "content/ff_work", {"type": "directory"})
-    except Exception:
-        pass
+    for d in ("content/ff_work", "content/ff_work/bgm"):
+        try:
+            proxy_put_json(base, token, d, {"type": "directory"})
+        except Exception:
+            pass
 
     uploaded: list[str] = []
+    only_v_set = set(only_voices or [])
+    only_b_set = set(only_bgm or [])
+
+    for seg in sb.get("bgm_segments", []):
+        sid = seg["id"]
+        if seg.get("provider") == "colab_acestep" and sid not in only_b_set and not force:
+            bp = work_dir / "bgm" / f"{sid}.wav"
+            if bp.is_file():
+                brp = f"content/ff_work/bgm/{sid}.wav"
+                proxy_upload_bytes(base, token, brp, bp.read_bytes())
+                uploaded.append(brp)
+
     for c in sb.get("cast", []):
         if c.get("image_path"):
             lp = work_dir / c["image_path"]
@@ -309,10 +471,10 @@ def upload_job(
                 rp = f"content/ComfyUI/input/{c['id']}.jpg"
                 proxy_upload_bytes(base, token, rp, lp.read_bytes())
                 uploaded.append(rp)
-        # Upload pre-existing cast voice anchor (local_file / local_tts / previously bootstrapped wav)
+        # Upload pre-existing cast voice anchor (skip if hot-rerolling this voice)
         vrel = c.get("voice_path") or f"cast/{c['id']}_voice.wav"
         vp = work_dir / vrel
-        if c.get("voice_provider", "bootstrap_first") != "none" and vp.is_file():
+        if c.get("voice_provider", "bootstrap_first") != "none" and c["id"] not in only_v_set and vp.is_file():
             vrp = f"content/ComfyUI/input/{c['id']}_voice.wav"
             proxy_upload_bytes(base, token, vrp, vp.read_bytes())
             uploaded.append(vrp)
@@ -342,23 +504,31 @@ def upload_job(
 
     skips = compute_resume_skips(work_dir, sb, force=force or bool(only_shots))
     job_cfg = {
+        "phase": phase,
         "only_shots": only_shots or [],
+        "only_bgm": only_bgm or [],
+        "only_voices": only_voices or [],
         "skip_shots": skips,
         "override_seed": override_seed,
+        "force": force,
     }
-    fresh_state = {"phase": "queued", "voices": {}, "shots": {}, "done": False}
+    fresh_state = {"phase": "queued", "bgm": {}, "voices": {}, "shots": {}, "done": False}
     for rp, raw in [
         ("content/ff_work/storyboard.json", sb_path.read_bytes()),
         ("content/ff_work/h3_ref2va.json", (SKILL_ROOT / "references" / "h3_ref2va.json").read_bytes()),
         ("content/ff_work/h3_motion_extend.json", (SKILL_ROOT / "references" / "h3_motion_extend.json").read_bytes()),
         ("content/ff_work/job_config.json", json.dumps(job_cfg, ensure_ascii=False, indent=2).encode("utf-8")),
         ("content/ff_work/state.json", json.dumps(fresh_state, ensure_ascii=False).encode("utf-8")),
+        ("content/ff_work/run_bgm.py", REMOTE_BGM_RUNNER_TEMPLATE.encode("utf-8")),
         ("content/ff_work/run_local.py", REMOTE_RUNNER_TEMPLATE.encode("utf-8")),
     ]:
         proxy_upload_bytes(base, token, rp, raw)
         uploaded.append(rp)
 
-    print(f"[OK] Uploaded {len(uploaded)} files to Colab runtime (skip_resume={skips}, only={only_shots or []})")
+    print(
+        f"[OK] Uploaded {len(uploaded)} files to Colab runtime "
+        f"(phase={phase}, skip_resume={skips}, only={only_shots or []}, only_bgm={only_bgm or []}, only_voices={only_voices or []})"
+    )
     return {"uploaded": uploaded, "job_config": job_cfg}
 
 
@@ -389,7 +559,11 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
     sb = json.loads((work_dir / "storyboard.json").read_text(encoding="utf-8"))
     cast_map = {c["id"]: c for c in sb.get("cast", [])}
     state_path = work_dir / "state.json"
-    local_state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"voices": {}, "shots": {}}
+    local_state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"bgm": {}, "voices": {}, "shots": {}}
+    local_state.setdefault("bgm", {})
+    local_state.setdefault("voices", {})
+    local_state.setdefault("shots", {})
+    downloaded_bgm: set[str] = set()
     downloaded_voices: set[str] = set()
     downloaded_shots: set[str] = set()
     last_sig = ""
@@ -404,9 +578,19 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
 
         local_state["phase"] = remote_st.get("phase", local_state.get("phase", ""))
 
+        # Sync Phase -1 AI BGM segments immediately so Tab 3 plays them live
+        for bid, binfo in remote_st.get("bgm", {}).items():
+            local_state["bgm"][bid] = dict(binfo)
+            if binfo.get("status") == "done" and bid not in downloaded_bgm and binfo.get("remote_file"):
+                bdst = work_dir / "bgm" / f"{bid}.wav"
+                bdst.parent.mkdir(parents=True, exist_ok=True)
+                bdst.write_bytes(proxy_get_bytes(base, token, binfo["remote_file"]))
+                downloaded_bgm.add(bid)
+                print(f"[BGM_DOWNLOADED] {bid} -> {bdst.name} ({binfo.get('elapsed_sec')}s)", flush=True)
+
         # Sync Phase 0 cast voice anchors immediately so Tab 3 plays them live
         for cid, vinfo in remote_st.get("voices", {}).items():
-            local_state.setdefault("voices", {})[cid] = dict(vinfo)
+            local_state["voices"][cid] = dict(vinfo)
             if vinfo.get("status") == "done" and cid not in downloaded_voices and vinfo.get("remote_file"):
                 vrel = cast_map.get(cid, {}).get("voice_path") or f"cast/{cid}_voice.wav"
                 vdst = work_dir / vrel
@@ -419,7 +603,7 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
         for sid, info in remote_st.get("shots", {}).items():
             if info.get("status") == "skipped_resume":
                 continue
-            local_state.setdefault("shots", {})[sid] = dict(info)
+            local_state["shots"][sid] = dict(info)
             if info.get("status") == "done" and sid not in downloaded_shots:
                 dst = work_dir / "shots" / sid / "raw.mp4"
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -437,7 +621,10 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
             if remote_st.get("error"):
                 print("[REMOTE_ERROR]", remote_st["error"], flush=True)
                 return 1
-            print(f"[ALL_DONE] {len(downloaded_voices)} voice(s), {len(downloaded_shots)} shot(s) downloaded.", flush=True)
+            print(
+                f"[ALL_DONE] {len(downloaded_bgm)} bgm(s), {len(downloaded_voices)} voice(s), {len(downloaded_shots)} shot(s) downloaded.",
+                flush=True,
+            )
             return 0
 
 
@@ -449,7 +636,10 @@ def main() -> int:
     p_up.add_argument("--work", required=True)
     p_up.add_argument("--base", required=True)
     p_up.add_argument("--token", required=True)
+    p_up.add_argument("--phase", choices=["all", "bgm", "audio", "shots"], default="all")
     p_up.add_argument("--only", nargs="*", default=None)
+    p_up.add_argument("--only-bgm", nargs="*", default=None)
+    p_up.add_argument("--only-voice", nargs="*", default=None)
     p_up.add_argument("--force", action="store_true")
     p_up.add_argument("--seed", type=int, default=None)
 
@@ -461,7 +651,17 @@ def main() -> int:
 
     args = ap.parse_args()
     if args.cmd == "upload":
-        upload_job(Path(args.work), args.base, args.token, only_shots=args.only, force=args.force, override_seed=args.seed)
+        upload_job(
+            Path(args.work),
+            args.base,
+            args.token,
+            only_shots=args.only,
+            force=args.force,
+            override_seed=args.seed,
+            phase=args.phase,
+            only_bgm=args.only_bgm,
+            only_voices=args.only_voice,
+        )
         return 0
     if args.cmd == "sync":
         return sync_loop(Path(args.work), args.base, args.token, poll_sec=args.poll_sec)

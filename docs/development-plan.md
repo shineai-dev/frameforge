@@ -24,9 +24,16 @@
 ### 2.1 视频解析与重制管线（Video Reverse & Remake）
 - **目标**：输入任意参考 MP4 视频，自动完成镜头切分、音轨剥离、逐镜画面与运镜分析，直接反向生成标准 `storyboard.json` + `VIDEO.md`，支持一键换主角、换画风重制并保留原片卡点节奏与原音轨（`audio.mode = source_audio`）。
 - **参考仓库**：`JuneYaooo/rea-video`、`gnipbao/minimax-h3-video-reverse-skill`（基线 Commit 见 [REFERENCES.md](REFERENCES.md)）。
+- **Phase 2.1 实测调研结论（2026-12-23，基于 70 秒无对白纯 BGM 2D 热血动画样片 A/B 对比）**：
+  - **1. 纯确定性算法不可单独依赖**：`rea-video` 在未接入有效 VLM 时（如低吞吐本地模型在 `survey/whole` 多图大图上下文下触发 180s 超时降级），仅靠像素统计会把 100% AI 动画误判为“AI 68% + 实拍 18% + 3D 11% + 代码 3%”（置信度 44.2%），无法直接投产。
+  - **2. 满血 `rea-video`（Agent-as-VLM 闭环）验证跑通**：采用 **`rea-video decompose --no-vlm`（本地切镜 + 物理音轨分轨）→ `rea-video review` → 5 路并行视觉子 Agent 逐镜看图 → `rea-video apply-review`** 路线，约 4–6 分钟（0 GPU CU、0 外部 VLM API 费用）完成 70/70 镜复核，自动改判 24 镜，结论跃升至 **AI 生成 97% + 2D 动画 2% + 代码 1%（实拍误判归零，置信度 71.5%）**；且其工程编排能力极强（自动聚合 MiniMax H3 多镜生成单元 `G1–G8`、30 张首帧基准锚点依赖表、16 段打斗动作驱动切分、21 处毫秒级转场与 `stems/` 物理分轨）。
+  - **3. 原生多模态视频理解 vs 满血 `rea-video` 定位互补**：
+    - **原生多模态直接看片听音**（约 15–20 秒）：全局剧情、文化梗、角色与杂帧排雷（如自动识别并剔除录屏 UI / 自动连播尾帧）极强，适合**快速二创、换主角/换画风并直接生成 FrameForge `storyboard.json`**；
+    - **满血 `rea-video` + 并行视觉子 Agent**（约 4–6 分钟）：毫秒级切镜、转场曲线、物理音轨分轨与动作驱动规划无敌，适合**1:1 高保真复刻、强卡点混剪与商业级拆解**。
+  - **4. 安装与集成注意**：官方仓库须从 `git+https://github.com/JuneYaooo/rea-video.git` 安装（避免与 PyPI 同名无关包冲突）；`apply-review` 融合权重偶有过度信任像素统计的情况（如末尾录屏杂帧仍保留工具原判），编译为 `storyboard.json` 前需由导演 Agent 做一次语义清洗。
 - **待办任务**：
-  - [ ] 实现 `pipeline/video_reverse.py`：PySceneDetect / FFmpeg 精确切镜 + 抽帧 + 音轨分离；
-  - [ ] 接入 VLM 逐镜提示词反推，自动区分实拍 / AI / 代码动画镜头；
+  - [ ] 落地双档拉片模式：**快速二创档**（原生多模态 15 秒直出 `storyboard.json`）与 **高精度复刻档**（`rea-video decompose --no-vlm` → `review` → 并行视觉子 Agent → `apply-review` → 转换器导入 `storyboard.json`）；
+  - [ ] 实现 `rea_out/VIDEO.md` + `stems/music.wav` 到 FrameForge `storyboard.json`（`audio.mode = source_audio`）的自动编译与杂帧裁切；
   - [ ] 在 `studio.html` 增加「原片 vs 重制片」逐镜并排对比模式。
 
 ### 2.2 H5 / 代码视频与科普标注引擎（HyperFrames + Remotion）

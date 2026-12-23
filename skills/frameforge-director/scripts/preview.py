@@ -259,7 +259,42 @@ def build_studio_html(work_dir: Path, default_tab: str = "auto") -> Path:
         """)
     tab2_html = _render_cast_html(work_dir, sb) + f"<h2>Step 2B｜逐镜关键帧审图</h2><div class='grid'>{''.join(kf_cards)}</div>"
 
-    # Tab 3: Production Progress (Phase 0 Voice Bootstrap + Phase 1 Shot Rendering)
+    # Tab 3: Production Progress (Phase -1 BGM + Phase 0 Voice Bootstrap + Phase 1 Shot Rendering)
+    bgm_prog_cards: list[str] = []
+    for seg in sb.get("bgm_segments", []):
+        bid = seg["id"]
+        bst = state.get("bgm", {}).get(bid, {})
+        bprov = seg.get("provider", "local_catalog")
+        bpath = work_dir / "bgm" / f"{bid}.wav"
+        if not bpath.is_file() and seg.get("source"):
+            cand = Path(seg["source"])
+            bpath = cand if cand.is_absolute() else (work_dir / cand)
+        bsrc = rel_from_output(work_dir, bpath)
+        bstatus = bst.get("status") or ("done" if bsrc else "pending")
+        belapsed = bst.get("elapsed_sec")
+        baudio_html = (
+            f"<audio controls style='width:100%;height:34px;margin-top:8px' src='{html.escape(bsrc)}'></audio>"
+            if bsrc
+            else f"<div class='meta' style='margin-top:8px;color:#7c8599'>状态：{html.escape(bstatus)}（Phase -1 生成后自动拉回试听）</div>"
+        )
+        bgm_prog_cards.append(f"""
+        <div class="card">
+          <div class="card-head">
+            <strong>{html.escape(bid)}</strong>
+            <span class="pill">{html.escape(bprov)}</span>
+            <span class="pill status-{html.escape('done' if bstatus in ('done', 'reused') else bstatus)}">{html.escape(bstatus)}</span>
+            {f"<span class='pill'>{belapsed}s</span>" if belapsed is not None else ""}
+          </div>
+          <div class="meta" style="font-size:12px">覆盖分镜：<code>{html.escape(', '.join(seg.get('shots', [])))}</code> ｜ 风格：{html.escape(', '.join(seg.get('mood', [])))} {html.escape(seg.get('description', ''))}</div>
+          {baudio_html}
+        </div>
+        """)
+    phase_bgm_html = (
+        f"<h2>Phase -1｜分段 / 全局 BGM 进度与实时试听</h2><div class='cast-grid'>{''.join(bgm_prog_cards)}</div>"
+        if bgm_prog_cards
+        else ""
+    )
+
     voice_prog_cards: list[str] = []
     for c in sb.get("cast", []):
         cid = c["id"]
@@ -329,6 +364,7 @@ def build_studio_html(work_dir: Path, default_tab: str = "auto") -> Path:
       </div>
     </div>
     <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:{pct}%"></div></div>
+    {phase_bgm_html}
     {phase0_html}
     <h2>Phase 1｜分镜渲染进度与片段预览</h2>
     <div class="grid">{''.join(prog_cards)}</div>
