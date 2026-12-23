@@ -24,11 +24,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+SCRIPTS_DIR = Path(__file__).resolve().parent
+SKILL_ROOT = SCRIPTS_DIR.parent
+sys.path.insert(0, str(SCRIPTS_DIR))
 
-from pipeline.preview import build_studio_html
-from pipeline.video_md import validate_storyboard
+from preview import build_studio_html
+from video_md import validate_storyboard
 
 REMOTE_RUNNER_TEMPLATE = r'''
 import copy, json, random, shutil, subprocess, time, urllib.request
@@ -347,8 +348,8 @@ def upload_job(
     }
     for rp, raw in [
         ("content/ff_work/storyboard.json", sb_path.read_bytes()),
-        ("content/ff_work/h3_ref2va.json", (ROOT / "workflows" / "h3_ref2va.json").read_bytes()),
-        ("content/ff_work/h3_motion_extend.json", (ROOT / "workflows" / "h3_motion_extend.json").read_bytes()),
+        ("content/ff_work/h3_ref2va.json", (SKILL_ROOT / "references" / "h3_ref2va.json").read_bytes()),
+        ("content/ff_work/h3_motion_extend.json", (SKILL_ROOT / "references" / "h3_motion_extend.json").read_bytes()),
         ("content/ff_work/job_config.json", json.dumps(job_cfg, ensure_ascii=False, indent=2).encode("utf-8")),
         ("content/ff_work/run_local.py", REMOTE_RUNNER_TEMPLATE.encode("utf-8")),
     ]:

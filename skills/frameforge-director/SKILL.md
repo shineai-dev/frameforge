@@ -8,6 +8,8 @@ description: End-to-end director workflow for FrameForge multi-engine video crea
 Follow this strict **5-Gate Production Workflow** (preceded by **Gate 0 Preflight**) for every video work under `works/<work_id>/`.
 Single source of truth is **`storyboard.json`** (`VIDEO.md` and `output/studio.html` are generated views).
 
+> **Path Note**: All helper scripts live inside this skill's own `scripts/` directory, and schema/workflow/setup templates live inside `references/`. In the commands below, `<SKILL_DIR>` is the directory containing this `SKILL.md` (e.g. `skills/frameforge-director` when running inside the FrameForge repo, or your agent's installed skill directory when installed via `npx skills add`).
+
 ---
 
 ## Gate 0: Environment, Dual-MCP & Optional Feature Preflight (0 CU)
@@ -16,10 +18,10 @@ Before starting Gate 1 on any new session, verify dependencies so the user never
 1. **Check Dual-MCP Availability**:
    - Call `colab` MCP (`get_subscription` or `list_runtimes`) to verify official Google Colab MCP is connected and OAuth-authenticated.
    - Call `agy-colab-panel-sniper` MCP (`colab_panel_overview`) to verify the Colab Compute Panel is connected and can read CU balance.
-   - **If either MCP is missing, failed, or unauthorized**: STOP and clearly tell the user which MCP is missing/unauthenticated, and point them directly to `docs/SETUP_GUIDE.md` (Section 2.1 for `agy-colab-panel`, Section 2.2 for Google official Colab MCP OAuth setup). Note that Antigravity is the primary supported client; other MCP agents require adapting the panel MCP or managing CU monitoring manually.
+   - **If either MCP is missing, failed, or unauthorized**: STOP and clearly tell the user which MCP is missing/unauthenticated, and point them directly to `references/SETUP_GUIDE.md` (Section 2.1 for `agy-colab-panel`, Section 2.2 for Google official Colab MCP OAuth setup). Note that Antigravity is the primary supported client; other MCP agents require adapting the panel MCP or managing CU monitoring manually.
 2. **Check Optional Local Speech Alignment (`faster-whisper`)**:
    - During Gate 1, explicitly ask the user whether to enable **local `faster-whisper` millisecond subtitle alignment** (`audio.subtitle_align = "whisper"` vs `"script"`).
-   - Explain clearly that it is **optional**: enabling it for the first time requires installing `faster-whisper` (`pip install faster-whisper`) and downloading one offline INT8 model into `assets/models/whisper/` (`base` ~145 MB or `small` ~480 MB, recommended), after which it runs 100% offline on CPU in a few seconds. If the user prefers not to install/download it, set `audio.subtitle_align = "script"` and proceed smoothly.
+   - Explain clearly that it is **optional**: enabling it for the first time requires installing `faster-whisper` (`pip install faster-whisper`) and downloading one offline INT8 model into `<SKILL_DIR>/assets/models/whisper/` (`base` ~145 MB or `small` ~480 MB, recommended), after which it runs 100% offline on CPU in a few seconds. If the user prefers not to install/download it, set `audio.subtitle_align = "script"` and proceed smoothly.
 
 ---
 
@@ -38,8 +40,8 @@ Before writing `storyboard.json` or generating any images, identify ambiguities 
 8. **Key Story Climax / Reference Assets**: If known characters are involved, verify references or ask if user has official portraits
 
 After user confirms:
-- Write `works/<work_id>/storyboard.json` (validated via `pipeline/video_md.py validate`)
-- Render `VIDEO.md` and `output/studio.html` (`--tab design`)
+- Write `works/<work_id>/storyboard.json` (validated via `python <SKILL_DIR>/scripts/video_md.py validate --storyboard works/<work_id>/storyboard.json`)
+- Render `VIDEO.md` (`python <SKILL_DIR>/scripts/video_md.py render --storyboard works/<work_id>/storyboard.json --out works/<work_id>/VIDEO.md`) and `output/studio.html` (`python <SKILL_DIR>/scripts/preview.py --work works/<work_id> --tab design`)
 - Present `output/studio.html` (Tab 1) for sign-off.
 
 ---
@@ -70,17 +72,17 @@ After user confirms:
 2. Call official `colab` MCP -> `create_runtime` (`VARIANT_GPU`, `L4`, `SHAPE_STANDARD`) and `create_session`.
 3. Bootstrap L4 in 3 fast steps (prevents 3-minute MCP call timeouts, always use `start_new_session=True` on background daemons):
    - Step A: Preflight + ComfyUI + CUDA 13 PyTorch + `hf_xet` + `ComfyUI-H3-Motion-Context`
-   - Step B1: Download H3 L4 4-piece models (~37 GB, ~120s) — **always use the exact `H3_L4_MODELS` list in `engines/colab_comfyui/remote_bootstrap.py`** (do not hand-type model filenames like `Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors`)
+   - Step B1: Download H3 L4 4-piece models (~37 GB, ~120s) — **always use the exact `H3_L4_MODELS` list in `<SKILL_DIR>/scripts/remote_bootstrap.py`** (do not hand-type model filenames like `Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors`)
    - Step B2: Start headless ComfyUI on `127.0.0.1:8188`
 4. Run official proxy upload **only AFTER Step A has cloned `/content/ComfyUI`** (uploading earlier returns HTTP 500 because `/content/ComfyUI/input/` does not exist yet; run with network access since it targets `prod.r.colab.dev`):
    ```powershell
-   python engines/colab_comfyui/official_proxy_runner.py upload --work works/<work_id> --base <URL> --token <TOKEN>
+   python <SKILL_DIR>/scripts/official_proxy_runner.py upload --work works/<work_id> --base <URL> --token <TOKEN>
    ```
    *(For single-shot reroll, pass `--only shot_XX [--seed N]`.)*
 5. Launch `/content/ff_work/run_local.py` on Colab via `execute_code` (`start_new_session=True`).
 6. Run local live sync & progress updater:
    ```powershell
-   python engines/colab_comfyui/official_proxy_runner.py sync --work works/<work_id> --base <URL> --token <TOKEN>
+   python <SKILL_DIR>/scripts/official_proxy_runner.py sync --work works/<work_id> --base <URL> --token <TOKEN>
    ```
    Every completed shot is immediately downloaded to `shots/shot_XX/raw.mp4` and `output/studio.html` (Tab 3) is refreshed automatically.
 
@@ -95,11 +97,11 @@ After user confirms:
 2. Call `agy-colab-panel-sniper` -> `colab_panel_overview` to verify `active_runtimes == 0`, `hourly_rate == 0`, and capture `end_cu`.
 3. Run local post-processing (zero-drift A/V sync concat with 25ms edge micro-fades, segmented BGM with ducking, ASS hard subtitles + `final_clean.mp4` + SRT, and offline `faster-whisper` speech alignment when `subtitle_align: "whisper"`):
    ```powershell
-   python pipeline/postprocess.py --work works/<work_id>
+   python <SKILL_DIR>/scripts/postprocess.py --work works/<work_id>
    ```
    *(Supports CLI overrides `--subtitle-mode bilingual|single|none` and `--align whisper|script`.)*
 4. Write standardized full cost report & refresh Tab 4:
    ```powershell
-   python pipeline/cu_report.py --work works/<work_id> --runtime <RUNTIME> --start-cu <START> --end-cu <END> --bootstrap-sec <SEC>
+   python <SKILL_DIR>/scripts/cu_report.py --work works/<work_id> --runtime <RUNTIME> --start-cu <START> --end-cu <END> --bootstrap-sec <SEC>
    ```
 5. Present `output/studio.html` (Tab 4), `output/final.mp4`, and the full cost breakdown to the user. If any shot needs changes, reroll only that shot (`--only shot_XX`) and re-run `postprocess.py`.

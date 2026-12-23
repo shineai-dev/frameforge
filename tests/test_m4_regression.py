@@ -9,23 +9,27 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+SKILL_DIR = ROOT / "skills" / "frameforge-director"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
-from engines.colab_comfyui.comfy_client import ComfyClient
-from engines.colab_comfyui.official_proxy_runner import compute_resume_skips
-from pipeline.cu_report import write_cost_report
-from pipeline.preview import build_studio_html
-from pipeline.video_md import validate_storyboard
+from comfy_client import ComfyClient
+from official_proxy_runner import compute_resume_skips
+from cu_report import write_cost_report
+from preview import build_studio_html
+from video_md import validate_storyboard
 
 
 class TestM4Regression(unittest.TestCase):
     def test_director_skill_exists_with_frontmatter(self) -> None:
-        skill = ROOT / ".agents" / "skills" / "frameforge-director" / "SKILL.md"
+        skill = SKILL_DIR / "SKILL.md"
         self.assertTrue(skill.is_file())
         txt = skill.read_text(encoding="utf-8")
         self.assertTrue(txt.startswith("---\nname: frameforge-director\n"))
+        self.assertIn("Gate 0", txt)
         self.assertIn("Gate 2A", txt)
         self.assertIn("official_proxy_runner.py", txt)
+        skills_json = json.loads((ROOT / ".agents" / "skills.json").read_text(encoding="utf-8"))
+        self.assertEqual(skills_json.get("entries"), [{"path": "skills"}])
 
     def test_hyperframes_and_voice_bible_validation(self) -> None:
         sb = {

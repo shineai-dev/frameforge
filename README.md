@@ -39,7 +39,13 @@
 - **开发计划与 Phase 2 演进路线**：[docs/development-plan.md](docs/development-plan.md)
 - **参考仓库与基线 Commit 记录（供增量追踪）**：[docs/REFERENCES.md](docs/REFERENCES.md)
 - **Agent 与开发者规范**：[AGENTS.md](AGENTS.md)
-- **导演工作流 Skill**：[.agents/skills/frameforge-director/SKILL.md](.agents/skills/frameforge-director/SKILL.md)
+- **导演工作流 Skill（标准自包含可发布）**：[skills/frameforge-director/SKILL.md](skills/frameforge-director/SKILL.md)
+
+### 一键安装 Skill（支持任意 Agent）
+```bash
+npx skills add shineai-dev/frameforge
+```
+*(也可以直接 `git clone` 本仓库，并在 Antigravity 中以 `frameforge/` 作为工作区打开——`.agents/skills.json` 会自动加载 `skills/frameforge-director/`。)*
 
 ---
 
@@ -59,13 +65,15 @@
 
 ```text
 frameforge/
-├── .agents/skills/frameforge-director/   # 5-Gate 导演工作流 Skill
-├── docs/                                 # 安装指南、技术架构、路线图、上游基线 Commit
-├── schemas/storyboard.schema.json        # 蓝图 JSON Schema
-├── workflows/                            # ComfyUI MiniMax-H3 API 工作流 (Ref2VA / Motion Extend)
-├── engines/colab_comfyui/                # 官方代理批跑器、云端引导与 ComfyUI 客户端
-├── pipeline/                             # 蓝图编译、BGM 匹配、零漂移后期、Whisper 打轴、审片台与账单
-├── tests/                                # 本地 0 CU 端到端与回归测试
+├── .agents/skills.json                   # 声明式指向 skills/，Antigravity 打开本仓库即自动发现
+├── skills/
+│   └── frameforge-director/              # 标准自包含可发布 Skill（唯一源码，零构建，支持 npx skills add）
+│       ├── SKILL.md                      # 5-Gate 导演工作流与 Gate 0 MCP 自检
+│       ├── scripts/                      # 蓝图编译、官方代理批跑、云端引导、零漂移后期、Whisper 打轴、审片台与账单
+│       ├── references/                   # JSON Schema、ComfyUI MiniMax-H3 工作流、MCP 安装指南
+│       └── assets/bgm/                   # 本地 BGM 曲库索引
+├── docs/                                 # 完整安装指南、技术架构、路线图、上游基线 Commit 与制片台截图
+├── tests/                                # 本地 0 CU 端到端、回归与 Skill 独立运行测试
 ├── AGENTS.md                             # 仓库工程与安全开发规范
 └── works/                                # 本地作品目录（已在 .gitignore 中忽略）
 ```

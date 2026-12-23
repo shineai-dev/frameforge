@@ -13,7 +13,18 @@ from pathlib import Path
 from typing import Any
 
 _MODEL_CACHE: dict[tuple[str, str, str], Any] = {}
-_MODELS_DIR = Path(__file__).resolve().parents[1] / "assets" / "models" / "whisper"
+_SKILL_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _resolve_models_dir() -> Path:
+    skill_dir = _SKILL_ROOT / "assets" / "models" / "whisper"
+    if skill_dir.exists() and any(skill_dir.iterdir()):
+        return skill_dir
+    if len(_SKILL_ROOT.parents) >= 2:
+        repo_dir = _SKILL_ROOT.parents[1] / "assets" / "models" / "whisper"
+        if repo_dir.exists() and any(repo_dir.iterdir()):
+            return repo_dir
+    return skill_dir
 
 
 def is_available() -> bool:
@@ -28,13 +39,14 @@ def _get_model(model_size: str = "small", device: str = "cpu", compute_type: str
     key = (model_size, device, compute_type)
     if key not in _MODEL_CACHE:
         from faster_whisper import WhisperModel
-        _MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        models_dir = _resolve_models_dir()
+        models_dir.mkdir(parents=True, exist_ok=True)
         try:
             _MODEL_CACHE[key] = WhisperModel(
                 model_size,
                 device=device,
                 compute_type=compute_type,
-                download_root=str(_MODELS_DIR),
+                download_root=str(models_dir),
                 local_files_only=True,
             )
         except Exception:
@@ -42,7 +54,7 @@ def _get_model(model_size: str = "small", device: str = "cpu", compute_type: str
                 model_size,
                 device=device,
                 compute_type=compute_type,
-                download_root=str(_MODELS_DIR),
+                download_root=str(models_dir),
             )
     return _MODEL_CACHE[key]
 

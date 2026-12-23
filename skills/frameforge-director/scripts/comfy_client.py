@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-WORKFLOWS_DIR = Path(__file__).resolve().parents[2] / "workflows"
+WORKFLOWS_DIR = Path(__file__).resolve().parents[1] / "references"
 
 
 class ComfyClient:

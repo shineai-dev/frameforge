@@ -7,8 +7,11 @@
 ## 1. 架构铁律（Single Source of Truth）
 
 1. **`storyboard.json` 是唯一事实源（SSOT）**：
-   - 所有分镜、角色、音色策略、分段 BGM、字幕配置均以 `works/<work_id>/storyboard.json` 为准，并必须通过 `schemas/storyboard.schema.json` 与 `pipeline/video_md.py validate` 校验。
+   - 所有分镜、角色、音色策略、分段 BGM、字幕配置均以 `works/<work_id>/storyboard.json` 为准，并必须通过 `skills/frameforge-director/references/storyboard.schema.json` 与 `skills/frameforge-director/scripts/video_md.py validate` 校验。
    - `VIDEO.md` 与 `output/studio.html` 均为编译/渲染产物，禁止手改后反向覆盖结构化字段。
+2. **Skill 唯一源码原则（Zero-Build Single Source）**：
+   - 所有可执行脚本、Schema 与 ComfyUI 工作流模板直接作为唯一源码存放在 `skills/frameforge-director/`（`scripts/`、`references/`、`assets/`），不额外维护根目录重复副本；
+   - `.agents/skills.json` 指向 `skills`，确保本地 Antigravity 自动发现与外部 `npx skills add` 100% 同步。
 2. **单镜目录隔离（Per-Shot Isolation）**：
    - 每个分镜的素材、原始视频与精剪成品严格隔离在 `works/<work_id>/shots/shot_XX/`，确保断点续传、单镜重抽（`--only shot_XX`）与未来多子 Agent 并行剪辑时零文件冲突。
 3. **四页签统一审片台**：
@@ -26,8 +29,8 @@
 3. **Colab 引导工程规范**：
    - 云端引导必须拆分为 3 个短步骤（Step A 安装 / Step B1 下载模型 / Step B2 启动 ComfyUI），防止触发 MCP 单次调用超时；
    - 所有云端后台常驻进程（`ComfyUI`、`run_local.py`）的 `subprocess.Popen` **必须传 `start_new_session=True`**，防止 Jupyter kernel 中断连带杀掉子进程；
-   - 文件传输优先走 **Google 官方 Colab 运行时代理**（`engines/colab_comfyui/official_proxy_runner.py`），禁止依赖不稳定的第三方临时隧道；且 `upload` 必须在 Step A 克隆 `/content/ComfyUI` 之后执行；
-   - 模型下载清单必须直接以 `engines/colab_comfyui/remote_bootstrap.py` 中的 `H3_L4_MODELS` 为准，禁止手写文件名。
+   - 文件传输优先走 **Google 官方 Colab 运行时代理**（`skills/frameforge-director/scripts/official_proxy_runner.py`），禁止依赖不稳定的第三方临时隧道；且 `upload` 必须在 Step A 克隆 `/content/ComfyUI` 之后执行；
+   - 模型下载清单必须直接以 `skills/frameforge-director/scripts/remote_bootstrap.py` 中的 `H3_L4_MODELS` 为准，禁止手写文件名。
 
 ---
 
@@ -51,9 +54,9 @@
    - 每次准备提交或发布前，必须运行 `gitleaks dir . --verbose`（或 `gitleaks detect`）确认 `0 leaks`。
 2. **编码约定**：
    - Python 代码统一使用 `# -*- coding: utf-8 -*-`、`from __future__ import annotations`、清晰类型注解与 `pathlib.Path`；
-   - 保持模块职责单一：`pipeline/` 负责纯本地编排与后期（零云端强依赖），`engines/` 负责具体渲染后端适配，`schemas/` 负责数据结构定义，`workflows/` 负责 ComfyUI API 图。
+   - `skills/frameforge-director/scripts/` 内脚本必须保持**完全自包含**（只使用同目录相对导入与 `Path(__file__).resolve().parents[1]` 定位 `references/` 与 `assets/`），确保脱离主仓库拷贝到任意目录均可独立执行。
 3. **测试与提交前验证（Verification Before Completion）**：
-   - 修改 `pipeline/`、`schemas/`、`engines/` 或 `SKILL.md` 后，必须运行全套本地回归测试并确认全部通过：
+   - 修改 `skills/frameforge-director/` 下任何文件后，必须运行全套本地回归测试（含 Skill 独立拷贝运行测试）并确认全部通过：
      ```powershell
      python -m unittest discover -s tests -p "test_*.py" -v
      ```

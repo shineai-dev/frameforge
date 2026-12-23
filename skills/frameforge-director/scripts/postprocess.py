@@ -13,11 +13,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+SCRIPTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS_DIR))
 
-from pipeline.bgm_matcher import resolve_bgm_segments
-from pipeline.subtitle_aligner import align_shot_cues, is_available as whisper_available
+from bgm_matcher import resolve_bgm_segments
+from subtitle_aligner import align_shot_cues, is_available as whisper_available
 
 
 def probe_media(path: Path) -> dict[str, Any]:

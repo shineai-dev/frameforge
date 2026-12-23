@@ -10,10 +10,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+SCRIPTS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS_DIR))
 
-from pipeline.preview import build_studio_html
+from preview import build_studio_html
 
 
 def fetch_bytes(base: str, token: str, remote_rel: str) -> bytes:

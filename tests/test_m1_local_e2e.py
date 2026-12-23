@@ -10,13 +10,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+SKILL_DIR = ROOT / "skills" / "frameforge-director"
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
 
-from engines.colab_comfyui.comfy_client import ComfyClient
-from pipeline.bgm_matcher import resolve_bgm_segments
-from pipeline.postprocess import postprocess_work, probe_media
-from pipeline.preview import build_preview_html
-from pipeline.video_md import parse_video_md, render_video_md, validate_storyboard
+from comfy_client import ComfyClient
+from bgm_matcher import resolve_bgm_segments
+from postprocess import postprocess_work, probe_media
+from preview import build_preview_html
+from video_md import parse_video_md, render_video_md, validate_storyboard
 
 
 def make_dummy_video(path: Path, color: str, freq: int, dur: float = 2.0) -> None:
@@ -46,12 +47,12 @@ def make_dummy_bgm(path: Path, freq: int, dur: float = 4.0) -> None:
 class TestM1LocalE2E(unittest.TestCase):
     def test_static_json_assets_valid(self) -> None:
         for rel in (
-            "schemas/storyboard.schema.json",
-            "workflows/h3_ref2va.json",
-            "workflows/h3_motion_extend.json",
+            "references/storyboard.schema.json",
+            "references/h3_ref2va.json",
+            "references/h3_motion_extend.json",
             "assets/bgm/catalog.json",
         ):
-            data = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+            data = json.loads((SKILL_DIR / rel).read_text(encoding="utf-8"))
             self.assertIsInstance(data, dict)
 
     def test_comfy_workflow_builder(self) -> None:

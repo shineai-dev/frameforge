@@ -3,6 +3,8 @@ works/
 
 # Downloaded local AI models (e.g. faster-whisper offline cache)
 assets/models/
+**/assets/models/
+dist/
 
 # Python caches & virtual environments
 __pycache__/
