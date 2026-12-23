@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit, Regression & Standalone Skill Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ensure FFmpeg is available
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
+      - name: Run full test suite (M1 E2E, M4 regression, standalone skill portability)
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Validate .agents/skills.json and bundled JSON files
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          files = [
+              ".agents/skills.json",
+              "skills/frameforge-director/references/storyboard.schema.json",
+              "skills/frameforge-director/references/h3_ref2va.json",
+              "skills/frameforge-director/references/h3_motion_extend.json",
+              "skills/frameforge-director/assets/bgm/catalog.json",
+          ]
+          for f in files:
+              data = json.loads(Path(f).read_text(encoding="utf-8"))
+              assert isinstance(data, dict), f"Expected JSON object in {f}"
+              print(f"[OK] {f}")
+          PY
+
+  security:
+    name: Secret & Privacy Hygiene Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks CLI
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks git history scan
+        run: gitleaks git . --verbose --no-banner
+
+      - name: Check for accidental local paths or OAuth/JWT prefixes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          needles = ["GOCSPX-", "eyJhbGci", "C:\\Users\\", "c:/Users/"]
+          skip_dirs = {".git", ".github", "works", "__pycache__"}
+          hits = []
+          for p in Path(".").rglob("*"):
+              if any(part in skip_dirs for part in p.parts) or not p.is_file():
+                  continue
+              if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".mp4", ".wav", ".gif"}:
+                  continue
+              txt = p.read_text(encoding="utf-8", errors="ignore")
+              for nd in needles:
+                  if nd in txt:
+                      # Allow placeholder example paths in docs (e.g. C:\Users\<你的用户名>)
+                      if nd in {"C:\\Users\\", "c:/Users/"} and "<" in txt.splitlines()[
+                          next(i for i, ln in enumerate(txt.splitlines()) if nd in ln)
+                      ]:
+                          continue
+                      hits.append((str(p), nd))
+          if hits:
+              print("PRIVACY CHECK FAILED:", hits)
+              sys.exit(1)
+          print("[OK] Privacy hygiene check passed (0 hits).")
+          PY
