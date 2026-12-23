@@ -15,6 +15,7 @@ sys.path.insert(0, str(SKILL_DIR / "scripts"))
 from comfy_client import ComfyClient
 from official_proxy_runner import compute_resume_skips
 from cu_report import write_cost_report
+from postprocess import write_ass
 from preview import build_studio_html
 from video_md import validate_storyboard
 
@@ -27,9 +28,31 @@ class TestM4Regression(unittest.TestCase):
         self.assertTrue(txt.startswith("---\nname: frameforge-director\n"))
         self.assertIn("Gate 0", txt)
         self.assertIn("Gate 2A", txt)
+        self.assertIn("Gate 3.5", txt)
         self.assertIn("official_proxy_runner.py", txt)
         skills_json = json.loads((ROOT / ".agents" / "skills.json").read_text(encoding="utf-8"))
         self.assertEqual(skills_json.get("entries"), [{"path": "skills"}])
+
+    def test_vertical_9x16_ass_sizing_and_cjk_wrapping(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ass_path = Path(tmp) / "vertical.ass"
+            cues = [
+                {
+                    "start": 0.0,
+                    "end": 4.0,
+                    "top": "",
+                    "bottom": "妈妈刚推开门看见客厅里一片狼藉，顿时愣在原地完全不敢相信自己的眼睛！",
+                    "style": "Default",
+                }
+            ]
+            ok = write_ass(cues, ass_path, width=720, height=1280)
+            self.assertTrue(ok)
+            txt = ass_path.read_text(encoding="utf-8")
+            # Short-edge 720 * 0.050 = 36px (NOT 1280 * 0.048 = 61px)
+            self.assertIn("Style: Default,Microsoft YaHei,36,", txt)
+            # Long CJK line must be explicitly wrapped with \N
+            dlg = [ln for ln in txt.splitlines() if ln.startswith("Dialogue:")][0]
+            self.assertIn(r"\N", dlg)
 
     def test_hyperframes_and_voice_bible_validation(self) -> None:
         sb = {

@@ -184,21 +184,79 @@ def write_srt(cues: list[dict[str, Any]], srt_path: Path) -> bool:
     return True
 
 
+def _char_visual_units(ch: str) -> float:
+    """Approximate visual width in em units: 1.0 for CJK/full-width, 0.55 for ASCII/Latin."""
+    code = ord(ch)
+    if (
+        0x2E80 <= code <= 0x9FFF
+        or 0xAC00 <= code <= 0xD7AF
+        or 0xF900 <= code <= 0xFAFF
+        or 0xFE30 <= code <= 0xFE6F
+        or 0xFF00 <= code <= 0xFFEF
+    ):
+        return 1.0
+    if ch.isspace():
+        return 0.35
+    return 0.55
+
+
+def _wrap_subtitle_line(text: str, max_width_px: float, font_size: int) -> str:
+    """Wrap CJK/mixed subtitle lines cleanly with explicit \\N so libass never clips 9:16 video."""
+    s = text.strip()
+    if not s or font_size <= 0:
+        return s
+    max_units = max(6.0, (max_width_px / float(font_size)) * 0.92)
+    total_units = sum(_char_visual_units(c) for c in s)
+    if total_units <= max_units:
+        return s
+
+    punct = set("，。！？；：、,.!?;:—–-")
+    lines: list[str] = []
+    rem = s
+    while rem:
+        if sum(_char_visual_units(c) for c in rem) <= max_units:
+            lines.append(rem.strip())
+            break
+        # Find the best split index within max_units (prefer punctuation or whitespace in the second half)
+        acc = 0.0
+        limit_idx = len(rem)
+        for i, ch in enumerate(rem):
+            acc += _char_visual_units(ch)
+            if acc > max_units:
+                limit_idx = max(1, i)
+                break
+        split_at = -1
+        min_pref = max(1, int(limit_idx * 0.45))
+        for i in range(limit_idx, min_pref - 1, -1):
+            if i < len(rem) and (rem[i - 1] in punct or rem[i - 1].isspace()):
+                split_at = i
+                break
+        if split_at <= 0:
+            split_at = limit_idx
+        lines.append(rem[:split_at].strip())
+        rem = rem[split_at:].strip()
+    return "\n".join(ln for ln in lines if ln)
+
+
 def write_ass(cues: list[dict[str, Any]], ass_path: Path, width: int, height: int) -> bool:
     if not cues:
         return False
-    base_fs = max(24, int(round(height * 0.048)))
+    # Scale font size by the SHORT edge so 9:16 vertical (720x1280) and 16:9 horizontal (1280x720)
+    # get consistent, readable sizing without horizontal clipping.
+    short_edge = min(width, height)
+    base_fs = max(24, int(round(short_edge * 0.050)))
     sub_fs = max(18, int(round(base_fs * 0.72)))
-    emph_fs = int(round(base_fs * 1.28))
-    margin_v = max(24, int(round(height * 0.045)))
-    margin_lr = max(32, int(round(width * 0.05)))
+    emph_fs = int(round(base_fs * 1.24))
+    margin_v = max(28, int(round(height * 0.050)))
+    margin_lr = max(32, int(round(width * 0.055)))
+    usable_w = max(200, width - 2 * margin_lr)
 
     header = [
         "[Script Info]",
         "ScriptType: v4.00+",
         f"PlayResX: {width}",
         f"PlayResY: {height}",
-        "WrapStyle: 0",
+        "WrapStyle: 2",
         "ScaledBorderAndShadow: yes",
         "",
         "[V4+ Styles]",
@@ -214,12 +272,15 @@ def write_ass(cues: list[dict[str, Any]], ass_path: Path, width: int, height: in
         st = format_ass_time(c["start"])
         ed = format_ass_time(c["end"])
         style = c.get("style", "Default")
+        active_fs = emph_fs if style == "Emphasis" else base_fs
+        bot_wrapped = _wrap_subtitle_line(c["bottom"], usable_w, active_fs)
         if c.get("top"):
-            top_esc = _ass_escape(c["top"])
-            bot_esc = _ass_escape(c["bottom"])
+            top_wrapped = _wrap_subtitle_line(c["top"], usable_w, sub_fs)
+            top_esc = _ass_escape(top_wrapped)
+            bot_esc = _ass_escape(bot_wrapped)
             line_txt = f"{{\\fs{sub_fs}\\b0\\c&H00E2E8F0&}}{top_esc}\\N{{\\r}}{bot_esc}"
         else:
-            line_txt = _ass_escape(c["bottom"])
+            line_txt = _ass_escape(bot_wrapped)
         events.append(f"Dialogue: 0,{st},{ed},{style},,0,0,0,,{line_txt}")
 
     ass_path.write_text("\n".join(header + events) + "\n", encoding="utf-8")

@@ -66,7 +66,11 @@ After user confirms:
 
 ## Gate 2B: Shot Keyframes & Continuity Review (0 CU)
 
-- **Same-scene merge rule**: Keep continuous same-scene dialogue/laughter (<= 15s) inside a **single shot** using multi-beat `[Shot 1]`/`[Shot 2]` timeline prompts rather than splitting into short 5s clips (prevents voice discontinuity).
+- **I2V Continuity & Multi-Character Rules (Prevent "Disappearing Characters" Bugs)**:
+  1. **Keyframe = `t=0.0s`**: The shot prompt's `0.0s` action MUST start strictly from the exact character count, positions, and framing shown in `keyframe_start.jpg`. Never ask the model to act out events *before* the keyframe or abruptly drop characters.
+  2. **No internal hard-cuts in multi-character (3+) shots**: When 3 or more characters share the frame, do NOT write `[Shot 1] -> [Shot 2]` internal angle cuts inside one shot (H3 frequently drops characters across internal cuts). Use a single continuous camera move (e.g., slow push-in or gentle follow) and explicitly state that all characters remain in frame throughout.
+  3. **Split shots for cast/scene changes**: If a beat genuinely requires switching from 1 character to 3 characters (or changing locations), split it into two separate shots and pass only the on-screen characters in each shot's `cast_refs`.
+- **Same-scene merge rule**: Keep continuous same-scene dialogue/laughter (<= 15s, same character group) inside a **single shot** rather than splitting into short 5s clips (prevents voice discontinuity).
 - **Multi-character voice slot binding (`Audio 1` / `Audio 2` / `Audio 3`)**: Cloud `run_local.py` attaches `<cid>_voice.wav` to `ref_audios.ref_audio_0..2` in the exact order of `shot.cast_refs`. Whenever a shot has multiple speaking characters, explicitly bind each character in the prompt to its 1-indexed slot (e.g., `Naiwa speaks using the exact voice of Audio 1`, `Niulai speaks using the exact voice of Audio 2`).
 - Generate 9:16 / 16:9 keyframes (`shots/shot_XX/keyframe_start.jpg`) using approved cast portraits for every `ref2va` shot.
 - For `motion_extend` shots (continuing past 15s or directly from previous ending frame), do **not** pre-draw a keyframe; they automatically extract the previous shot's tail frame + cast anchors.
@@ -109,6 +113,22 @@ After user confirms:
 
 ### Optional Local Parallel Subagent Editing
 - If multiple shots require complex `edit_prompt` post-editing, Remotion/HyperFrames motion graphics, or custom overlays, **present the shot task list and ask user consent first** before spawning parallel subagents (each isolated to `works/<work_id>/shots/shot_XX/`).
+
+---
+
+## Gate 3.5: Pre-Shutdown Hot Review & Warm Reroll Window (Max 5-Min Auto-Timeout)
+
+**Do NOT immediately delete the L4 runtime the instant Gate 3 finishes.** While the L4 GPU and loaded ComfyUI models are still warm in VRAM (avoiding a ~2.5 min cold re-bootstrap if a shot needs fixing):
+
+1. Refresh `output/studio.html --tab progress` and notify the user that all shots are now playable in Tab 3, and **L4 is being held warm for up to 5 minutes** for quick inspection.
+2. Schedule a **5-minute safety auto-timeout** using the `schedule` tool (`DurationSeconds: 300`, `TimerCondition: "any"`, `Prompt: "Gate 3.5 5-minute hot-review timeout reached: immediately release L4 GPU and proceed to Gate 4"`), then stop calling tools and wait:
+   - **If the user confirms all shots look good** → immediately release L4 and proceed to **Gate 4**.
+   - **If the user asks for more review time** (e.g. "再等 5 分钟") → schedule a new timer for the requested duration and keep waiting.
+   - **If the user flags specific shots with feedback** (e.g. `shot_06` 切人了) → update `storyboard.json` prompt/seed (and keyframe if needed) → run **warm hot-reroll** on the SAME live L4 runtime (**0s bootstrap, 0s model reload**):
+     - Dual-MCP: `upload --only shot_XX` (resets remote `state.json`, skips Phase 0 & untouched shots) → launch `run_local.py` → `sync`
+     - `colab-cli`: `colab upload` updated `storyboard.json` & `job_config.json` → `colab exec` `run_local.py` → `colab download` updated `raw.mp4`
+     - Refresh Tab 3 and **re-enter Gate 3.5** with a fresh 5-minute hot-review timer!
+   - **If 5 minutes pass with no user reply** → the safety timer fires automatically → **immediately release L4** (preventing idle CU burn) and proceed to **Gate 4**.
 
 ---
 

@@ -24,8 +24,9 @@
 
 1. **先本地 0 CU 过关，再开机烧卡**：
    - 严格执行 **5-Gate 制片流**：Gate 0（MCP 自检）→ Gate 1（设计终稿）→ Gate 2A（定妆照签字）→ Gate 2B（全部分镜关键帧签字）→ Gate 3（L4 渲染）→ Gate 4（强制删机 + 合成 + 账单）。严禁跳过 Gate 2A 直接画全部分镜，或未经用户确认就申请 GPU。
-2. **强制释放与 CU 归零核验**：
-   - 任何云端任务结束（**无论成功还是失败/报错**），必须第一时间调用 `colab.delete_runtime(allowMissing=true)` 释放实例，并调用 `agy-colab-panel-sniper.colab_panel_overview(manual=true)` 核实 `active_runtimes == 0`、`hourly_rate == 0`，写入标准 `cu_report.json`。
+2. **关机前热审片（5 分钟自动止损）与强制 CU 归零核验**：
+   - Gate 3 全部镜头渲染拉回后，先进入 **Gate 3.5 热审片窗口**（保留热机最长 5 分钟供用户抽检，支持 0 秒冷启动热重抽 `--only shot_XX`；必须挂 5 分钟自动超时定时器，超时未回复自动关机止损）；
+   - 任何云端任务结束（**热审片确认、5 分钟超时、或发生异常/报错**），必须第一时间释放 L4 并核实 `active_runtimes == 0`、`hourly_rate == 0`，写入标准 `cu_report.json`。
 3. **Colab 引导工程规范**：
    - 云端引导必须拆分为 3 个短步骤（Step A 安装 / Step B1 下载模型 / Step B2 启动 ComfyUI），防止触发 MCP 单次调用超时；
    - 所有云端后台常驻进程（`ComfyUI`、`run_local.py`）的 `subprocess.Popen` **必须传 `start_new_session=True`**，防止 Jupyter kernel 中断连带杀掉子进程；

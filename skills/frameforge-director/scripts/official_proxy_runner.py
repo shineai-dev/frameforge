@@ -346,11 +346,13 @@ def upload_job(
         "skip_shots": skips,
         "override_seed": override_seed,
     }
+    fresh_state = {"phase": "queued", "voices": {}, "shots": {}, "done": False}
     for rp, raw in [
         ("content/ff_work/storyboard.json", sb_path.read_bytes()),
         ("content/ff_work/h3_ref2va.json", (SKILL_ROOT / "references" / "h3_ref2va.json").read_bytes()),
         ("content/ff_work/h3_motion_extend.json", (SKILL_ROOT / "references" / "h3_motion_extend.json").read_bytes()),
         ("content/ff_work/job_config.json", json.dumps(job_cfg, ensure_ascii=False, indent=2).encode("utf-8")),
+        ("content/ff_work/state.json", json.dumps(fresh_state, ensure_ascii=False).encode("utf-8")),
         ("content/ff_work/run_local.py", REMOTE_RUNNER_TEMPLATE.encode("utf-8")),
     ]:
         proxy_upload_bytes(base, token, rp, raw)
