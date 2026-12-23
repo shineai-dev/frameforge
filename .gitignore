@@ -1,0 +1,29 @@
+# Local video works & generated outputs (contain user assets, rendered videos, and local CU reports)
+works/
+
+# Downloaded local AI models (e.g. faster-whisper offline cache)
+assets/models/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets, tokens & local environment overrides
+.env
+.env.*
+*.pem
+*.key
+secrets/
+mcp_config.json
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.vscode/
+.idea/

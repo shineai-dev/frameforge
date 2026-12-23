@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""M4 regression test suite: resume skips, single-shot reroll config, cost report, studio 4-tab HTML, and skill check."""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from engines.colab_comfyui.comfy_client import ComfyClient
+from engines.colab_comfyui.official_proxy_runner import compute_resume_skips
+from pipeline.cu_report import write_cost_report
+from pipeline.preview import build_studio_html
+from pipeline.video_md import validate_storyboard
+
+
+class TestM4Regression(unittest.TestCase):
+    def test_director_skill_exists_with_frontmatter(self) -> None:
+        skill = ROOT / ".agents" / "skills" / "frameforge-director" / "SKILL.md"
+        self.assertTrue(skill.is_file())
+        txt = skill.read_text(encoding="utf-8")
+        self.assertTrue(txt.startswith("---\nname: frameforge-director\n"))
+        self.assertIn("Gate 2A", txt)
+        self.assertIn("official_proxy_runner.py", txt)
+
+    def test_hyperframes_and_voice_bible_validation(self) -> None:
+        sb = {
+            "version": "1.0",
+            "work_id": "m4-test",
+            "title": "M4 回归测试",
+            "resolution": {"width": 720, "height": 1280, "fps": 24},
+            "audio": {"mode": "native_h3", "subtitles": True},
+            "cast": [
+                {
+                    "id": "host",
+                    "name": "主播",
+                    "image_provider": "local_file",
+                    "image_path": "cast/host.jpg",
+                    "voice_provider": "bootstrap_first",
+                    "voice_path": "cast/host_voice.wav",
+                }
+            ],
+            "shots": [
+                {
+                    "id": "shot_01",
+                    "duration_sec": 5,
+                    "video_provider": "hyperframes",
+                    "prompt": "HTML/CSS title card",
+                },
+                {
+                    "id": "shot_02",
+                    "duration_sec": 6,
+                    "video_provider": "colab_h3",
+                    "h3_mode": "ref2va",
+                    "cast_refs": ["host"],
+                    "prompt": "Host speaking",
+                    "dialogue": "你好世界",
+                },
+            ],
+        }
+        self.assertEqual(validate_storyboard(sb), [])
+
+    def test_resume_skips_and_cost_report_and_4tab_studio(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "m4_work"
+            (work / "shots" / "shot_01").mkdir(parents=True)
+            (work / "shots" / "shot_02").mkdir(parents=True)
+            (work / "cast").mkdir(parents=True)
+            (work / "output").mkdir(parents=True)
+
+            (work / "shots" / "shot_01" / "raw.mp4").write_bytes(b"fake-mp4-bytes")
+            (work / "cast" / "host_voice.wav").write_bytes(b"RIFF0000WAVE")
+            (work / "output" / "final.mp4").write_bytes(b"fake-final-mp4-bytes")
+            (work / "output" / "postprocess_report.json").write_text(
+                json.dumps({"total_duration_sec": 11.0}), encoding="utf-8"
+            )
+
+            sb = {
+                "version": "1.0",
+                "work_id": "m4-work",
+                "title": "M4 断点续传与账单测试",
+                "resolution": {"width": 720, "height": 1280, "fps": 24},
+                "audio": {"mode": "native_h3", "subtitles": True},
+                "cast": [
+                    {
+                        "id": "host",
+                        "name": "主播",
+                        "voice_provider": "bootstrap_first",
+                        "voice_path": "cast/host_voice.wav",
+                    }
+                ],
+                "shots": [
+                    {"id": "shot_01", "duration_sec": 5, "video_provider": "colab_h3", "prompt": "p1"},
+                    {"id": "shot_02", "duration_sec": 6, "video_provider": "colab_h3", "prompt": "p2"},
+                ],
+            }
+            (work / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+            (work / "state.json").write_text(
+                json.dumps({
+                    "shots": {
+                        "shot_01": {"status": "done", "elapsed_sec": 120.5, "seed": 111},
+                        "shot_02": {"status": "running", "seed": 222},
+                    }
+                }),
+                encoding="utf-8",
+            )
+
+            # Resume should skip shot_01 (done + non-empty file) and keep shot_02
+            self.assertEqual(compute_resume_skips(work, sb, force=False), ["shot_01"])
+            self.assertEqual(compute_resume_skips(work, sb, force=True), [])
+
+            rep = write_cost_report(
+                work,
+                runtime="runtimes/r-test",
+                start_cu=196.26,
+                end_cu=195.01,
+                bootstrap_sec=180.0,
+                local_images_generated=2,
+            )
+            self.assertAlmostEqual(rep["consumed_cu"], 1.25, places=3)
+            self.assertEqual(rep["shots_rendered"], 1)
+            self.assertEqual(rep["shots_planned"], 2)
+
+            studio = build_studio_html(work, default_tab="final")
+            html_txt = studio.read_text(encoding="utf-8")
+            self.assertIn("1. 设计拍板", html_txt)
+            self.assertIn("2. 定妆与关键帧", html_txt)
+            self.assertIn("3. 制作进度", html_txt)
+            self.assertIn("4. 成片与账单", html_txt)
+            self.assertIn("host_voice.wav", html_txt)
+            self.assertIn("Phase 0｜角色定音进度与实时试听", html_txt)
+            self.assertIn("1.25 CU", html_txt)
+
+    def test_cross_scene_ref_audio_injection(self) -> None:
+        client = ComfyClient("http://127.0.0.1:8188")
+        wf, _ = client.build_h3_workflow(
+            mode="ref2va",
+            prompt="cross scene voice lock test",
+            primary_image="shot_02_kf.jpg",
+            duration_sec=5,
+            extra_ref_images=["naiwa.jpg"],
+            ref_audios=["naiwa_voice.wav", "niulai_voice.wav"],
+        )
+        self.assertEqual(wf["ra0"]["class_type"], "LoadAudio")
+        self.assertEqual(wf["ra0"]["inputs"]["audio"], "naiwa_voice.wav")
+        self.assertEqual(wf["7"]["inputs"]["ref_audios.ref_audio_0"], ["ra0", 0])
+        self.assertEqual(wf["ra1"]["inputs"]["audio"], "niulai_voice.wav")
+        self.assertEqual(wf["7"]["inputs"]["ref_audios.ref_audio_1"], ["ra1", 0])
+
+
+if __name__ == "__main__":
+    unittest.main()

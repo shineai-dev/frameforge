@@ -1,0 +1,559 @@
+# -*- coding: utf-8 -*-
+"""FrameForge FFmpeg post-processor: transitions, segmented BGM with crossfade & ducking, and SRT subtitles.
+
+Usage:
+  python pipeline/postprocess.py --work works/my_drama
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from pipeline.bgm_matcher import resolve_bgm_segments
+from pipeline.subtitle_aligner import align_shot_cues, is_available as whisper_available
+
+
+def probe_media(path: Path) -> dict[str, Any]:
+    cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration:stream=codec_type",
+        "-of",
+        "json",
+        str(path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    data = json.loads(res.stdout)
+    streams = data.get("streams", [])
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
+    duration = float(data.get("format", {}).get("duration", 0.0))
+    return {"duration": duration, "has_audio": has_audio}
+
+
+def normalize_shot(
+    src: Path,
+    dst: Path,
+    width: int,
+    height: int,
+    fps: int,
+) -> float:
+    """Normalize a shot clip to uniform resolution, fps, pixel format, and 48kHz stereo audio."""
+    info = probe_media(src)
+    vf = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},fps={fps},format=yuv420p"
+    )
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if info["has_audio"]:
+        cmd = [
+            "ffmpeg", "-y", "-i", str(src),
+            "-vf", vf,
+            "-af", "aresample=48000,aformat=channel_layouts=stereo",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k",
+            str(dst),
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-y", "-i", str(src),
+            "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+            "-vf", vf,
+            "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k",
+            str(dst),
+        ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return probe_media(dst)["duration"]
+
+
+def format_srt_time(seconds: float) -> str:
+    ms = max(0, int(round(seconds * 1000)))
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def format_ass_time(seconds: float) -> str:
+    cs = max(0, int(round(seconds * 100)))
+    h, rem = divmod(cs, 360_000)
+    m, rem = divmod(rem, 6_000)
+    s, cs = divmod(rem, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def resolve_subtitle_mode(sb: dict[str, Any], override: str | None = None) -> str:
+    if override in {"bilingual", "single", "none"}:
+        return override
+    audio = sb.get("audio", {})
+    mode = audio.get("subtitle_mode")
+    if mode in {"bilingual", "single", "none"}:
+        return mode
+    return "bilingual" if audio.get("subtitles", True) else "none"
+
+
+def _ass_escape(text: str) -> str:
+    return text.replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}").replace("\n", r"\N")
+
+
+def build_subtitle_cues(
+    timeline: list[dict[str, Any]],
+    shots: list[dict[str, Any]],
+    mode: str,
+    shot_clips: dict[str, Path] | None = None,
+    align_mode: str = "script",
+    whisper_model: str = "small",
+) -> list[dict[str, Any]]:
+    """Build absolute-timed subtitle cues from shot-level timed arrays or single-string subtitles."""
+    if mode == "none":
+        return []
+    shot_map = {s["id"]: s for s in shots}
+    use_whisper = align_mode == "whisper" and whisper_available()
+    cues: list[dict[str, Any]] = []
+    for item in timeline:
+        sid = item["id"]
+        sdef = shot_map.get(sid, {})
+        t0 = float(item["start_sec"])
+        t1 = float(item["end_sec"])
+        shot_dur = max(0.1, t1 - t0)
+        shot_cues: list[dict[str, Any]] = []
+        timed = sdef.get("subtitles")
+        if isinstance(timed, list) and timed:
+            for c in timed:
+                c_start = t0 + max(0.0, float(c.get("start", 0.0)))
+                c_end = t0 + min(shot_dur, float(c.get("end", shot_dur)))
+                if c_end <= c_start + 0.05:
+                    continue
+                en = (c.get("en") or "").strip()
+                zh = (c.get("zh") or "").strip()
+                txt = (c.get("text") or "").strip()
+                style = "Emphasis" if c.get("style") == "emphasis" else "Default"
+                if mode == "bilingual":
+                    top = en if (en and zh) else ""
+                    bottom = zh or txt or en
+                else:
+                    top = ""
+                    bottom = zh or txt or en
+                if bottom or top:
+                    shot_cues.append({"start": c_start, "end": c_end, "top": top, "bottom": bottom, "style": style})
+        else:
+            raw = (item.get("subtitle") or item.get("dialogue") or "").strip()
+            if raw:
+                lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+                if mode == "bilingual" and len(lines) >= 2:
+                    top, bottom = lines[0], " ".join(lines[1:])
+                elif mode == "single" and len(lines) >= 2:
+                    zh_lines = [ln for ln in lines if any("\u4e00" <= ch <= "\u9fff" for ch in ln)]
+                    top, bottom = "", (zh_lines[0] if zh_lines else lines[0])
+                else:
+                    top, bottom = "", lines[0]
+                shot_cues.append({"start": t0, "end": t1, "top": top, "bottom": bottom, "style": "Default"})
+
+        if use_whisper and shot_cues and shot_clips and sid in shot_clips:
+            shot_cues = align_shot_cues(
+                shot_clips[sid],
+                shot_start=t0,
+                shot_dur=shot_dur,
+                shot_cues=shot_cues,
+                model_size=whisper_model,
+            )
+        cues.extend(shot_cues)
+    return cues
+
+
+def write_srt(cues: list[dict[str, Any]], srt_path: Path) -> bool:
+    blocks: list[str] = []
+    for idx, c in enumerate(cues, start=1):
+        text = f"{c['top']}\n{c['bottom']}" if c.get("top") else c["bottom"]
+        if not text.strip():
+            continue
+        blocks.append(f"{idx}\n{format_srt_time(c['start'])} --> {format_srt_time(c['end'])}\n{text}\n")
+    if not blocks:
+        return False
+    srt_path.write_text("\n".join(blocks), encoding="utf-8")
+    return True
+
+
+def write_ass(cues: list[dict[str, Any]], ass_path: Path, width: int, height: int) -> bool:
+    if not cues:
+        return False
+    base_fs = max(24, int(round(height * 0.048)))
+    sub_fs = max(18, int(round(base_fs * 0.72)))
+    emph_fs = int(round(base_fs * 1.28))
+    margin_v = max(24, int(round(height * 0.045)))
+    margin_lr = max(32, int(round(width * 0.05)))
+
+    header = [
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {width}",
+        f"PlayResY: {height}",
+        "WrapStyle: 0",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Default,Microsoft YaHei,{base_fs},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2.6,1.4,2,{margin_lr},{margin_lr},{margin_v},1",
+        f"Style: Emphasis,Microsoft YaHei,{emph_fs},&H0038D9FF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3.4,1.8,2,{margin_lr},{margin_lr},{margin_v},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    events: list[str] = []
+    for c in cues:
+        st = format_ass_time(c["start"])
+        ed = format_ass_time(c["end"])
+        style = c.get("style", "Default")
+        if c.get("top"):
+            top_esc = _ass_escape(c["top"])
+            bot_esc = _ass_escape(c["bottom"])
+            line_txt = f"{{\\fs{sub_fs}\\b0\\c&H00E2E8F0&}}{top_esc}\\N{{\\r}}{bot_esc}"
+        else:
+            line_txt = _ass_escape(c["bottom"])
+        events.append(f"Dialogue: 0,{st},{ed},{style},,0,0,0,,{line_txt}")
+
+    ass_path.write_text("\n".join(header + events) + "\n", encoding="utf-8")
+    return True
+
+
+def burn_ass_subtitles(src_video: Path, ass_path: Path, dst_video: Path) -> None:
+    """Burn ASS subtitles into video using cwd=ass_path.parent to avoid Windows path-escaping bugs."""
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", str(src_video.resolve()),
+        "-vf", f"ass={ass_path.name}",
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+        "-c:a", "copy",
+        str(dst_video.resolve()),
+    ]
+    subprocess.run(cmd, cwd=str(ass_path.parent), check=True, capture_output=True)
+
+
+def concat_with_transitions(
+    norm_clips: list[Path],
+    durations: list[float],
+    shots: list[dict[str, Any]],
+    out_video: Path,
+) -> list[dict[str, Any]]:
+    """Concatenate normalized clips with optional xfade / acrossfade transitions."""
+    n = len(norm_clips)
+    if n == 1:
+        subprocess.run(["ffmpeg", "-y", "-i", str(norm_clips[0]), "-c", "copy", str(out_video)], check=True, capture_output=True)
+        return [{
+            "id": shots[0]["id"],
+            "start_sec": 0.0,
+            "end_sec": durations[0],
+            "dialogue": shots[0].get("dialogue", ""),
+            "subtitle": shots[0].get("subtitle", ""),
+        }]
+
+    has_xfade = any(shots[i].get("transition_out", "cut") in {"dissolve", "fade_black"} for i in range(n - 1))
+    timeline: list[dict[str, Any]] = []
+
+    if not has_xfade:
+        # Zero-drift hard-cut concat: pad/trim each audio track to exact video duration
+        # with 25ms in-place edge micro-fades to eliminate clicks without shifting A/V sync.
+        cmd = ["ffmpeg", "-y"]
+        for p in norm_clips:
+            cmd += ["-i", str(p)]
+        filters_sync: list[str] = []
+        concat_inputs: list[str] = []
+        for i, d in enumerate(durations):
+            fade_d = min(0.025, d * 0.1)
+            fade_out_st = max(0.0, d - fade_d)
+            filters_sync.append(
+                f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                f"apad,atrim=0:{d:.6f},asetpts=PTS-STARTPTS,"
+                f"afade=t=in:st=0:d={fade_d:.3f},"
+                f"afade=t=out:st={fade_out_st:.6f}:d={fade_d:.3f}[a{i}]"
+            )
+            concat_inputs.append(f"[{i}:v][a{i}]")
+        fc = ";".join(filters_sync + [f"{''.join(concat_inputs)}concat=n={n}:v=1:a=1[vout][aout]"])
+        cmd += [
+            "-filter_complex", fc,
+            "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k",
+            str(out_video),
+        ]
+        subprocess.run(cmd, check=True, capture_output=True)
+        cursor = 0.0
+        for s, d in zip(shots, durations):
+            timeline.append({
+                "id": s["id"],
+                "start_sec": cursor,
+                "end_sec": cursor + d,
+                "dialogue": s.get("dialogue", ""),
+                "subtitle": s.get("subtitle", ""),
+            })
+            cursor += d
+        return timeline
+
+    cmd = ["ffmpeg", "-y"]
+    for p in norm_clips:
+        cmd += ["-i", str(p)]
+
+    v_filters: list[str] = []
+    a_filters: list[str] = []
+    cur_v = "[0:v]"
+    cur_a = "[0:a]"
+    total_so_far = durations[0]
+    timeline.append({
+        "id": shots[0]["id"],
+        "start_sec": 0.0,
+        "end_sec": durations[0],
+        "dialogue": shots[0].get("dialogue", ""),
+        "subtitle": shots[0].get("subtitle", ""),
+    })
+
+    for i in range(1, n):
+        tr = shots[i - 1].get("transition_out", "cut")
+        tr_sec = float(shots[i - 1].get("transition_sec", 0.5))
+        if tr not in {"dissolve", "fade_black"}:
+            tr_sec = 0.05  # minimal seam blend when mixing xfade graph
+            xf_name = "fade"
+        else:
+            tr_sec = min(tr_sec, durations[i - 1] * 0.4, durations[i] * 0.4)
+            xf_name = "fadeblack" if tr == "fade_black" else "fade"
+
+        offset = max(0.0, total_so_far - tr_sec)
+        next_v = f"[v{i}]"
+        next_a = f"[a{i}]"
+        v_filters.append(f"{cur_v}[{i}:v]xfade=transition={xf_name}:duration={tr_sec:.3f}:offset={offset:.3f}{next_v}")
+        a_filters.append(f"{cur_a}[{i}:a]acrossfade=d={tr_sec:.3f}:c1=tri:c2=tri{next_a}")
+        cur_v, cur_a = next_v, next_a
+        start_i = offset
+        total_so_far = offset + durations[i]
+        timeline.append({
+            "id": shots[i]["id"],
+            "start_sec": start_i,
+            "end_sec": total_so_far,
+            "dialogue": shots[i].get("dialogue", ""),
+            "subtitle": shots[i].get("subtitle", ""),
+        })
+
+    fc = ";".join(v_filters + a_filters)
+    cmd += [
+        "-filter_complex", fc,
+        "-map", cur_v, "-map", cur_a,
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+        "-c:a", "aac", "-b:a", "192k",
+        str(out_video),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return timeline
+
+
+def mix_segmented_bgm(
+    base_video: Path,
+    timeline: list[dict[str, Any]],
+    bgm_segments: list[dict[str, Any]],
+    out_video: Path,
+) -> bool:
+    """Build segmented BGM track with per-segment fades & voice ducking, then mux onto base_video."""
+    shot_map = {t["id"]: t for t in timeline}
+    active_segs: list[dict[str, Any]] = []
+    for seg in bgm_segments:
+        rp = seg.get("resolved_path")
+        if not rp or not Path(rp).is_file():
+            continue
+        covered = [shot_map[sid] for sid in seg.get("shots", []) if sid in shot_map]
+        if not covered:
+            continue
+        start_s = min(c["start_sec"] for c in covered)
+        end_s = max(c["end_sec"] for c in covered)
+        dur_s = max(0.2, end_s - start_s)
+        active_segs.append({**seg, "start_sec": start_s, "duration_sec": dur_s})
+
+    if not active_segs:
+        subprocess.run(["ffmpeg", "-y", "-i", str(base_video), "-c", "copy", str(out_video)], check=True, capture_output=True)
+        return False
+
+    cmd = ["ffmpeg", "-y", "-i", str(base_video)]
+    for seg in active_segs:
+        cmd += ["-stream_loop", "-1", "-i", seg["resolved_path"]]
+
+    filters: list[str] = []
+    bgm_labels: list[str] = []
+    use_ducking = any(seg.get("ducking", True) for seg in active_segs)
+
+    for idx, seg in enumerate(active_segs, start=1):
+        dur = seg["duration_sec"]
+        vol = float(seg.get("volume", 0.18))
+        fi = min(float(seg.get("fade_in", 1.0)), dur * 0.4)
+        fo = min(float(seg.get("fade_out", 1.2)), dur * 0.4)
+        fo_st = max(0.0, dur - fo)
+        delay_ms = int(round(seg["start_sec"] * 1000))
+        lbl = f"[bgm{idx}]"
+        filters.append(
+            f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
+            f"atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:st=0:d={fi:.3f},afade=t=out:st={fo_st:.3f}:d={fo:.3f},"
+            f"volume={vol:.3f},adelay={delay_ms}|{delay_ms}{lbl}"
+        )
+        bgm_labels.append(lbl)
+
+    if len(bgm_labels) == 1:
+        filters.append(f"{bgm_labels[0]}anull[bgm_all]")
+    else:
+        filters.append(f"{''.join(bgm_labels)}amix=inputs={len(bgm_labels)}:normalize=0:duration=longest[bgm_all]")
+
+    if use_ducking:
+        filters.append("[0:a]asplit=2[voice_main][voice_sc]")
+        filters.append(
+            "[bgm_all][voice_sc]sidechaincompress=threshold=0.03:ratio=4:attack=25:release=300[bgm_ducked]"
+        )
+        filters.append("[voice_main][bgm_ducked]amix=inputs=2:duration=first:normalize=0[aout]")
+    else:
+        filters.append("[0:a][bgm_all]amix=inputs=2:duration=first:normalize=0[aout]")
+
+    cmd += [
+        "-filter_complex", ";".join(filters),
+        "-map", "0:v:0", "-map", "[aout]",
+        "-c:v", "copy",
+        "-c:a", "aac", "-b:a", "192k",
+        str(out_video),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return True
+
+
+def postprocess_work(
+    work_dir: Path,
+    catalog_path: Path | None = None,
+    subtitle_mode_override: str | None = None,
+    align_override: str | None = None,
+    whisper_model_override: str | None = None,
+) -> dict[str, Any]:
+    sb = json.loads((work_dir / "storyboard.json").read_text(encoding="utf-8"))
+    res = sb["resolution"]
+    width, height, fps = int(res["width"]), int(res["height"]), int(res["fps"])
+    out_dir = work_dir / "output"
+    tmp_dir = out_dir / "_tmp"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+
+    norm_clips: list[Path] = []
+    durations: list[float] = []
+    shot_clips: dict[str, Path] = {}
+    for shot in sb["shots"]:
+        sid = shot["id"]
+        shot_dir = work_dir / "shots" / sid
+        src = shot_dir / "final.mp4" if (shot_dir / "final.mp4").is_file() else (shot_dir / "raw.mp4")
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing rendered video for {sid}: {src}")
+        norm_dst = tmp_dir / f"{sid}_norm.mp4"
+        dur = normalize_shot(src, norm_dst, width, height, fps)
+        norm_clips.append(norm_dst)
+        durations.append(dur)
+        shot_clips[sid] = norm_dst
+
+    stitched = tmp_dir / "stitched.mp4"
+    timeline = concat_with_transitions(norm_clips, durations, sb["shots"], stitched)
+
+    bgm_resolved = resolve_bgm_segments(sb, work_dir, catalog_path) if catalog_path else resolve_bgm_segments(sb, work_dir)
+    sub_mode = resolve_subtitle_mode(sb, subtitle_mode_override)
+    align_mode = align_override or sb.get("audio", {}).get("subtitle_align", "script")
+    w_model = whisper_model_override or sb.get("audio", {}).get("whisper_model", "small")
+    cues = build_subtitle_cues(
+        timeline,
+        sb["shots"],
+        sub_mode,
+        shot_clips=shot_clips,
+        align_mode=align_mode,
+        whisper_model=w_model,
+    )
+
+    final_mp4 = out_dir / "final.mp4"
+    clean_mp4 = out_dir / "final_clean.mp4"
+    srt_path = out_dir / "subtitles.srt"
+    ass_path = out_dir / "subtitles.ass"
+
+    srt_written = False
+    ass_written = False
+    subtitles_burned = False
+
+    if sub_mode != "none" and cues:
+        bgm_mixed = mix_segmented_bgm(stitched, timeline, bgm_resolved, clean_mp4)
+        srt_written = write_srt(cues, srt_path)
+        ass_written = write_ass(cues, ass_path, width, height)
+        if ass_written:
+            burn_ass_subtitles(clean_mp4, ass_path, final_mp4)
+            subtitles_burned = True
+        else:
+            subprocess.run(["ffmpeg", "-y", "-i", str(clean_mp4), "-c", "copy", str(final_mp4)], check=True, capture_output=True)
+    else:
+        bgm_mixed = mix_segmented_bgm(stitched, timeline, bgm_resolved, final_mp4)
+        for p in (srt_path, ass_path):
+            if p.is_file():
+                p.unlink()
+
+    summary = {
+        "final_mp4": str(final_mp4),
+        "clean_mp4": str(clean_mp4) if clean_mp4.is_file() else None,
+        "total_duration_sec": round(probe_media(final_mp4)["duration"], 3),
+        "shot_count": len(timeline),
+        "bgm_mixed": bgm_mixed,
+        "bgm_segments": bgm_resolved,
+        "subtitle_mode": sub_mode,
+        "subtitle_align": align_mode if (align_mode != "whisper" or whisper_available()) else "script_fallback",
+        "subtitles_burned": subtitles_burned,
+        "srt_written": srt_written,
+        "ass_written": ass_written,
+        "cues": cues,
+        "timeline": timeline,
+    }
+    (out_dir / "postprocess_report.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        f"[OK] Built {final_mp4} ({summary['total_duration_sec']}s, "
+        f"bgm_mixed={bgm_mixed}, subtitle_mode={sub_mode}, align={summary['subtitle_align']}, burned={subtitles_burned})"
+    )
+    return summary
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="FrameForge FFmpeg post-processor")
+    ap.add_argument("--work", required=True, help="Path to works/<work_id>")
+    ap.add_argument("--catalog", default=None, help="Optional path to BGM catalog.json")
+    ap.add_argument(
+        "--subtitle-mode",
+        choices=["bilingual", "single", "none"],
+        default=None,
+        help="Override audio.subtitle_mode in storyboard.json",
+    )
+    ap.add_argument(
+        "--align",
+        choices=["script", "whisper"],
+        default=None,
+        help="Subtitle timing aligner (script or local faster-whisper)",
+    )
+    ap.add_argument(
+        "--whisper-model",
+        default=None,
+        help="faster-whisper model size (base / small / large-v3-turbo)",
+    )
+    args = ap.parse_args()
+    postprocess_work(
+        Path(args.work),
+        Path(args.catalog) if args.catalog else None,
+        args.subtitle_mode,
+        args.align,
+        args.whisper_model,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

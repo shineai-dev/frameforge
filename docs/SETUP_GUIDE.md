@@ -1,0 +1,179 @@
+# FrameForge 安装与使用指南（Setup & Usage Guide）
+
+FrameForge 通过 AI Agent 驱动 **本地前期策划/生图 + 云端 Colab L4 视频渲染 + 本地 FFmpeg/Whisper 后期合成** 的全自动制片流水线。
+
+---
+
+## 一、客户端推荐与兼容性说明
+
+| Agent 客户端 | 支持度 | 说明 |
+| :--- | :---: | :--- |
+| **Google Antigravity（首推）** | ⭐⭐⭐⭐⭐ 原生开箱即用 | 原生支持 `.agents/skills/` 自动发现、内置生图 Subagent，且 **`agy-colab-panel` 算力面板插件目前仅提供 Antigravity 版本**。 |
+| **Claude Code / Cursor / Codex / 其他支持 MCP 的 Agent** | ⭐⭐⭐ 需自行适配 | 理论上所有支持标准 MCP 协议的 Agent 均可使用官方 Colab MCP 与本地 Python 脚本；但 `agy-colab-panel` 算力面板插件目前仅面向 Antigravity 发布，使用其他 Agent 时需自行魔改/剥离其 MCP 服务，或手动通过浏览器/API 监控 Colab CU 余额与实例释放。 |
+
+---
+
+## 二、核心依赖一：安装双 MCP 服务（云端算力必需）
+
+FrameForge 的云端 L4 自动渲染依赖以下 **两个 MCP 服务** 协同工作：
+
+1. **Colab 算力面板 MCP（`agy-colab-panel-sniper`）**：负责精确 CU 余额查询、实时速率监控、排队抢卡、后台保活、以及任务结束后的 `0` 活跃实例归零核验。
+2. **Google 官方 Colab MCP（`colab`）**：负责真正的云端算力生命周期控制（`create_runtime` / `create_session` / `execute_code` / `delete_runtime`）与代理连接 Token 签发。
+
+---
+
+### 2.1 安装 Colab 算力面板插件（`agy-colab-panel`）
+
+- **开源仓库**：[cyscjl/agy-colab-panel](https://github.com/cyscjl/agy-colab-panel)（实测验证版本 `v1.4.1`）
+- **在 Antigravity 中安装**：
+  1. 克隆仓库到本地或通过 Antigravity Plugins Manager 安装 `agy-colab-panel` 插件并启用；
+  2. 打开右侧栏的 **Colab 算力面板**，点击登录你的 Google Colab 账号（建议 **Colab Pro** 及以上，L4 显卡需要 Compute Units）；
+  3. 验证：在对话中让 Agent 调用 `agy-colab-panel-sniper` 的 `colab_panel_overview`，能正常返回 `balance`（CU 余额）与 `subscription.tier` 即配置成功。
+- **非 Antigravity 客户端适配提示**：
+  - `agy-colab-panel` 本质上是一个附带本地 Node.js MCP Server 的 Antigravity 插件；如需在其他 MCP 客户端使用，请参考其仓库中的 MCP 入口脚本自行配置 stdio 启动与 OAuth 凭据路径，或仅依赖下方官方 Colab MCP 并手动在 Colab 网页端核对余额。
+
+---
+
+### 2.2 配置 Google 官方 Colab MCP（`https://colaboratory.googleapis.com/mcp`）
+
+Google 官方 Colab MCP 是一个远程 Streamable HTTP MCP 端点，需要使用你自己的 **Google Cloud Web OAuth Client** 完成鉴权。
+
+#### 步骤 1：在 Google Cloud Console 创建 Web OAuth 客户端
+1. 打开 [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials)，新建或选择一个项目；
+2. 配置 **OAuth consent screen**（External 外部应用即可，将你自己的 Gmail 添加为 **Test users**）；
+3. 点击 **Create Credentials → OAuth client ID**：
+   - **Application type（应用类型）**：务必选择 **`Web application`**（不要选 Desktop app，否则会报 `redirect_uri_mismatch`）；
+   - **Authorized redirect URIs（已授权的重定向 URI）**：填入：
+     ```text
+     https://antigravity.google/oauth-callback
+     ```
+     *(注：如果你使用其他支持 OAuth 的 MCP 客户端，请填入对应客户端的 OAuth 回调地址。)*
+4. 创建完成后记下 **`Client ID`** 和 **`Client Secret`**。
+
+#### 步骤 2：写入 Antigravity 全局 `mcp_config.json`
+编辑 `C:\Users\<你的用户名>\.gemini\config\mcp_config.json`（macOS/Linux 为 `~/.gemini/config/mcp_config.json`），在 `mcpServers` 下加入 `colab` 配置：
+
+```json
+{
+  "mcpServers": {
+    "colab": {
+      "serverUrl": "https://colaboratory.googleapis.com/mcp",
+      "oauth": {
+        "clientId": "<YOUR_GOOGLE_OAUTH_CLIENT_ID>",
+        "clientSecret": "<YOUR_GOOGLE_OAUTH_CLIENT_SECRET>",
+        "scopes": [
+          "https://www.googleapis.com/auth/colaboratory"
+        ]
+      }
+    }
+  }
+}
+```
+
+> **安全提醒**：切勿将包含真实 `clientId` / `clientSecret` 的 `mcp_config.json` 提交到任何公开仓库！
+
+#### 步骤 3：重启并完成 OAuth 登录
+1. 在 Antigravity 的 **Plugins / MCP** 面板中重启 `colab` 服务，点击出现的登录按钮完成 Google 授权；
+2. 验证：让 Agent 调用 `colab` 的 `get_subscription` 与 `list_runtimes`，正常返回订阅等级即打通。
+
+---
+
+## 三、核心依赖二：本地环境安装
+
+### 3.1 必需依赖
+- **Python 3.11+**（已在 Python 3.13 / Windows 11 实测通过）
+- **FFmpeg & ffprobe**（确保在系统 `PATH` 中，用于视频归一化、零漂移拼接、分段 BGM 混音与 ASS 硬字幕压制）：
+  ```powershell
+  # Windows (winget)
+  winget install Gyan.FFmpeg
+  # 验证
+  ffmpeg -version
+  ffprobe -version
+  ```
+
+### 3.2 可选依赖：本地 `faster-whisper` 毫秒级自动字幕对齐
+如果你希望中英双语/单语字幕**精确贴合每一帧开口与闭嘴瞬间**（而不是按剧本估算秒数），可安装轻量级本地语音对齐引擎（无需独显，纯 CPU 几秒跑完）：
+
+```powershell
+pip install faster-whisper
+```
+
+首次开启 `--align whisper` 时，会自动下载一次量化模型并缓存到 `frameforge/assets/models/whisper/`（之后纯离线运行）：
+- `base`：约 **145 MB**（纯英文/清晰普通话最快，CPU 2~4 秒）
+- `small`（推荐）：约 **480 MB**（中英混合 + 嘈杂特效音精度高，CPU 5~10 秒）
+- `large-v3-turbo`：约 **1.5 GB**（复杂口音最高精度）
+
+如果不安装或不想下载模型，在制作时选择 `subtitle_align: "script"` 即可，完全不影响出片。
+
+---
+
+## 四、多组件可插拔选择（图片 / 语音 / 视频 / BGM / 字幕）
+
+FrameForge 的所有素材生产环节均采用**可插拔 Provider 设计**，在 Gate 1 拍板阶段可按题材自由组合，不必绑死某一种实现：
+
+| 生产环节 | 支持的实现方式（`storyboard.json` 字段） | 说明与推荐场景 |
+| :--- | :--- | :--- |
+| **图片（定妆照 & 关键帧）** | `agent_image`（✅ 默认） / `local_file`（✅） / `colab_image`（⏳ 二期） | 默认由当前 Agent 内置生图模型生成；也可以直接提供本地现成图片、网页端生图或手绘参考图（如经典梗图姿势）。 |
+| **角色音色与配音** | **音频模式**：`native_h3`（✅ 音画同出） / `local_tts`（⏳ 科普旁白） / `source_audio`（⏳ 重制原音轨）<br>**声纹锚点**：`bootstrap_first`（✅ 默认 Phase 0 棚录） / `local_file`（✅ 本地自备 `.wav`） / `local_tts`（⏳） / `none`（✅） | 剧情短片推荐 `native_h3 + bootstrap_first`（云端先自动棚录角色声纹并在全片锁定）；如果手头已有角色配音样本，直接放 `cast/<id>_voice.wav` 选 `local_file` 即可。 |
+| **视频渲染引擎** | `colab_h3`（✅ 默认 L4 渲染） / `hyperframes`（⏳ H5 动效） / `remotion`（⏳ React 标注） / `blender_3d`（⏳ 3D） / `local_clip`（⏳ 现有视频混剪） | 一期默认使用 Colab L4 + MiniMax-H3；同一部片子未来支持不同分镜混用不同引擎。 |
+| **分段 BGM** | `local_catalog`（✅ 本地曲库自动匹配） / `local_file`（✅ 指定音频） / `colab_acestep`（⏳ AI 按提示词生成） / 不启用（✅ 纯原生配音与音效） | 支持按剧情段落分别指定不同情绪的 BGM，后期自动交叉淡化并在人声说话时触发闪避（Ducking）。 |
+| **字幕与时间轴对齐** | **模式**：`bilingual`（✅ 双语硬字幕） / `single`（✅ 单语） / `none`（✅ 无字幕）<br>**对齐**：`whisper`（✅ 本地离线毫秒对齐） / `script`（✅ 按剧本时间轴） | 开启硬字幕时同时保留无字幕纯净母版 `final_clean.mp4` 及外挂 `.ass`/`.srt`。 |
+
+---
+
+## 五、四页签统一制片台与实时进度面板
+
+整个 5-Gate 制片流程共用同一个可视化网页 **`works/<work_id>/output/studio.html`**，全程可直接在浏览器中审图、听声、盯进度与对账：
+
+### 1. Tab 2｜角色定妆照 & 逐镜关键帧审图（Gate 2A / 2B，0 CU）
+先确认角色造型与每一镜首帧构图，满意后再开机烧卡，彻底避免返工浪费算力：
+
+![FrameForge 制片台 Tab 2 - 定妆与关键帧](images/studio_tab2_storyboard.png)
+
+### 2. Tab 3｜实时制作进度面板 & Phase 0 声纹提前试听（Gate 3）
+云端渲染期间支持**一键刷新 / 开启 10 秒自动刷新**：
+- **Phase 0 棚录定音**每生成一个角色声音就立刻拉回本地，页面直接出现音频播放器，边渲染就能边试听角色音色；
+- **Phase 1 分镜渲染**每完成一镜自动回传并展示耗时、随机种子、绑定声纹与可播放片段。
+
+![FrameForge 制片台 Tab 3 - 实时进度与声纹试听](images/studio_tab3_progress.png)
+
+### 3. Tab 4｜成片预览与完整 CU 算力账单（Gate 4）
+任务结束自动释放 Colab L4 并核验 **`0` 活跃实例 / `0 CU/h`**，同屏展示最终成片、净耗 CU、总推理时长与分辨率体积：
+
+![FrameForge 制片台 Tab 4 - 成片与账单](images/studio_tab4_final.png)
+
+---
+
+## 六、快速开始（5-Gate 导演工作流）
+
+1. **打开工作区**：在 Antigravity 中将 **`frameforge/` 目录**直接作为工作区打开，系统会自动加载 [frameforge-director](../.agents/skills/frameforge-director/SKILL.md) 导演技能。
+2. **一句话起盘**：直接告诉 Agent 你想拍什么，例如：
+   > “我想拍一个 40 秒 16:9 的好莱坞恶搞短片：外星霸主打败众英雄，报社老板靠经典仰天狂笑音波反杀拯救世界，英文原声 + 中英双语字幕。”
+3. **按 5-Gate 节奏把关（前期 0 CU，满意再开机）**：
+   - **Gate 0（环境自检）**：Agent 自动检测 `colab` 与 `agy-colab-panel-sniper` MCP 状态，以及是否启用本地 Whisper 字幕对齐；
+   - **Gate 1（设计拍板 · 0 CU）**：交互确认画幅、风格、时长、配音、字幕模式、分段 BGM、声纹策略，生成 `output/studio.html`（Tab 1）确认；
+   - **Gate 2A（角色定妆 · 0 CU）**：先出角色定妆照（Character Bible）并确认，避免全画完才发现人物不对；
+   - **Gate 2B（分镜关键帧 · 0 CU）**：基于确认的角色照生成全部首帧关键帧，刷新 Tab 2 确认；
+   - **Gate 3（Colab L4 全自动批跑）**：记录初始 CU → 申请 L4 → 3 步云端部署 ComfyUI + MiniMax-H3 → 官方代理直传素材 → **Phase 0 棚录声纹并提前拉回 Tab 3 试听** → Phase 1 跨场景 `Audio 1~3` 声纹锁渲染；
+   - **Gate 4（强制释放 + 后期合成 + CU 账单）**：立刻删除 L4 实例并核验 `0 CU/h` → 本地 FFmpeg 零漂移合成 + 可选 Whisper 对齐 ASS 硬字幕（保留纯净母版 `final_clean.mp4`）→ 输出 Tab 4 成片与完整账单。
+
+---
+
+## 七、常用本地命令行速查
+
+```powershell
+# 1. 校验蓝图 & 编译 VIDEO.md
+python pipeline/video_md.py validate --storyboard works/<work_id>/storyboard.json
+python pipeline/video_md.py render --storyboard works/<work_id>/storyboard.json --out works/<work_id>/VIDEO.md
+
+# 2. 生成/刷新四页签统一审片台
+python pipeline/preview.py --work works/<work_id> --tab storyboard
+
+# 3. 本地重新合成（一键切换字幕模式或对齐方式，0 CU 秒出）
+python pipeline/postprocess.py --work works/<work_id> --subtitle-mode bilingual --align whisper --whisper-model small
+python pipeline/postprocess.py --work works/<work_id> --subtitle-mode single --align script
+python pipeline/postprocess.py --work works/<work_id> --subtitle-mode none
+
+# 4. 运行本地端到端与回归测试
+python -m unittest discover -s tests -p "test_*.py" -v
+```

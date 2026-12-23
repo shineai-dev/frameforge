@@ -1,0 +1,290 @@
+# -*- coding: utf-8 -*-
+"""FrameForge VIDEO.md <-> storyboard.json bidirectional compiler & validator (stdlib only).
+
+Usage:
+  python pipeline/video_md.py render   --storyboard works/demo/storyboard.json --out works/demo/VIDEO.md
+  python pipeline/video_md.py compile  --video-md   works/demo/VIDEO.md        --out works/demo/storyboard.json
+  python pipeline/video_md.py validate --storyboard works/demo/storyboard.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+VALID_AUDIO_MODES = {"native_h3", "local_tts", "source_audio"}
+VALID_IMAGE_PROVIDERS = {"agent_image", "colab_image", "local_file", "none"}
+VALID_VIDEO_PROVIDERS = {
+    "colab_h3",
+    "colab_tela",
+    "local_clip",
+    "image_kenburns",
+    "hyperframes",
+    "remotion",
+    "blender_3d",
+}
+VALID_H3_MODES = {"ref2va", "motion_extend"}
+VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "local_file"}
+VALID_TRANSITIONS = {"cut", "continue", "dissolve", "fade_black"}
+
+BLOCK_RE = re.compile(
+    r"```json\s+frameforge-storyboard\s*\r?\n(.*?)\r?\n```",
+    re.DOTALL,
+)
+
+
+def validate_storyboard(data: dict[str, Any]) -> list[str]:
+    """Validate storyboard dict against FrameForge v1.0 contract. Returns list of errors."""
+    errors: list[str] = []
+    if not isinstance(data, dict):
+        return ["Root must be a JSON object"]
+
+    if data.get("version") != "1.0":
+        errors.append("version must be '1.0'")
+
+    work_id = data.get("work_id", "")
+    if not isinstance(work_id, str) or not re.match(r"^[a-z0-9][a-z0-9-_]{1,63}$", work_id):
+        errors.append(f"Invalid work_id: {work_id!r}")
+
+    if not data.get("title"):
+        errors.append("title is required")
+
+    res = data.get("resolution")
+    if not isinstance(res, dict):
+        errors.append("resolution object is required")
+    else:
+        for k in ("width", "height", "fps"):
+            if not isinstance(res.get(k), int) or res[k] <= 0:
+                errors.append(f"resolution.{k} must be a positive integer")
+
+    audio = data.get("audio")
+    if not isinstance(audio, dict) or audio.get("mode") not in VALID_AUDIO_MODES:
+        errors.append(f"audio.mode must be one of {sorted(VALID_AUDIO_MODES)}")
+
+    cast_ids: set[str] = set()
+    for c in data.get("cast", []):
+        cid = c.get("id")
+        if not cid or not c.get("name"):
+            errors.append(f"cast item missing id/name: {c!r}")
+        else:
+            cast_ids.add(cid)
+
+    shots = data.get("shots")
+    if not isinstance(shots, list) or not shots:
+        errors.append("shots must be a non-empty list")
+        return errors
+
+    shot_ids: set[str] = set()
+    for idx, s in enumerate(shots):
+        sid = s.get("id", "")
+        if not re.match(r"^shot_[0-9]{2,4}$", str(sid)):
+            errors.append(f"shots[{idx}].id must match shot_XX, got {sid!r}")
+        elif sid in shot_ids:
+            errors.append(f"Duplicate shot id: {sid}")
+        shot_ids.add(sid)
+
+        dur = s.get("duration_sec")
+        if not isinstance(dur, (int, float)) or dur < 1 or dur > 60:
+            errors.append(f"{sid}: duration_sec must be between 1 and 60")
+
+        vp = s.get("video_provider", "colab_h3")
+        if vp not in VALID_VIDEO_PROVIDERS:
+            errors.append(f"{sid}: invalid video_provider {vp!r}")
+
+        hm = s.get("h3_mode", "ref2va")
+        if hm not in VALID_H3_MODES:
+            errors.append(f"{sid}: invalid h3_mode {hm!r}")
+
+        ip = s.get("image_provider", "agent_image")
+        if ip not in VALID_IMAGE_PROVIDERS:
+            errors.append(f"{sid}: invalid image_provider {ip!r}")
+
+        tr = s.get("transition_out", "cut")
+        if tr not in VALID_TRANSITIONS:
+            errors.append(f"{sid}: invalid transition_out {tr!r}")
+
+        if not s.get("prompt") and vp in {"colab_h3", "colab_tela"}:
+            errors.append(f"{sid}: prompt is required for {vp}")
+
+        for ref in s.get("cast_refs", []):
+            if ref not in cast_ids:
+                errors.append(f"{sid}: unknown cast_ref {ref!r}")
+
+    for seg in data.get("bgm_segments", []):
+        bid = seg.get("id", "<unnamed>")
+        prov = seg.get("provider", "local_catalog")
+        if prov not in VALID_BGM_PROVIDERS:
+            errors.append(f"bgm_segments[{bid}]: invalid provider {prov!r}")
+        if not seg.get("shots"):
+            errors.append(f"bgm_segments[{bid}]: shots must be non-empty")
+        for sid in seg.get("shots", []):
+            if sid not in shot_ids:
+                errors.append(f"bgm_segments[{bid}]: references unknown shot {sid!r}")
+        if not seg.get("mood"):
+            errors.append(f"bgm_segments[{bid}]: mood tags must be non-empty")
+
+    return errors
+
+
+def render_video_md(data: dict[str, Any]) -> str:
+    """Render a human-readable, rea-video-compatible VIDEO.md with embedded canonical JSON."""
+    res = data["resolution"]
+    audio = data["audio"]
+    total_sec = sum(float(s["duration_sec"]) for s in data["shots"])
+
+    lines: list[str] = [
+        f"# VIDEO.md — {data['title']}",
+        "",
+        f"- **Work ID**: `{data['work_id']}`",
+        f"- **总时长（预估）**: `{total_sec:.1f}s`（共 `{len(data['shots'])}` 个分镜）",
+        f"- **规格**: `{res['width']}x{res['height']} @ {res['fps']}fps`",
+        f"- **音频模式**: `{audio['mode']}` | **自动字幕**: `{audio.get('subtitles', True)}`",
+    ]
+    if data.get("style"):
+        lines.append(f"- **整体画风**: {data['style']}")
+    if data.get("logline"):
+        lines.append(f"- **故事梗概**: {data['logline']}")
+
+    if data.get("cast"):
+        lines += [
+            "",
+            "## 角色定妆（Cast / Character Bible）",
+            "",
+            "| ID | 角色 | 图片来源 | 路径 | 设定 |",
+            "| :--- | :--- | :---: | :--- | :--- |",
+        ]
+        for c in data["cast"]:
+            lines.append(
+                f"| `{c['id']}` | {c['name']} | `{c.get('image_provider', 'agent_image')}` "
+                f"| `{c.get('image_path', '')}` | {c.get('description', '')} |"
+            )
+
+    if data.get("bgm_segments"):
+        lines += [
+            "",
+            "## 分段 BGM 规划（Segmented BGM）",
+            "",
+            "| ID | 覆盖分镜 | 来源 | 情绪标签 | 风格描述 | 音量 / 闪避 |",
+            "| :--- | :--- | :---: | :--- | :--- | :---: |",
+        ]
+        for b in data["bgm_segments"]:
+            shots_str = ", ".join(b["shots"])
+            mood_str = ", ".join(b["mood"])
+            vol = b.get("volume", 0.18)
+            duck = "开" if b.get("ducking", True) else "关"
+            lines.append(
+                f"| `{b['id']}` | `{shots_str}` | `{b.get('provider', 'local_catalog')}` "
+                f"| {mood_str} | {b.get('description', '')} | `{vol}` / {duck} |"
+            )
+
+    lines += [
+        "",
+        "## 分镜时间轴（Shot Breakdown）",
+        "",
+        "| 分镜 | 时段 | 时长 | 视频引擎 | 模式 | 转场 | 台词 / 字幕 |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
+    ]
+    cursor = 0.0
+    for s in data["shots"]:
+        dur = float(s["duration_sec"])
+        span = f"{cursor:.1f}s–{cursor + dur:.1f}s"
+        cursor += dur
+        text = s.get("dialogue") or s.get("subtitle") or "（无对白）"
+        lines.append(
+            f"| `{s['id']}` | `{span}` | `{dur:.1f}s` | `{s.get('video_provider', 'colab_h3')}` "
+            f"| `{s.get('h3_mode', 'ref2va')}` | `{s.get('transition_out', 'cut')}` | {text} |"
+        )
+
+    lines += ["", "## 分镜详情（Shot Specs）", ""]
+    for s in data["shots"]:
+        lines.append(f"### {s['id']} — {s.get('title', '')}")
+        lines.append(
+            f"- **参数**: `{s['duration_sec']}s` | 引擎 `{s.get('video_provider', 'colab_h3')}` "
+            f"(`{s.get('h3_mode', 'ref2va')}`) | 转场 `{s.get('transition_out', 'cut')}`"
+        )
+        if s.get("keyframe_start"):
+            lines.append(f"- **关键帧首图**: `{s['keyframe_start']}`")
+        if s.get("cast_refs"):
+            lines.append(f"- **角色引用**: `{', '.join(s['cast_refs'])}`")
+        if s.get("dialogue"):
+            lines.append(f"- **台词**: {s['dialogue']}")
+        if s.get("edit_prompt"):
+            lines.append(f"- **AI 精剪指令 (`edit_prompt`)**: {s['edit_prompt']}")
+        lines.append(f"- **提示词**: {s.get('prompt', '')}")
+        lines.append("")
+
+    lines += [
+        "---",
+        "",
+        "## 机器可读蓝图（Canonical Storyboard JSON）",
+        "",
+        "```json frameforge-storyboard",
+        json.dumps(data, ensure_ascii=False, indent=2),
+        "```",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def parse_video_md(md_text: str) -> dict[str, Any]:
+    """Extract and parse the embedded storyboard JSON block from VIDEO.md."""
+    m = BLOCK_RE.search(md_text)
+    if not m:
+        raise ValueError("No ```json frameforge-storyboard block found in VIDEO.md")
+    return json.loads(m.group(1))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="FrameForge VIDEO.md <-> storyboard.json tool")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_render = sub.add_parser("render", help="Render VIDEO.md from storyboard.json")
+    p_render.add_argument("--storyboard", required=True)
+    p_render.add_argument("--out", required=True)
+
+    p_compile = sub.add_parser("compile", help="Compile VIDEO.md into validated storyboard.json")
+    p_compile.add_argument("--video-md", required=True)
+    p_compile.add_argument("--out", required=True)
+
+    p_val = sub.add_parser("validate", help="Validate storyboard.json")
+    p_val.add_argument("--storyboard", required=True)
+
+    args = ap.parse_args()
+
+    if args.cmd == "render":
+        data = json.loads(Path(args.storyboard).read_text(encoding="utf-8"))
+        errs = validate_storyboard(data)
+        if errs:
+            print("Validation failed:\n- " + "\n- ".join(errs), file=sys.stderr)
+            return 1
+        Path(args.out).write_text(render_video_md(data), encoding="utf-8")
+        print(f"[OK] Rendered {args.out}")
+        return 0
+
+    if args.cmd == "compile":
+        data = parse_video_md(Path(args.video_md).read_text(encoding="utf-8"))
+        errs = validate_storyboard(data)
+        if errs:
+            print("Validation failed:\n- " + "\n- ".join(errs), file=sys.stderr)
+            return 1
+        Path(args.out).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"[OK] Compiled {args.out}")
+        return 0
+
+    if args.cmd == "validate":
+        data = json.loads(Path(args.storyboard).read_text(encoding="utf-8"))
+        errs = validate_storyboard(data)
+        if errs:
+            print("Validation failed:\n- " + "\n- ".join(errs), file=sys.stderr)
+            return 1
+        print(f"[OK] Valid storyboard: {data['work_id']} ({len(data['shots'])} shots)")
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

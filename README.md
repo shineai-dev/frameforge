@@ -1,0 +1,79 @@
+# FrameForge
+
+**FrameForge** 是一个面向 AI Agent 的全自动多引擎视频制片与编排仓库。通过 **5-Gate 导演协作流**，将前期策划、角色定妆、分镜关键帧、云端 Colab L4 批跑渲染（MiniMax-H3 + 跨场景多角色声纹锁）与本地零漂移后期/自动字幕整合成一套端到端自动化流水线。
+
+---
+
+## 核心特性（v1.0 已落地）
+
+- **统一蓝图（SSOT）**：以 `storyboard.json` 为唯一事实源，自动校验并编译人类可读的 `VIDEO.md` 与四页签统一审片台 `output/studio.html`。
+- **5-Gate 零浪费制片流**：需求拍板（0 CU）→ 角色定妆定音（0 CU）→ 分镜首帧（0 CU）→ 云端 L4 批跑 → 强制释放算力与账单汇报，彻底避免盲目烧卡。
+- **Google 官方 Colab 代理直连批跑**：通过 `agy-colab-panel-sniper` MCP + Google 官方 `colab` MCP 自动完成抢卡、3 步无头部署 ComfyUI/MiniMax-H3、直传素材、断点续传、单镜重抽与自动删机核验 `0 CU/h`，不依赖不稳定的第三方隧道。
+- **Phase 0 棚录声纹锚点 + 跨场景声音锁**：自动为每个角色先生成干声锚点并提前拉回审片台试听，随后在所有分镜注入 `Audio 1~3` 保持跨镜头声线一致。
+- **本地零漂移后期与可选 Whisper 毫秒字幕**：
+  - 精确音画帧对齐 + 25ms 原位微淡入淡出消除切点爆音（实测 `0.000s` 音画漂移）；
+  - 支持 `bilingual`（电影级双语 ASS 硬字幕）/ `single`（单语）/ `none`（无字幕）三档可选，同时保留无字幕纯净母版 `final_clean.mp4`；
+  - 可选开启本地离线 `faster-whisper` 毫秒级口型自动打轴（纯 CPU 几秒完成）。
+- **组件全面可插拔**：图片（Agent 生图 / 本地参考图）、配音与声纹（原生音画同出 + Phase 0 棚录 / 自备 `.wav` / 预留本地 TTS）、分段 BGM（本地曲库 / 自备音频 / 无 BGM / 预留 AI 生成）与字幕模式均可按需自由搭配。
+
+---
+
+## 制片台实拍预览（四页签统一工作台）
+
+全流程共用单一 `output/studio.html`，支持 **定妆/关键帧审图 → 10 秒自动刷新实时进度与 Phase 0 声纹试听 → 成片播放与 CU 归零对账**：
+
+| 定妆与关键帧审图（Tab 2） | 实时进度与声纹试听（Tab 3） |
+| :---: | :---: |
+| ![定妆与关键帧](docs/images/studio_tab2_storyboard.png) | ![实时进度面板](docs/images/studio_tab3_progress.png) |
+
+| 成片预览与完整 CU 账单（Tab 4） |
+| :---: |
+| ![成片与账单](docs/images/studio_tab4_final.png) |
+
+---
+
+## 快速导航
+
+- **安装与使用指南（必读，含双 MCP 完整配置）**：[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)
+- **系统架构与技术实现**：[docs/architecture.md](docs/architecture.md)
+- **开发计划与 Phase 2 演进路线**：[docs/development-plan.md](docs/development-plan.md)
+- **参考仓库与基线 Commit 记录（供增量追踪）**：[docs/REFERENCES.md](docs/REFERENCES.md)
+- **Agent 与开发者规范**：[AGENTS.md](AGENTS.md)
+- **导演工作流 Skill**：[.agents/skills/frameforge-director/SKILL.md](.agents/skills/frameforge-director/SKILL.md)
+
+---
+
+## 环境依赖概览
+
+> 完整配置步骤请见 **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**。
+
+1. **客户端推荐**：**首推 Google Antigravity**（原生自动发现 `.agents/skills/`、内置生图 Subagent，且 `agy-colab-panel` 插件目前仅提供 Antigravity 版本）。理论上其他支持标准 MCP 协议的 Agent（Claude Code / Cursor / Codex 等）也可接入，但需自行适配或剥离算力面板 MCP。
+2. **双 MCP 依赖（云端渲染必需）**：
+   - **Colab 算力面板 MCP**：[cyscjl/agy-colab-panel](https://github.com/cyscjl/agy-colab-panel)（`agy-colab-panel-sniper`，负责精确 CU 余额查询、排队抢卡、保活与删机归零核验）
+   - **Google 官方 Colab MCP**：`https://colaboratory.googleapis.com/mcp`（需自建 Google Cloud Web OAuth 客户端，负责 `create_runtime` / `execute_code` / `delete_runtime`）
+3. **本地依赖**：Python 3.11+、FFmpeg / ffprobe；可选安装 `faster-whisper` 用于本地离线自动字幕打轴。
+
+---
+
+## 目录结构
+
+```text
+frameforge/
+├── .agents/skills/frameforge-director/   # 5-Gate 导演工作流 Skill
+├── docs/                                 # 安装指南、技术架构、路线图、上游基线 Commit
+├── schemas/storyboard.schema.json        # 蓝图 JSON Schema
+├── workflows/                            # ComfyUI MiniMax-H3 API 工作流 (Ref2VA / Motion Extend)
+├── engines/colab_comfyui/                # 官方代理批跑器、云端引导与 ComfyUI 客户端
+├── pipeline/                             # 蓝图编译、BGM 匹配、零漂移后期、Whisper 打轴、审片台与账单
+├── tests/                                # 本地 0 CU 端到端与回归测试
+├── AGENTS.md                             # 仓库工程与安全开发规范
+└── works/                                # 本地作品目录（已在 .gitignore 中忽略）
+```
+
+---
+
+## 本地测试验证
+
+```powershell
+python -m unittest discover -s tests -p "test_*.py" -v
+```

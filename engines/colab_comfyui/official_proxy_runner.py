@@ -1,0 +1,469 @@
+# -*- coding: utf-8 -*-
+"""Official Google Colab Runtime Proxy runner for FrameForge (zero third-party tunnel).
+
+Supports:
+  1. Upload cast images, keyframes, storyboard.json, and workflow templates via Colab runtime proxy PUT API
+  2. Emit a self-contained remote batch script (/content/ff_work/run_local.py) that talks to 127.0.0.1:8188
+  3. Resume completed shots & single-shot reroll (--only shot_XX --seed N)
+  4. Poll remote state.json, download completed shots immediately, extract bootstrap_first cast voice samples,
+     and refresh unified 4-tab output/studio.html (Tab 3) in real time.
+
+Usage:
+  python engines/colab_comfyui/official_proxy_runner.py upload --work works/my_drama --base <URL> --token <TOKEN> [--only shot_03] [--seed 42]
+  python engines/colab_comfyui/official_proxy_runner.py sync   --work works/my_drama --base <URL> --token <TOKEN>
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from pipeline.preview import build_studio_html
+from pipeline.video_md import validate_storyboard
+
+REMOTE_RUNNER_TEMPLATE = r'''
+import copy, json, random, shutil, subprocess, time, urllib.request
+from pathlib import Path
+
+WORK = Path("/content/ff_work")
+COMFY_IN = Path("/content/ComfyUI/input")
+COMFY_OUT = Path("/content/ComfyUI/output")
+STATE_PATH = WORK / "state.json"
+
+cfg = json.loads((WORK / "job_config.json").read_text(encoding="utf-8"))
+sb = json.loads((WORK / "storyboard.json").read_text(encoding="utf-8"))
+wf_ref_tpl = json.loads((WORK / "h3_ref2va.json").read_text(encoding="utf-8"))
+wf_ext_tpl = json.loads((WORK / "h3_motion_extend.json").read_text(encoding="utf-8"))
+
+only_shots = set(cfg.get("only_shots") or [])
+override_seed = cfg.get("override_seed")
+skip_shots = set(cfg.get("skip_shots") or [])
+
+state = {"phase": "init", "done": False, "error": "", "voices": {}, "shots": {}}
+def save():
+    STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+save()
+
+def build_wf(shot, primary_img, extra_refs, ref_audios):
+    mode = shot.get("h3_mode", "ref2va")
+    wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
+    if override_seed is not None and (not only_shots or shot["id"] in only_shots):
+        seed = int(override_seed)
+    else:
+        raw_seed = int(shot.get("seed", -1))
+        seed = raw_seed if raw_seed >= 0 else random.randint(0, 2**31 - 1)
+    wf["5"]["inputs"]["image"] = primary_img
+    wf["7"]["inputs"]["prompt"] = shot["prompt"]
+    wf["56"]["inputs"]["value"] = max(2, int(round(float(shot["duration_sec"]))))
+    wf["61"]["inputs"]["megapixels"] = float(shot.get("megapixels", 0.4))
+    wf["54"]["inputs"]["seed"] = seed
+    wf["16"]["inputs"]["filename_prefix"] = f"frameforge/{sb['work_id']}_{shot['id']}"
+    if mode == "motion_extend":
+        wf["6"]["inputs"]["image"] = extra_refs[0] if extra_refs else primary_img
+        nid = 70
+        for idx, r in enumerate(extra_refs[1:], start=2):
+            wf[str(nid)] = {"class_type": "LoadImage", "inputs": {"image": r}}
+            wf["7"]["inputs"][f"ref_images.ref_image_{idx}"] = [str(nid), 0]
+            nid += 1
+    else:
+        nid = 70
+        for idx, r in enumerate(extra_refs, start=1):
+            wf[str(nid)] = {"class_type": "LoadImage", "inputs": {"image": r}}
+            wf["7"]["inputs"][f"ref_images.ref_image_{idx}"] = [str(nid), 0]
+            nid += 1
+    for idx, audio_name in enumerate((ref_audios or [])[:3]):
+        aid = f"ra{idx}"
+        wf[aid] = {"class_type": "LoadAudio", "inputs": {"audio": audio_name}}
+        wf["7"]["inputs"][f"ref_audios.ref_audio_{idx}"] = [aid, 0]
+    return wf, seed
+
+cast_map = {c["id"]: c for c in sb.get("cast", [])}
+
+def run_comfy_prompt(wf):
+    req = urllib.request.Request(
+        "http://127.0.0.1:8188/prompt",
+        data=json.dumps({"prompt": wf}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    pid = json.loads(urllib.request.urlopen(req, timeout=60).read())["prompt_id"]
+    while True:
+        time.sleep(6)
+        h = json.loads(urllib.request.urlopen(f"http://127.0.0.1:8188/history/{pid}", timeout=30).read())
+        if pid in h:
+            st = h[pid].get("status", {})
+            if st.get("status_str") == "error":
+                raise RuntimeError(f"ComfyUI error ({pid}): {json.dumps(st)[:1500]}")
+            vids = [
+                v for o in h[pid]["outputs"].values()
+                for v in o.get("images", []) + o.get("videos", [])
+                if str(v.get("filename", "")).endswith(".mp4")
+            ]
+            v = vids[0]
+            return COMFY_OUT / v.get("subfolder", "") / v["filename"]
+
+prev_mp4 = None
+try:
+    # ---------- Phase 0: Clean Soundproof Studio Voice Bootstrap ----------
+    state["phase"] = "voice_bootstrap"
+    save()
+    for c in sb.get("cast", []):
+        cid = c["id"]
+        vp = c.get("voice_provider", "bootstrap_first")
+        if vp == "none":
+            continue
+        v_in = COMFY_IN / f"{cid}_voice.wav"
+        if v_in.is_file():
+            state["voices"][cid] = {"status": "reused", "name": c.get("name", cid)}
+            save()
+            continue
+        if vp != "bootstrap_first":
+            continue
+        c_img = f"{cid}.jpg"
+        if not (COMFY_IN / c_img).is_file():
+            continue
+        voice_desc = c.get("voice_prompt") or f"distinctive clear expressive character voice matching {c.get('description', c.get('name', cid))}"
+        sample_line = c.get("voice_sample_line") or f"大家好，我是{c.get('name', cid)}，这是我的专属试音，今天一切准备就绪！"
+        lang_hint = "English" if all(ord(ch) < 128 for ch in sample_line) else "Chinese"
+        v_prompt = (
+            "integrated_multimodal_description:\n"
+            "Global visual direction:\n"
+            f"Creative intent: Clean voice-anchoring recording for {c.get('name', cid)} inside a dead-silent soundproof recording studio.; "
+            "Look: Static clean medium portrait, minimal movement, pure focus on crisp vocal delivery.\n"
+            "Timeline:\n"
+            f"[Shot 1, 0.0-4.0s]; The character speaks clearly and naturally in a quiet soundproof vocal booth with zero background noise.; "
+            f"Sound: Pure, crystal-clear {voice_desc} speaking clearly in {lang_hint}: '{sample_line}'\n"
+            "overall_soundscape:\nDead-silent studio room tone with zero ambient noise.\n"
+            "non_diegetic_music:\nNone."
+        )
+        v_shot = {
+            "id": f"voice_{cid}",
+            "h3_mode": "ref2va",
+            "duration_sec": 4,
+            "megapixels": 0.1,
+            "prompt": v_prompt,
+            "seed": -1,
+        }
+        v_wf, v_seed = build_wf(v_shot, c_img, [], [])
+        state["voices"][cid] = {"status": "running", "name": c.get("name", cid), "seed": v_seed}
+        save()
+        vt0 = time.time()
+        v_mp4 = run_comfy_prompt(v_wf)
+        v_work = WORK / f"{cid}_voice.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(v_mp4), "-vn", "-ac", "1", "-ar", "24000", str(v_in)],
+            check=True, capture_output=True,
+        )
+        shutil.copy2(str(v_in), str(v_work))
+        state["voices"][cid] = {
+            "status": "done",
+            "name": c.get("name", cid),
+            "seed": v_seed,
+            "elapsed_sec": round(time.time() - vt0, 1),
+            "remote_file": f"content/ff_work/{cid}_voice.wav",
+        }
+        save()
+
+    # ---------- Phase 1: Shot Rendering ----------
+    state["phase"] = "shot_render"
+    save()
+    for shot in sb["shots"]:
+        sid = shot["id"]
+        if shot.get("video_provider", "colab_h3") != "colab_h3":
+            continue
+        if only_shots and sid not in only_shots:
+            existing = WORK / f"{sid}.mp4"
+            if existing.is_file():
+                prev_mp4 = existing
+            continue
+        if sid in skip_shots and sid not in only_shots:
+            existing = WORK / f"{sid}.mp4"
+            if existing.is_file():
+                prev_mp4 = existing
+            state["shots"][sid] = {"status": "skipped_resume"}
+            save()
+            continue
+
+        mode = shot.get("h3_mode", "ref2va")
+        if mode == "motion_extend":
+            tail_name = f"{sid}_prev_tail.jpg"
+            if prev_mp4 and prev_mp4.is_file():
+                subprocess.run(
+                    ["ffmpeg", "-y", "-sseof", "-0.15", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(COMFY_IN / tail_name)],
+                    check=True, capture_output=True,
+                )
+                primary = tail_name
+            elif (COMFY_IN / tail_name).is_file():
+                primary = tail_name
+            else:
+                primary = f"{sid}_kf.jpg"
+        else:
+            primary = f"{sid}_kf.jpg"
+
+        refs = [f"{cid}.jpg" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}.jpg").is_file()]
+        ref_audios = [f"{cid}_voice.wav" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}_voice.wav").is_file()]
+        wf, seed = build_wf(shot, primary, refs, ref_audios)
+        state["shots"][sid] = {"status": "running", "mode": mode, "seed": seed, "ref_audios": ref_audios}
+        save()
+
+        t0 = time.time()
+        src = run_comfy_prompt(wf)
+        dst = WORK / f"{sid}.mp4"
+        shutil.copy2(str(src), str(dst))
+        prev_mp4 = dst
+        state["shots"][sid] = {
+            "status": "done",
+            "mode": mode,
+            "seed": seed,
+            "ref_audios": ref_audios,
+            "elapsed_sec": round(time.time() - t0, 1),
+            "remote_file": f"content/ff_work/{sid}.mp4",
+        }
+        save()
+    state["phase"] = "done"
+    state["done"] = True
+    save()
+except Exception as e:
+    state["error"] = str(e)
+    state["done"] = True
+    save()
+    raise
+'''.lstrip()
+
+
+def proxy_put_json(base: str, token: str, remote_rel: str, payload: dict[str, Any]) -> int:
+    url = f"{base.rstrip('/')}/api/contents/{remote_rel.lstrip('/')}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"X-Colab-Runtime-Proxy-Token": token, "Content-Type": "application/json"},
+        method="PUT",
+    )
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return resp.status
+
+
+def proxy_upload_bytes(base: str, token: str, remote_rel: str, raw: bytes) -> int:
+    return proxy_put_json(
+        base,
+        token,
+        remote_rel,
+        {"type": "file", "format": "base64", "content": base64.b64encode(raw).decode("ascii")},
+    )
+
+
+def proxy_get_bytes(base: str, token: str, remote_rel: str) -> bytes:
+    url = f"{base.rstrip('/')}/files/{remote_rel.lstrip('/')}"
+    req = urllib.request.Request(url, headers={"X-Colab-Runtime-Proxy-Token": token})
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        return resp.read()
+
+
+def compute_resume_skips(work_dir: Path, sb: dict[str, Any], force: bool = False) -> list[str]:
+    if force:
+        return []
+    state_path = work_dir / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"shots": {}}
+    skips: list[str] = []
+    for shot in sb["shots"]:
+        sid = shot["id"]
+        raw_mp4 = work_dir / "shots" / sid / "raw.mp4"
+        if state.get("shots", {}).get(sid, {}).get("status") == "done" and raw_mp4.is_file() and raw_mp4.stat().st_size > 0:
+            skips.append(sid)
+    return skips
+
+
+def upload_job(
+    work_dir: Path,
+    base: str,
+    token: str,
+    only_shots: list[str] | None = None,
+    force: bool = False,
+    override_seed: int | None = None,
+) -> dict[str, Any]:
+    sb_path = work_dir / "storyboard.json"
+    sb = json.loads(sb_path.read_text(encoding="utf-8"))
+    errs = validate_storyboard(sb)
+    if errs:
+        raise ValueError("Invalid storyboard.json:\n- " + "\n- ".join(errs))
+
+    try:
+        proxy_put_json(base, token, "content/ff_work", {"type": "directory"})
+    except Exception:
+        pass
+
+    uploaded: list[str] = []
+    for c in sb.get("cast", []):
+        if c.get("image_path"):
+            lp = work_dir / c["image_path"]
+            if lp.is_file():
+                rp = f"content/ComfyUI/input/{c['id']}.jpg"
+                proxy_upload_bytes(base, token, rp, lp.read_bytes())
+                uploaded.append(rp)
+        # Upload pre-existing cast voice anchor (local_file / local_tts / previously bootstrapped wav)
+        vrel = c.get("voice_path") or f"cast/{c['id']}_voice.wav"
+        vp = work_dir / vrel
+        if c.get("voice_provider", "bootstrap_first") != "none" and vp.is_file():
+            vrp = f"content/ComfyUI/input/{c['id']}_voice.wav"
+            proxy_upload_bytes(base, token, vrp, vp.read_bytes())
+            uploaded.append(vrp)
+
+    for idx, shot in enumerate(sb["shots"]):
+        sid = shot["id"]
+        if shot.get("keyframe_start"):
+            lp = work_dir / shot["keyframe_start"]
+            if lp.is_file():
+                rp = f"content/ComfyUI/input/{sid}_kf.jpg"
+                proxy_upload_bytes(base, token, rp, lp.read_bytes())
+                uploaded.append(rp)
+        # For single-shot reroll on motion_extend, upload previous shot's tail frame if available locally
+        if only_shots and sid in only_shots and shot.get("h3_mode") == "motion_extend" and idx > 0:
+            prev_sid = sb["shots"][idx - 1]["id"]
+            prev_mp4 = work_dir / "shots" / prev_sid / "raw.mp4"
+            if prev_mp4.is_file():
+                tail_local = work_dir / "shots" / sid / "prev_tail.jpg"
+                tail_local.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(
+                    ["ffmpeg", "-y", "-sseof", "-0.15", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(tail_local)],
+                    check=True, capture_output=True,
+                )
+                rp = f"content/ComfyUI/input/{sid}_prev_tail.jpg"
+                proxy_upload_bytes(base, token, rp, tail_local.read_bytes())
+                uploaded.append(rp)
+
+    skips = compute_resume_skips(work_dir, sb, force=force or bool(only_shots))
+    job_cfg = {
+        "only_shots": only_shots or [],
+        "skip_shots": skips,
+        "override_seed": override_seed,
+    }
+    for rp, raw in [
+        ("content/ff_work/storyboard.json", sb_path.read_bytes()),
+        ("content/ff_work/h3_ref2va.json", (ROOT / "workflows" / "h3_ref2va.json").read_bytes()),
+        ("content/ff_work/h3_motion_extend.json", (ROOT / "workflows" / "h3_motion_extend.json").read_bytes()),
+        ("content/ff_work/job_config.json", json.dumps(job_cfg, ensure_ascii=False, indent=2).encode("utf-8")),
+        ("content/ff_work/run_local.py", REMOTE_RUNNER_TEMPLATE.encode("utf-8")),
+    ]:
+        proxy_upload_bytes(base, token, rp, raw)
+        uploaded.append(rp)
+
+    print(f"[OK] Uploaded {len(uploaded)} files to Colab runtime (skip_resume={skips}, only={only_shots or []})")
+    return {"uploaded": uploaded, "job_config": job_cfg}
+
+
+def maybe_extract_cast_voice(work_dir: Path, sb: dict[str, Any], sid: str, raw_mp4: Path) -> None:
+    """If a shot features a single bootstrap_first cast member without a voice file yet, extract it."""
+    shot = next((s for s in sb["shots"] if s["id"] == sid), None)
+    if not shot or not (shot.get("dialogue") or "").strip():
+        return
+    refs = shot.get("cast_refs") or []
+    if len(refs) != 1:
+        return
+    cid = refs[0]
+    cast_item = next((c for c in sb.get("cast", []) if c["id"] == cid), None)
+    if not cast_item or cast_item.get("voice_provider", "bootstrap_first") != "bootstrap_first":
+        return
+    vpath = work_dir / (cast_item.get("voice_path") or f"cast/{cid}_voice.wav")
+    if vpath.is_file():
+        return
+    vpath.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", str(raw_mp4), "-vn", "-ac", "1", "-ar", "24000", str(vpath)],
+        check=False,
+        capture_output=True,
+    )
+
+
+def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
+    sb = json.loads((work_dir / "storyboard.json").read_text(encoding="utf-8"))
+    cast_map = {c["id"]: c for c in sb.get("cast", [])}
+    state_path = work_dir / "state.json"
+    local_state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {"voices": {}, "shots": {}}
+    downloaded_voices: set[str] = set()
+    downloaded_shots: set[str] = set()
+    last_sig = ""
+
+    while True:
+        time.sleep(poll_sec)
+        try:
+            remote_st = json.loads(proxy_get_bytes(base, token, "content/ff_work/state.json").decode("utf-8"))
+        except Exception as e:
+            print("[POLL_WARN]", e, flush=True)
+            continue
+
+        local_state["phase"] = remote_st.get("phase", local_state.get("phase", ""))
+
+        # Sync Phase 0 cast voice anchors immediately so Tab 3 plays them live
+        for cid, vinfo in remote_st.get("voices", {}).items():
+            local_state.setdefault("voices", {})[cid] = dict(vinfo)
+            if vinfo.get("status") == "done" and cid not in downloaded_voices and vinfo.get("remote_file"):
+                vrel = cast_map.get(cid, {}).get("voice_path") or f"cast/{cid}_voice.wav"
+                vdst = work_dir / vrel
+                vdst.parent.mkdir(parents=True, exist_ok=True)
+                vdst.write_bytes(proxy_get_bytes(base, token, vinfo["remote_file"]))
+                downloaded_voices.add(cid)
+                print(f"[VOICE_DOWNLOADED] {cid} -> {vdst.name} ({vinfo.get('elapsed_sec')}s)", flush=True)
+
+        # Sync Phase 1 shots
+        for sid, info in remote_st.get("shots", {}).items():
+            if info.get("status") == "skipped_resume":
+                continue
+            local_state.setdefault("shots", {})[sid] = dict(info)
+            if info.get("status") == "done" and sid not in downloaded_shots:
+                dst = work_dir / "shots" / sid / "raw.mp4"
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(proxy_get_bytes(base, token, info["remote_file"]))
+                downloaded_shots.add(sid)
+                print(f"[DOWNLOADED] {sid} -> {dst.name} ({info.get('elapsed_sec')}s)", flush=True)
+
+        sig = json.dumps(local_state, sort_keys=True)
+        if sig != last_sig:
+            state_path.write_text(json.dumps(local_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            build_studio_html(work_dir, default_tab="progress")
+            last_sig = sig
+
+        if remote_st.get("done"):
+            if remote_st.get("error"):
+                print("[REMOTE_ERROR]", remote_st["error"], flush=True)
+                return 1
+            print(f"[ALL_DONE] {len(downloaded_voices)} voice(s), {len(downloaded_shots)} shot(s) downloaded.", flush=True)
+            return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="FrameForge official Colab runtime proxy runner")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_up = sub.add_parser("upload", help="Upload assets, storyboard, workflows, and remote runner")
+    p_up.add_argument("--work", required=True)
+    p_up.add_argument("--base", required=True)
+    p_up.add_argument("--token", required=True)
+    p_up.add_argument("--only", nargs="*", default=None)
+    p_up.add_argument("--force", action="store_true")
+    p_up.add_argument("--seed", type=int, default=None)
+
+    p_sync = sub.add_parser("sync", help="Poll remote state.json, download shots, and refresh studio.html")
+    p_sync.add_argument("--work", required=True)
+    p_sync.add_argument("--base", required=True)
+    p_sync.add_argument("--token", required=True)
+    p_sync.add_argument("--poll-sec", type=int, default=15)
+
+    args = ap.parse_args()
+    if args.cmd == "upload":
+        upload_job(Path(args.work), args.base, args.token, only_shots=args.only, force=args.force, override_seed=args.seed)
+        return 0
+    if args.cmd == "sync":
+        return sync_loop(Path(args.work), args.base, args.token, poll_sec=args.poll_sec)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
