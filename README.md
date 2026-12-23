@@ -49,15 +49,14 @@ npx skills add shineai-dev/frameforge
 
 ---
 
-## 环境依赖概览
+## 环境依赖概览（支持双云端驱动自动探测）
 
-> 完整配置步骤请见 **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**。
+> 完整对比与安装指导请见 **[docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**。启动 Skill 时会自动检测当前可用后端：只有一个可用则自动选用，两个都可用则让你选择，都不可用则列出限制并由 Agent 指导安装。
 
-1. **客户端推荐**：**首推 Google Antigravity**（原生自动发现 `.agents/skills/`、内置生图 Subagent，且 `agy-colab-panel` 插件目前仅提供 Antigravity 版本）。理论上其他支持标准 MCP 协议的 Agent（Claude Code / Cursor / Codex 等）也可接入，但需自行适配或剥离算力面板 MCP。
-2. **双 MCP 依赖（云端渲染必需）**：
-   - **Colab 算力面板 MCP**：[cyscjl/agy-colab-panel](https://github.com/cyscjl/agy-colab-panel)（`agy-colab-panel-sniper`，负责精确 CU 余额查询、排队抢卡、保活与删机归零核验）
-   - **Google 官方 Colab MCP**：`https://colaboratory.googleapis.com/mcp`（需自建 Google Cloud Web OAuth 客户端，负责 `create_runtime` / `execute_code` / `delete_runtime`）
-3. **本地依赖**：Python 3.11+、FFmpeg / ffprobe；可选安装 `faster-whisper` 用于本地离线自动字幕打轴。
+1. **云端算力驱动（二选一，均已内置抢卡与保活）**：
+   - **方案 A：`google-colab-cli`（推荐，跨 Agent 通用、免 GCP OAuth）**：[googlecolab/google-colab-cli](https://github.com/googlecolab/google-colab-cli) + 内置 `colab_cli_driver.py`（排队抢卡、4 分钟心跳保活、`colab usage` 核验归零）。原生支持 **macOS / Linux**，Windows 需在 **WSL 2** 下运行。
+   - **方案 B：双 MCP（推荐 Windows 原生 + Antigravity）**：[cyscjl/agy-colab-panel](https://github.com/cyscjl/agy-colab-panel)（`agy-colab-panel-sniper`）+ Google 官方 Colab MCP（`https://colaboratory.googleapis.com/mcp`）。Windows / macOS / Linux 全平台原生免 WSL，带侧边栏可视化面板。
+2. **本地依赖**：Python 3.11+、FFmpeg / ffprobe；可选安装 `faster-whisper` 用于本地离线自动字幕打轴。
 
 ---
 

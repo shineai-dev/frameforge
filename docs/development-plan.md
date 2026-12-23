@@ -12,7 +12,8 @@
 | **M2｜Colab L4 全自动云端冒烟** | ✅ 已完成 | 零浏览器打通 `agy-colab-panel-sniper` + Google 官方 `colab` MCP：建机 → 3 步引导 → 渲染 5s 片段 → 拉回 → 释放 L4 核验 `0 CU/h`（实耗 `0.27 CU`）。 |
 | **M3｜微短剧端到端实战（v1 & v2）** | ✅ 已完成 | 跑通《奶蛙与牛来》两代验证（v1 47s `1.13 CU` → v2 合并高潮镜 + 官方代理直连 42.4s `1.10 CU`），验证 9:16 审片台与断点续传。 |
 | **M4｜跨场景声纹锁、四页签审片台与 5-Gate 导演 Skill** | ✅ 已完成 | 落地 Phase 0 棚录声纹锚点 + `Audio 1~3` 跨场景注入、四页签统一 `studio.html`、标准化 `cu_report.json` 与 `frameforge-director` 导演技能；完整验收旗舰片 `boss-sonic-laugh`（16:9 42.833s 英文原声 + 中英双语字幕，实耗 `1.0053 CU`）。 |
-| **v1.0 精修｜零漂移拼接 & 可选 Whisper 自动打轴** | ✅ 已完成 | 修复硬切音频 `acrossfade` 累计漂移（实测 `0.000s` 误差）、新增 `bilingual / single / none` 三档可选 ASS 硬字幕与无字母版保留、接入可选本地离线 `faster-whisper` 毫秒级自动打轴、7/7 回归测试全绿。 |
+| **v1.0 精修｜零漂移拼接 & 可选 Whisper 自动打轴** | ✅ 已完成 | 修复硬切音频 `acrossfade` 累计漂移（实测 `0.000s` 误差）、新增 `bilingual / single / none` 三档可选 ASS 硬字幕与无字母版保留、接入可选本地离线 `faster-whisper` 毫秒级自动打轴、回归测试全绿。 |
+| **v1.1｜自包含可发布 Skill & 双云端驱动（`colab-cli` + 双 MCP）** | ✅ 已完成 | 唯一源码直落 `skills/frameforge-director/`（零构建支持 `npx skills add` + `.agents/skills.json` 本地自动发现）；新增 `colab_cli_driver.py`（排队抢卡 + 4 分钟心跳保活 + `colab usage` CU 核验）与 Gate 0 双驱动自动探测/交互选型；补充 GitHub Actions CI（测试 + Gitleaks）。 |
 
 ---
 

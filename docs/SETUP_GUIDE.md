@@ -4,25 +4,54 @@ FrameForge 通过 AI Agent 驱动 **本地前期策划/生图 + 云端 Colab L4 
 
 ---
 
-## 一、客户端推荐与兼容性说明
+## 一、云端算力接入方案选型（支持双驱动自动探测）
 
-| Agent 客户端 | 支持度 | 说明 |
-| :--- | :---: | :--- |
-| **Google Antigravity（首推）** | ⭐⭐⭐⭐⭐ 原生开箱即用 | 原生支持 `.agents/skills/` 自动发现、内置生图 Subagent，且 **`agy-colab-panel` 算力面板插件目前仅提供 Antigravity 版本**。 |
-| **Claude Code / Cursor / Codex / 其他支持 MCP 的 Agent** | ⭐⭐⭐ 需自行适配 | 理论上所有支持标准 MCP 协议的 Agent 均可使用官方 Colab MCP 与本地 Python 脚本；但 `agy-colab-panel` 算力面板插件目前仅面向 Antigravity 发布，使用其他 Agent 时需自行魔改/剥离其 MCP 服务，或手动通过浏览器/API 监控 Colab CU 余额与实例释放。 |
+FrameForge 支持 **两种云端 Colab L4 调度方案**。每次启动 `frameforge-director` 技能时，Agent 会在 **Gate 0 自动并行探测** 两个方案的可用状态：
+- **仅一个可用**：自动使用已就绪的方案，无需额外操作；
+- **两个都可用**：弹出选项让你自由选择（默认推荐 `google-colab-cli`）；
+- **两个都不可用**：向你展示下面两种方案的优缺点与平台限制，由你选定后由 Agent 一步步指导完成安装与登录。
+
+| 对比维度 | 方案 A：`google-colab-cli`（跨 Agent 首选） | 方案 B：双 MCP（`agy-colab-panel` + 官方 Colab MCP） |
+| :--- | :--- | :--- |
+| **适用系统** | **macOS / Linux 原生**（Windows 需在 **WSL 2** 下运行） | **Windows / macOS / Linux 全平台原生**（Windows 无需 WSL 2） |
+| **适用 Agent** | **任意 Agent 通用**（Antigravity / Claude Code / Cursor / Codex） | **首推 Google Antigravity**（`agy-colab-panel` 仅提供 Antigravity 插件，其他 Agent 需自行适配） |
+| **鉴权配置难度** | ⭐⭐⭐⭐⭐ 极简：`colab auth` 一键登录，**无需自建 GCP OAuth** | ⭐⭐⭐ 中等：需在 Google Cloud Console 自建 Web OAuth Client |
+| **抢卡排队 / 4 分钟保活 / CU 核验** | 由 FrameForge 内置的 **`colab_cli_driver.py`** 自动补齐（参考 panel 逻辑实现排队抢卡、240s 心跳保活与 `colab usage` 归零核验） | 由 `agy-colab-panel` 内置提供，额外带右侧栏可视化监控 UI |
 
 ---
 
-## 二、核心依赖一：安装双 MCP 服务（云端算力必需）
+## 二、方案 A 安装：`google-colab-cli`（推荐 macOS / Linux / WSL 2）
 
-FrameForge 的云端 L4 自动渲染依赖以下 **两个 MCP 服务** 协同工作：
+- **开源仓库**：[googlecolab/google-colab-cli](https://github.com/googlecolab/google-colab-cli)
+- **安装与登录**：
+  ```bash
+  # 安装（推荐 uv 或 pip）
+  uv tool install google-colab-cli
+  # 或 pip install google-colab-cli
+
+  # 浏览器 OAuth 登录（Token 自动存入系统密钥链，无需配置 GCP 控制台）
+  colab auth
+
+  # 验证安装与精确 CU 余额查询
+  python skills/frameforge-director/scripts/colab_cli_driver.py probe
+  ```
+- **内置非 Panel 抢卡与保活脚本（`colab_cli_driver.py`）**：
+  - 排队抢卡：`python skills/frameforge-director/scripts/colab_cli_driver.py snipe --gpu L4 --session ff-job --interval 30`
+  - 4 分钟后台保活：`python skills/frameforge-director/scripts/colab_cli_driver.py keepalive --session ff-job --interval 240 --pid-file keepalive.pid`
+  - 一键停机并核验 `0 CU/h`：`python skills/frameforge-director/scripts/colab_cli_driver.py stop --session ff-job --pid-file keepalive.pid`
+
+---
+
+## 三、方案 B 安装：双 MCP 服务（推荐 Windows 原生 + Antigravity）
+
+如果你在 **Windows 原生环境**（不想装 WSL 2）或希望拥有 **Antigravity 右侧栏可视化算力面板**，请配置以下两个 MCP 服务：
 
 1. **Colab 算力面板 MCP（`agy-colab-panel-sniper`）**：负责精确 CU 余额查询、实时速率监控、排队抢卡、后台保活、以及任务结束后的 `0` 活跃实例归零核验。
 2. **Google 官方 Colab MCP（`colab`）**：负责真正的云端算力生命周期控制（`create_runtime` / `create_session` / `execute_code` / `delete_runtime`）与代理连接 Token 签发。
 
 ---
 
-### 2.1 安装 Colab 算力面板插件（`agy-colab-panel`）
+### 3.1 安装 Colab 算力面板插件（`agy-colab-panel`）
 
 - **开源仓库**：[cyscjl/agy-colab-panel](https://github.com/cyscjl/agy-colab-panel)（实测验证版本 `v1.4.1`）
 - **在 Antigravity 中安装**：
@@ -34,7 +63,7 @@ FrameForge 的云端 L4 自动渲染依赖以下 **两个 MCP 服务** 协同工
 
 ---
 
-### 2.2 配置 Google 官方 Colab MCP（`https://colaboratory.googleapis.com/mcp`）
+### 3.2 配置 Google 官方 Colab MCP（`https://colaboratory.googleapis.com/mcp`）
 
 Google 官方 Colab MCP 是一个远程 Streamable HTTP MCP 端点，需要使用你自己的 **Google Cloud Web OAuth Client** 完成鉴权。
 

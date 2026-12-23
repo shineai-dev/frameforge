@@ -12,14 +12,23 @@ Single source of truth is **`storyboard.json`** (`VIDEO.md` and `output/studio.h
 
 ---
 
-## Gate 0: Environment, Dual-MCP & Optional Feature Preflight (0 CU)
+## Gate 0: Environment, Cloud Backend Auto-Detection & Optional Feature Preflight (0 CU)
 
-Before starting Gate 1 on any new session, verify dependencies so the user never hits mid-run failures:
-1. **Check Dual-MCP Availability**:
-   - Call `colab` MCP (`get_subscription` or `list_runtimes`) to verify official Google Colab MCP is connected and OAuth-authenticated.
-   - Call `agy-colab-panel-sniper` MCP (`colab_panel_overview`) to verify the Colab Compute Panel is connected and can read CU balance.
-   - **If either MCP is missing, failed, or unauthorized**: STOP and clearly tell the user which MCP is missing/unauthenticated, and point them directly to `references/SETUP_GUIDE.md` (Section 2.1 for `agy-colab-panel`, Section 2.2 for Google official Colab MCP OAuth setup). Note that Antigravity is the primary supported client; other MCP agents require adapting the panel MCP or managing CU monitoring manually.
-2. **Check Optional Local Speech Alignment (`faster-whisper`)**:
+Before starting Gate 1 on any new session, ALWAYS probe BOTH cloud backends in parallel so the user gets the smoothest available path:
+
+1. **Probe Both Cloud Backends**:
+   - **Backend A — `google-colab-cli` (Cross-Agent CLI, zero GCP OAuth)**:
+     Run `python <SKILL_DIR>/scripts/colab_cli_driver.py probe` to check if `colab` CLI is installed AND authenticated (`colab usage` succeeds).
+   - **Backend B — Dual-MCP (`colab` MCP + `agy-colab-panel-sniper` MCP)**:
+     Check `colab` MCP (`get_subscription` or `list_runtimes`) AND `agy-colab-panel-sniper` MCP (`colab_panel_overview`).
+2. **Route Strictly by Detection Result (4 Cases)**:
+   - **Case 1 (Only `colab-cli` is ready)**: Automatically select **`colab-cli`** backend (using `<SKILL_DIR>/scripts/colab_cli_driver.py` for GPU sniping, 4-minute keep-alive, and `colab usage` CU verification).
+   - **Case 2 (Only Dual-MCP is ready)**: Automatically select **Dual-MCP** backend (`colab` MCP + `agy-colab-panel-sniper` + `official_proxy_runner.py`).
+   - **Case 3 (BOTH are ready)**: Use `ask_question` to let the user choose between **`google-colab-cli` (Recommended)** and **Dual-MCP (Antigravity 算力面板 + 官方 Colab MCP)**.
+   - **Case 4 (NEITHER is ready)**: STOP and present BOTH options clearly with their trade-offs and limitations, ask the user which option they want via `ask_question`, and then **actively guide them step-by-step through installing and authenticating their chosen option** (using `references/SETUP_GUIDE.md`):
+     - **Option A: `google-colab-cli`（推荐，免 GCP OAuth、支持任意 Agent）** — 零 GCP 控制台配置，`colab auth` 一步登录，内置 `colab_cli_driver.py` 补齐抢卡排队与 4 分钟保活；**限制**：官方目前仅原生支持 **macOS / Linux**，Windows 需在 **WSL 2** 下运行，且无侧边栏图形面板。
+     - **Option B: 双 MCP（`agy-colab-panel` + Google 官方 Colab MCP）** — **Windows / macOS / Linux 全平台原生运行**（无需 WSL 2），带 Antigravity 侧边栏可视化算力面板；**限制**：`agy-colab-panel` 仅提供 Antigravity 插件（其他 Agent 需自行适配），且官方 Colab MCP 需在 GCP 控制台自建 Web OAuth Client。
+3. **Check Optional Local Speech Alignment (`faster-whisper`)**:
    - During Gate 1, explicitly ask the user whether to enable **local `faster-whisper` millisecond subtitle alignment** (`audio.subtitle_align = "whisper"` vs `"script"`).
    - Explain clearly that it is **optional**: enabling it for the first time requires installing `faster-whisper` (`pip install faster-whisper`) and downloading one offline INT8 model into `<SKILL_DIR>/assets/models/whisper/` (`base` ~145 MB or `small` ~480 MB, recommended), after which it runs 100% offline on CPU in a few seconds. If the user prefers not to install/download it, set `audio.subtitle_align = "script"` and proceed smoothly.
 
@@ -67,7 +76,19 @@ After user confirms:
 
 ## Gate 3: Multi-Engine Production & Live Progress
 
-### Cloud Colab L4 Rendering (Default `colab_h3`, Official Proxy Direct)
+### Backend A: `google-colab-cli` (Panel-Free Cross-Agent Driver)
+1. Record `start_cu`: `python <SKILL_DIR>/scripts/colab_cli_driver.py usage`.
+2. Acquire L4 with built-in sniper retry queue:
+   ```bash
+   python <SKILL_DIR>/scripts/colab_cli_driver.py snipe --gpu L4 --session ff-job --interval 30 --max-attempts 60 --state-file works/<work_id>/sniper_state.json
+   ```
+3. Start background 4-minute keep-alive heartbeat daemon (mirrors `agy-colab-panel`):
+   ```bash
+   python <SKILL_DIR>/scripts/colab_cli_driver.py keepalive --session ff-job --interval 240 --pid-file works/<work_id>/keepalive.pid
+   ```
+4. Bootstrap L4 in 3 fast steps via `colab exec -s ff-job` (using `H3_L4_MODELS` from `<SKILL_DIR>/scripts/remote_bootstrap.py`), then upload assets & `run_local.py` via `colab upload -s ff-job`, start `/content/ff_work/run_local.py`, and pull completed Phase 0 voices (`cast/<id>_voice.wav`) & shots (`shots/shot_XX/raw.mp4`) via `colab download -s ff-job`, refreshing `output/studio.html` (Tab 3).
+
+### Backend B: Dual-MCP (`colab` MCP + `agy-colab-panel-sniper`, Official Proxy Direct)
 1. Call `agy-colab-panel-sniper` -> `colab_panel_overview` to record `start_cu`.
 2. Call official `colab` MCP -> `create_runtime` (`VARIANT_GPU`, `L4`, `SHAPE_STANDARD`) and `create_session`.
 3. Bootstrap L4 in 3 fast steps (prevents 3-minute MCP call timeouts, always use `start_new_session=True` on background daemons):
@@ -93,15 +114,16 @@ After user confirms:
 
 ## Gate 4: Release GPU, Post-Process, Full Cost Report & Review Loop
 
-1. **Immediately release L4** via `colab` MCP -> `delete_runtime` (`allowMissing: true`).
-2. Call `agy-colab-panel-sniper` -> `colab_panel_overview` to verify `active_runtimes == 0`, `hourly_rate == 0`, and capture `end_cu`.
-3. Run local post-processing (zero-drift A/V sync concat with 25ms edge micro-fades, segmented BGM with ducking, ASS hard subtitles + `final_clean.mp4` + SRT, and offline `faster-whisper` speech alignment when `subtitle_align: "whisper"`):
+1. **Immediately release L4 & verify `0 CU/h`**:
+   - **Backend A (`colab-cli`)**: run `python <SKILL_DIR>/scripts/colab_cli_driver.py stop --session ff-job --pid-file works/<work_id>/keepalive.pid` (stops keep-alive, runs `colab stop`, and parses `colab usage` to verify `active_runtimes == 0` and capture `end_cu`).
+   - **Backend B (Dual-MCP)**: call `colab` MCP -> `delete_runtime(allowMissing: true)` AND call `agy-colab-panel-sniper` -> `colab_panel_overview(manual: true)` to verify `active_runtimes == 0`, `hourly_rate == 0`, and capture `end_cu`.
+2. Run local post-processing (zero-drift A/V sync concat with 25ms edge micro-fades, segmented BGM with ducking, ASS hard subtitles + `final_clean.mp4` + SRT, and offline `faster-whisper` speech alignment when `subtitle_align: "whisper"`):
    ```powershell
    python <SKILL_DIR>/scripts/postprocess.py --work works/<work_id>
    ```
    *(Supports CLI overrides `--subtitle-mode bilingual|single|none` and `--align whisper|script`.)*
-4. Write standardized full cost report & refresh Tab 4:
+3. Write standardized full cost report & refresh Tab 4:
    ```powershell
    python <SKILL_DIR>/scripts/cu_report.py --work works/<work_id> --runtime <RUNTIME> --start-cu <START> --end-cu <END> --bootstrap-sec <SEC>
    ```
-5. Present `output/studio.html` (Tab 4), `output/final.mp4`, and the full cost breakdown to the user. If any shot needs changes, reroll only that shot (`--only shot_XX`) and re-run `postprocess.py`.
+4. Present `output/studio.html` (Tab 4), `output/final.mp4`, and the full cost breakdown to the user. If any shot needs changes, reroll only that shot (`--only shot_XX`) and re-run `postprocess.py`.
