@@ -118,6 +118,10 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 
 ## Gate 2B: Shot Keyframes & Continuity Review (0 CU)
 
+- **Three Shot-Continuity & Keyframe Patterns (Pick per shot as needed)**:
+  1. **Independent First + Last Frame (`fl2va` or `ref2va` + `keyframe_end`)**: For a standalone shot that needs a precise opening AND settled closing composition, generate BOTH `shots/<sid>/keyframe_start.jpg` and `shots/<sid>/keyframe_end.jpg`.
+  2. **Runtime Tail-Frame Extend (`h3_mode: "motion_extend"`)**: For strongly continuous same-scene shots, do **NOT** pre-draw `keyframe_start` for the next shot — `official_proxy_runner.py` automatically extracts the previous shot's actual last video frame at runtime and feeds it as the next shot's opening frame.
+  3. **Pre-drawn Next-Shot Bridge (0 extra images)**: For semi-continuous standalone shots where both opening frames are pre-drawn, set the earlier shot's `keyframe_end` to the next shot's `keyframe_start` (e.g., `shots/shot_03/keyframe_start.jpg`) so the earlier shot smoothly lands on the next shot's opening composition with zero extra image generation cost.
 - **I2V Continuity & Multi-Character Rules (Prevent "Disappearing Characters" Bugs)**:
   1. **Keyframe = `t=0.0s`**: The shot prompt's `0.0s` action MUST start strictly from the exact character count, positions, and framing shown in `keyframe_start.jpg`. Never ask the model to act out events *before* the keyframe or abruptly drop characters.
   2. **No internal hard-cuts in multi-character (3+) shots**: When 3 or more characters share the frame, do NOT write `[Shot 1] -> [Shot 2]` internal angle cuts inside one shot (H3 frequently drops characters across internal cuts). Use a single continuous camera move (e.g., slow push-in or gentle follow) and explicitly state that all characters remain in frame throughout.

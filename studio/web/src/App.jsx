@@ -590,8 +590,22 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                   Step 2C｜逐镜关键帧审图（支持首帧 + 可选收势/转场尾帧）
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {shots.map((s) => {
-                    const hasEnd = Boolean(assets.shot_keyframes_end?.[s.id]);
+                  {shots.map((s, sIdx) => {
+                    const nextShot = shots[sIdx + 1];
+                    const hasEndSlot = s.h3_mode === 'fl2va' || Boolean(s.keyframe_end) || Boolean(assets.shot_keyframes_end?.[s.id]);
+                    const isBridgedNext = Boolean(
+                      s.keyframe_end && nextShot && (
+                        s.keyframe_end === nextShot.keyframe_start || s.keyframe_end.includes(`/${nextShot.id}/`)
+                      )
+                    );
+                    const endImgPath = assets.shot_keyframes_end?.[s.id] || (isBridgedNext ? assets.shot_keyframes?.[nextShot?.id] : '');
+                    const continuityTag = s.h3_mode === 'motion_extend'
+                      ? '接力上一镜真实尾帧'
+                      : isBridgedNext
+                        ? `首尾帧 · 桥接 ${nextShot.id} 首帧`
+                        : hasEndSlot
+                          ? '独立首尾帧（2 张图）'
+                          : null;
                     return (
                       <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between text-sm gap-2">
@@ -609,19 +623,40 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                             </button>
                           </div>
                         </div>
-                        <div className={`grid gap-2 ${hasEnd ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {continuityTag && (
+                          <div className="text-[11px]">
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-600/20 text-indigo-300 border border-indigo-500/30">
+                              {continuityTag}
+                            </span>
+                          </div>
+                        )}
+                        <div className={`grid gap-2 ${hasEndSlot ? 'grid-cols-2' : 'grid-cols-1'}`}>
                           <div className="h-60 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
                             {assets.shot_keyframes[s.id] ? (
                               <img src={fileUrl(wid, assets.shot_keyframes[s.id])} alt={s.id} className="w-full h-full object-contain" />
                             ) : (
-                              <span className="text-xs text-slate-600">{s.h3_mode === 'video_drive' ? '视频锁动作模式（无需预画首帧）' : '待生成首帧'}</span>
+                              <span className="text-xs text-slate-500 px-3 text-center">
+                                {s.h3_mode === 'motion_extend'
+                                  ? '动态接力模式（渲染时自动抽上一镜真实尾帧作首帧，无需预画）'
+                                  : s.h3_mode === 'video_drive'
+                                    ? '视频锁动作模式（无需预画首帧）'
+                                    : '待生成首帧'}
+                              </span>
                             )}
-                            {hasEnd && <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-slate-200">首帧</span>}
+                            {hasEndSlot && <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-slate-200">首帧</span>}
                           </div>
-                          {hasEnd && (
-                            <div className="h-60 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
-                              <img src={fileUrl(wid, assets.shot_keyframes_end[s.id])} alt={`${s.id} end`} className="w-full h-full object-contain" />
-                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-indigo-600/85 text-[10px] text-white">尾帧锁</span>
+                          {hasEndSlot && (
+                            <div className="h-60 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden border border-indigo-500/25">
+                              {endImgPath ? (
+                                <img src={fileUrl(wid, endImgPath)} alt={`${s.id} end`} className="w-full h-full object-contain" />
+                              ) : (
+                                <span className="text-xs text-slate-500 px-3 text-center">
+                                  {isBridgedNext ? `待 ${nextShot.id} 首帧生成后自动桥接` : '待生成独立尾帧'}
+                                </span>
+                              )}
+                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-indigo-600/85 text-[10px] text-white">
+                                {isBridgedNext ? `尾帧锁（复用 ${nextShot.id} 首帧）` : '尾帧锁'}
+                              </span>
                             </div>
                           )}
                         </div>

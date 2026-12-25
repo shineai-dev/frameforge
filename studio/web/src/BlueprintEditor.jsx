@@ -874,6 +874,55 @@ export default function BlueprintEditor({
                           </div>
                         </div>
 
+                        {/* First & Last Frame Continuity Binding (Patterns 1 / 2 / 3) */}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-slate-900/60 border border-slate-800/80 rounded-xl p-2.5">
+                          <div className="md:col-span-4">
+                            <label className="block text-slate-400 mb-1">首帧路径（keyframe_start）</label>
+                            <input
+                              value={s.keyframe_start || ''}
+                              onChange={(e) => mutate((d) => { d.shots[idx].keyframe_start = e.target.value; })}
+                              placeholder={s.h3_mode === 'motion_extend' ? '动态接力模式（自动抽上一镜真实尾帧）' : `shots/${s.id}/keyframe_start.jpg`}
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                            />
+                          </div>
+                          <div className="md:col-span-5">
+                            <label className="block text-slate-400 mb-1">尾帧锁路径（keyframe_end · 可选独立尾帧或桥接下一镜首帧）</label>
+                            <input
+                              value={s.keyframe_end || ''}
+                              onChange={(e) => mutate((d) => {
+                                const v = e.target.value.trim();
+                                if (v) d.shots[idx].keyframe_end = v;
+                                else delete d.shots[idx].keyframe_end;
+                              })}
+                              placeholder="留空则不锁尾帧；填写后自动启用首尾帧锁"
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                            />
+                          </div>
+                          <div className="md:col-span-3 flex items-center justify-end gap-1.5 pb-0.5">
+                            {idx < shots.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => mutate((d) => {
+                                  const nextShot = d.shots[idx + 1];
+                                  d.shots[idx].keyframe_end = nextShot.keyframe_start || `shots/${nextShot.id}/keyframe_start.jpg`;
+                                })}
+                                className="px-2.5 py-1.5 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-[11px] cursor-pointer"
+                              >
+                                用下一镜首帧作尾帧
+                              </button>
+                            )}
+                            {s.keyframe_end && (
+                              <button
+                                type="button"
+                                onClick={() => mutate((d) => { delete d.shots[idx].keyframe_end; })}
+                                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] cursor-pointer"
+                              >
+                                清空
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         {/* Director Grammar: Camera, Lighting, Sound Cues, Continuity */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                           <div>
