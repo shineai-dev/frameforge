@@ -9,8 +9,44 @@
     "version": { "type": "string", "const": "1.0" },
     "work_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-_]{1,63}$" },
     "title": { "type": "string", "minLength": 1 },
+    "recipe": { "type": "string", "description": "Optional recipe template name under references/recipes/ (e.g. comedy-short-drama, video-drive-remake)" },
     "logline": { "type": "string" },
     "style": { "type": "string" },
+    "rhythm": {
+      "type": "object",
+      "description": "Director-level pacing & cut-rhythm blueprint (inspired by rea-video rhythm.md).",
+      "properties": {
+        "pacing": { "type": "string" },
+        "bpm": { "type": "number" },
+        "shot_length_curve": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "moments": {
+      "type": "array",
+      "description": "Key visual hooks, twists, impact frames, and comedic punchlines.",
+      "items": {
+        "type": "object",
+        "required": ["shot_id", "label"],
+        "properties": {
+          "shot_id": { "type": "string" },
+          "time_hint": { "type": "string" },
+          "label": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "remake": {
+      "type": "object",
+      "description": "Reference video remake metadata (for video_drive / rea-video pipelines).",
+      "properties": {
+        "mode": { "type": "string", "enum": ["fast_remix", "rea_high_fidelity"] },
+        "source_video": { "type": "string" },
+        "rea_dir": { "type": "string" },
+        "trim_start_sec": { "type": "number", "minimum": 0 },
+        "trim_end_sec": { "type": "number", "minimum": 0 }
+      }
+    },
     "resolution": {
       "type": "object",
       "required": ["width", "height", "fps"],
@@ -29,6 +65,13 @@
           "enum": ["native_h3", "local_tts", "source_audio"]
         },
         "source_file": { "type": "string" },
+        "source_sfx_volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.35,
+          "description": "In source_audio mode, mix level of rendered H3 native SFX layered under source BGM (1.0)."
+        },
         "tts_voice": { "type": "string" },
         "subtitles": { "type": "boolean", "default": true },
         "subtitle_mode": {
@@ -136,9 +179,37 @@
           },
           "h3_mode": {
             "type": "string",
-            "enum": ["ref2va", "motion_extend"],
-            "default": "ref2va"
+            "enum": ["ref2va", "motion_extend", "video_drive"],
+            "default": "ref2va",
+            "description": "ref2va=首帧+角色锁脸; motion_extend=接力上一镜尾帧; video_drive=LoadVideo+GetVideoComponents->ref_videos.ref_video_0 视频锁动作重制"
           },
+          "drive_video": {
+            "type": "string",
+            "description": "Relative path to silent driving reference clip (e.g. drive/seg_01.mp4) when h3_mode is video_drive."
+          },
+          "target_duration_sec": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 60,
+            "description": "Exact millisecond target duration from reference video for setpts/atempo beat-accurate alignment."
+          },
+          "representative": {
+            "type": "boolean",
+            "default": false,
+            "description": "Mark this shot as the Representative-Scene Gate sample to render & inspect before full batch."
+          },
+          "camera": { "type": "string", "description": "Shot framing, lens, angle, and camera motion grammar." },
+          "lighting": { "type": "string", "description": "Color temperature, key/rim light, and atmosphere." },
+          "action_beats": {
+            "type": "object",
+            "properties": {
+              "start": { "type": "string" },
+              "peak": { "type": "string" },
+              "end": { "type": "string" }
+            }
+          },
+          "sound_cues": { "type": "string", "description": "Precise SFX hit points, silences, and vocal accents." },
+          "continuity": { "type": "string", "description": "On-screen cast count, positions, props, and seam constraints." },
           "image_provider": {
             "type": "string",
             "enum": ["agent_image", "colab_image", "local_file", "none"],

@@ -1,0 +1,27 @@
+{
+  "name": "video-drive-remake",
+  "title": "rea-video 高保真视频锁动作重制配方",
+  "description": "沉淀自《雪王 vs 瑞幸鹿》67s 热血打斗重制实战：rea-video 拆解 + 4–9s 连续驱动切片 + Colab L4 MiniMax-H3 ref_videos.ref_video_0 锁动作换主角 + setpts 精确对齐原片 BGM + 并排对比片。",
+  "defaults": {
+    "resolution": { "width": 1280, "height": 720, "fps": 24 },
+    "audio": { "mode": "source_audio", "source_sfx_volume": 0.35, "subtitles": false, "subtitle_mode": "none" },
+    "cast_voice_provider": "none",
+    "video_provider": "colab_h3",
+    "h3_mode": "video_drive"
+  },
+  "rhythm_template": {
+    "pacing": "完全锁定参考原片节奏与硬切点，按 4–9s H3 黄金训练区间连续切分无声驱动切片",
+    "shot_length_curve": "每段 4–9s 连续切片（严格贴合 breakdown.json 自然切镜点），后期按原片毫秒时长 setpts 精确还原",
+    "representative_shot_rule": "优先选择动作最密集/含黑白冲击帧或新主角首次变身的 1 段切片标记 representative=true 先验"
+  },
+  "prompt_rules": [
+    "使用结构化动作迁移提示词模板：subject_definitions (<Subject 1/2> + <Video 1>) -> summary ([reference generation + motion transfer]) -> retention_analysis (camera/timing/cuts/impact frames: fully_preserved) -> detailed_description -> overall_soundscape -> non_diegetic_music: N/A。",
+    "显式声明移除原片手机录屏 UI、文字水印与黑边，保持满画幅高清风格。",
+    "原片有录屏结尾或自动连播杂帧时，slice-drive 阶段用 --trim-end 提前裁干净。"
+  ],
+  "lessons": [
+    "ComfyUI /history 返回 outputs 时 LoadVideo 会回传 type='input' 记录，拉取成品必须严格过滤 type=='output'。",
+    "高速打斗片不要切碎为几十个 0.5–1s 极短片段，保持 4–9s 连续驱动切片让 H3 一次性继承内部快切与冲击帧。",
+    "后期用 stems/music.wav (volume=1.0) + H3 原生打斗音效 (volume=0.35) 混音，并自动导出 compare.mp4 左原右新验收。"
+  ]
+}

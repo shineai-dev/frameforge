@@ -71,6 +71,7 @@ class ComfyClient:
         seed: int = -1,
         extra_ref_images: list[str] | None = None,
         ref_audios: list[str] | None = None,
+        drive_video: str | None = None,
         filename_prefix: str = "frameforge/shot",
     ) -> tuple[dict[str, Any], int]:
         tpl_name = "h3_motion_extend.json" if mode == "motion_extend" else "h3_ref2va.json"
@@ -123,6 +124,19 @@ class ComfyClient:
                 "_meta": {"title": f"LoadAudio (Cast Voice Ref {idx})"},
             }
             wf["7"]["inputs"][f"ref_audios.ref_audio_{idx}"] = [aid, 0]
+
+        if drive_video:
+            wf["90"] = {
+                "class_type": "LoadVideo",
+                "inputs": {"file": drive_video},
+                "_meta": {"title": "LoadVideo (Driving Reference Video)"},
+            }
+            wf["91"] = {
+                "class_type": "GetVideoComponents",
+                "inputs": {"video": ["90", 0]},
+                "_meta": {"title": "GetVideoComponents (Extract Frame Batch)"},
+            }
+            wf["7"]["inputs"]["ref_videos.ref_video_0"] = ["91", 0]
 
         return wf, resolved_seed
 

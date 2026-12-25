@@ -172,7 +172,7 @@ def save():
     STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 save()
 
-def build_wf(shot, primary_img, extra_refs, ref_audios):
+def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None):
     mode = shot.get("h3_mode", "ref2va")
     wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
     if override_seed is not None and (not only_shots or shot["id"] in only_shots):
@@ -203,6 +203,10 @@ def build_wf(shot, primary_img, extra_refs, ref_audios):
         aid = f"ra{idx}"
         wf[aid] = {"class_type": "LoadAudio", "inputs": {"audio": audio_name}}
         wf["7"]["inputs"][f"ref_audios.ref_audio_{idx}"] = [aid, 0]
+    if drive_video:
+        wf["90"] = {"class_type": "LoadVideo", "inputs": {"file": drive_video}}
+        wf["91"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["90", 0]}}
+        wf["7"]["inputs"]["ref_videos.ref_video_0"] = ["91", 0]
     return wf, seed
 
 cast_map = {c["id"]: c for c in sb.get("cast", [])}
@@ -221,12 +225,14 @@ def run_comfy_prompt(wf):
             st = h[pid].get("status", {})
             if st.get("status_str") == "error":
                 raise RuntimeError(f"ComfyUI error ({pid}): {json.dumps(st)[:1500]}")
+            # Strictly filter type == "output" so LoadVideo's type="input" echo is never picked!
             vids = [
                 v for o in h[pid]["outputs"].values()
-                for v in o.get("images", []) + o.get("videos", [])
-                if str(v.get("filename", "")).endswith(".mp4")
+                for v in o.get("videos", []) + o.get("gifs", []) + o.get("images", [])
+                if str(v.get("filename", "")).endswith(".mp4") and v.get("type", "output") == "output"
             ]
-            v = vids[0]
+            ff_vids = [v for v in vids if v.get("subfolder") == "frameforge"]
+            v = ff_vids[0] if ff_vids else vids[0]
             return COMFY_OUT / v.get("subfolder", "") / v["filename"]
 
 prev_mp4 = None
@@ -340,6 +346,8 @@ try:
             continue
 
         mode = shot.get("h3_mode", "ref2va")
+        refs = [f"{cid}.jpg" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}.jpg").is_file()]
+        drive_name = f"{sid}_drive.mp4" if (COMFY_IN / f"{sid}_drive.mp4").is_file() else None
         if mode == "motion_extend":
             tail_name = f"{sid}_prev_tail.jpg"
             if prev_mp4 and prev_mp4.is_file():
@@ -352,12 +360,19 @@ try:
                 primary = tail_name
             else:
                 primary = f"{sid}_kf.jpg"
+        elif mode == "video_drive":
+            if (COMFY_IN / f"{sid}_kf.jpg").is_file():
+                primary = f"{sid}_kf.jpg"
+            elif refs:
+                primary = refs[0]
+                refs = refs[1:]
+            else:
+                primary = f"{sid}_kf.jpg"
         else:
             primary = f"{sid}_kf.jpg"
 
-        refs = [f"{cid}.jpg" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}.jpg").is_file()]
         ref_audios = [f"{cid}_voice.wav" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}_voice.wav").is_file()]
-        wf, seed = build_wf(shot, primary, refs, ref_audios)
+        wf, seed = build_wf(shot, primary, refs, ref_audios, drive_video=drive_name)
         state["shots"][sid] = {"status": "running", "mode": mode, "seed": seed, "ref_audios": ref_audios}
         save()
 
@@ -487,6 +502,12 @@ def upload_job(
                 rp = f"content/ComfyUI/input/{sid}_kf.jpg"
                 proxy_upload_bytes(base, token, rp, lp.read_bytes())
                 uploaded.append(rp)
+        if shot.get("drive_video"):
+            dp = work_dir / shot["drive_video"]
+            if dp.is_file():
+                drp = f"content/ComfyUI/input/{sid}_drive.mp4"
+                proxy_upload_bytes(base, token, drp, dp.read_bytes())
+                uploaded.append(drp)
         # For single-shot reroll on motion_extend, upload previous shot's tail frame if available locally
         if only_shots and sid in only_shots and shot.get("h3_mode") == "motion_extend" and idx > 0:
             prev_sid = sb["shots"][idx - 1]["id"]

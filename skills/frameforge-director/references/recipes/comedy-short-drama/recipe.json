@@ -1,0 +1,29 @@
+{
+  "name": "comedy-short-drama",
+  "title": "反差搞笑微短剧配方（30–45s）",
+  "description": "沉淀自《奶蛙与牛来》《报社老板音波》实战经验：适合强反差剧情、经典梗表情与多角色声纹锁定的 30–45 秒短剧。",
+  "defaults": {
+    "resolution": { "width": 1280, "height": 720, "fps": 24 },
+    "audio": { "mode": "native_h3", "subtitles": true, "subtitle_mode": "bilingual", "subtitle_align": "whisper", "whisper_model": "small" },
+    "cast_voice_provider": "bootstrap_first",
+    "bgm_provider": "none",
+    "video_provider": "colab_h3",
+    "h3_mode": "ref2va"
+  },
+  "rhythm_template": {
+    "pacing": "前 5–6s 强冲突铺垫 → 中段 5–6s 反差登场 → 9–11s 一镜高潮爆发 → 8–10s 反转结果 → 6–8s 金句收尾",
+    "shot_length_curve": "6s - 6s - 11s(climax) - 10s - 8s",
+    "representative_shot_rule": "优先选择全片最难的高潮表情/动作镜（如第 3 镜）标记 representative=true 先验"
+  },
+  "prompt_rules": [
+    "每个分镜必须填写 camera、lighting、action_beats(start/peak/end)、sound_cues 与 continuity，拒绝笼统的一句话提示词。",
+    "首帧即 t=0.0s 起点：动作必须严格从 keyframe_start.jpg 的人数、站位与表情往下演。",
+    "3 人及以上同框镜头严禁单镜内写 [Shot 1]->[Shot 2] 内部硬切，改单一连续机位并显式声明全员始终同框。",
+    "多角色同镜开口时，提示词必须按 cast_refs 顺序显式绑定 Audio 1 / Audio 2 / Audio 3。",
+    "每个 H3 分镜提示词结尾必须写明 non_diegetic_music: None，防止单镜自带冲突配乐。"
+  ],
+  "lessons": [
+    "9:16 竖屏字幕必须按短边 min(width, height) 计算字号并显式插入 \\N 中文换行。",
+    "硬切拼接使用 25ms 原位微淡入淡出 + concat v=1:a=1，严禁对音频用 acrossfade 造成累计漂移。"
+  ]
+}

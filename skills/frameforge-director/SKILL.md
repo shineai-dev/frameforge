@@ -34,6 +34,30 @@ Before starting Gate 1 on any new session, ALWAYS probe BOTH cloud backends in p
 
 ---
 
+## Director-Grade Storyboard Standard & Starter Recipes (`references/recipes/`)
+
+Never write vague one-line prompts for zero-to-one originals. Match `rea-video`-level directorial precision on EVERY project by selecting a matching recipe from `<SKILL_DIR>/references/recipes/` (`comedy-short-drama`, `video-drive-remake`) and populating:
+- Top-level **`rhythm`** (pacing & shot-length curve) and **`moments`** (visual hooks, twists, impact frames, punchlines);
+- Per-shot **`camera`**, **`lighting`**, **`action_beats`** (`start` / `peak` / `end`), **`sound_cues`**, and **`continuity`**;
+- Mark the single hardest/climax shot with **`representative: true`** (for optional Representative-Scene Gate verification before full batch).
+
+---
+
+## Reference Video Remake Track (When User Supplies a Reference MP4)
+
+When the user wants to remake or remix an existing video, ask them to choose between two modes:
+1. **快速二创档（Fast Remix, ~20s）**: Watch/analyze the reference video directly with native multimodal understanding, strip screen-recording UI/outro junk frames, and write a director-grade `storyboard.json` directly.
+2. **高精度复刻档（High-Fidelity Remake via `rea-video` + `video_drive`）**:
+   - Run `rea-video decompose <source.mp4> -o <work>/rea_out --no-vlm` → `rea-video review` → parallel vision subagents (with user consent) → `rea-video apply-review` (install `rea-video` from `git+https://github.com/JuneYaooo/rea-video.git`).
+   - Run the deterministic importer to slice 4–9s silent H3 driving clips, wire `stems/music.wav` (`audio.mode = "source_audio"`), and generate the structural `storyboard.json` skeleton:
+     ```powershell
+     python <SKILL_DIR>/scripts/video_remake.py import-rea --rea-dir works/<id>/rea_out --work works/<id> --work-id <id> --title "<Title>" --source <ref.mp4> [--trim-start 0] [--trim-end <clean_end>]
+     ```
+   - Read `rea_out/VIDEO.md` + the imported `storyboard.json`, then semantically author the new `cast[]`, character/weapon/style swap `video_drive` prompts, `moments`, and `continuity`.
+   - Proceed through **Gate 2A (new cast portraits) → Gate 3 (`h3_mode: "video_drive"`, optional Representative-Scene Gate on the `representative: true` shot first!) → Gate 3.5 (5-min hot review) → Gate 4 (`setpts` exact beat sync + `source_audio` BGM mix + side-by-side `output/compare.mp4` + Release QA)**.
+
+---
+
 ## Gate 1: Requirements Clarification & Design Sign-Off (0 CU)
 
 Before writing `storyboard.json` or generating any images, identify ambiguities and use `ask_question` with `(Recommended)` defaults to align:
@@ -149,8 +173,9 @@ Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provi
    - **If user replies "继续 / 没问题"** → immediately proceed to Phase 1.
    - **If user replies "再等 X 分钟"** → reschedule timer for X minutes.
    - **If user requests BGM or voice changes** → update `bgm_segments` description/mood or `cast.voice_prompt`/`voice_sample_line` → hot-reroll ONLY the target audio (`upload --phase audio --only-bgm <seg_id>` or `--only-voice <cid>` → launch `run_local.py` → `sync`) → refresh Tab 3 → **re-enter Gate 3.2** (another 2-min window).
-4. **Phase 1 Video Shot Rendering (`--phase shots`)**:
-   - Run `upload --phase shots` (reusing all approved `bgm/*.wav` and `cast/*_voice.wav`), launch `run_local.py`, and run `sync` to pull every completed shot live into Tab 3.
+4. **Phase 1 Video Shot Rendering (`--phase shots`, Optional Representative-Scene Gate)**:
+   - *(Recommended for complex styles / `video_drive` remakes)* If a shot is marked `representative: true`, first run `upload --phase shots --only <rep_shot>` → `run_local.py` → `sync` (~2 min on warm L4) and let the user confirm style/motion quality before batch-rendering the remaining shots.
+   - Then run `upload --phase shots` (reusing all approved `bgm/*.wav`, `cast/*_voice.wav`, and the already-rendered representative shot), launch `run_local.py`, and run `sync` to pull every completed shot live into Tab 3.
 
 ---
 

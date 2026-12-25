@@ -45,11 +45,27 @@ def normalize_shot(
     width: int,
     height: int,
     fps: int,
+    target_duration_sec: float | None = None,
 ) -> float:
-    """Normalize a shot clip to uniform resolution, fps, pixel format, and 48kHz stereo audio."""
+    """Normalize a shot clip to uniform resolution, fps, pixel format, and 48kHz stereo audio.
+
+    When target_duration_sec is provided (e.g. video_drive remake), applies gentle setpts/atempo
+    so each shot aligns to its exact millisecond reference beat.
+    """
     info = probe_media(src)
+    actual_dur = max(0.1, info["duration"])
+    pts_prefix = ""
+    atempo_prefix = ""
+    extra_t: list[str] = []
+    if target_duration_sec is not None and target_duration_sec > 0.1 and abs(actual_dur - target_duration_sec) > 0.02:
+        pts_factor = target_duration_sec / actual_dur
+        atempo = max(0.5, min(2.0, actual_dur / target_duration_sec))
+        pts_prefix = f"setpts={pts_factor:.6f}*PTS,"
+        atempo_prefix = f"atempo={atempo:.6f},"
+        extra_t = ["-t", f"{target_duration_sec:.4f}"]
+
     vf = (
-        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"{pts_prefix}scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},fps={fps},format=yuv420p"
     )
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -57,7 +73,8 @@ def normalize_shot(
         cmd = [
             "ffmpeg", "-y", "-i", str(src),
             "-vf", vf,
-            "-af", "aresample=48000,aformat=channel_layouts=stereo",
+            "-af", f"{atempo_prefix}aresample=48000,aformat=channel_layouts=stereo",
+            *extra_t,
             "-c:v", "libx264", "-preset", "fast", "-crf", "18",
             "-c:a", "aac", "-b:a", "192k",
             str(dst),
@@ -68,6 +85,7 @@ def normalize_shot(
             "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
             "-vf", vf,
             "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+            *extra_t,
             "-c:v", "libx264", "-preset", "fast", "-crf", "18",
             "-c:a", "aac", "-b:a", "192k",
             str(dst),
@@ -489,6 +507,96 @@ def mix_segmented_bgm(
     return True
 
 
+def mix_source_audio(
+    base_video: Path,
+    source_audio: Path,
+    total_dur: float,
+    sfx_volume: float,
+    out_video: Path,
+) -> bool:
+    """Layer original reference BGM/stem (1.0) over rendered native SFX (sfx_volume) for remakes."""
+    if not source_audio.is_file():
+        return False
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", str(base_video),
+        "-i", str(source_audio),
+        "-filter_complex",
+        (
+            f"[0:a]volume={sfx_volume:.3f}[sfx];"
+            f"[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume=1.0[bgm];"
+            "[sfx][bgm]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+        ),
+        "-map", "0:v:0", "-map", "[aout]",
+        "-c:v", "copy",
+        "-c:a", "aac", "-b:a", "192k", "-shortest",
+        str(out_video),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return True
+
+
+def build_compare_video(
+    source_video: Path,
+    final_video: Path,
+    compare_out: Path,
+    trim_start: float = 0.0,
+    total_dur: float | None = None,
+) -> bool:
+    """Create side-by-side comparison video (left = original reference, right = remake)."""
+    if not source_video.is_file() or not final_video.is_file():
+        return False
+    dur = total_dur if total_dur is not None else probe_media(final_video)["duration"]
+    cmd = [
+        "ffmpeg", "-y",
+        "-ss", f"{max(0.0, trim_start):.3f}", "-t", f"{dur:.3f}", "-i", str(source_video),
+        "-i", str(final_video),
+        "-filter_complex",
+        "[0:v]scale=720:406:force_original_aspect_ratio=decrease,pad=720:406:(ow-iw)/2:(oh-ih)/2:black,setsar=1[l];"
+        "[1:v]scale=720:406:force_original_aspect_ratio=decrease,pad=720:406:(ow-iw)/2:(oh-ih)/2:black,setsar=1[r];"
+        "[l][r]hstack=inputs=2[v]",
+        "-map", "[v]", "-map", "1:a",
+        "-c:v", "libx264", "-crf", "18", "-preset", "fast",
+        "-c:a", "copy", "-shortest",
+        str(compare_out),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return True
+
+
+def run_release_qa(final_mp4: Path) -> dict[str, Any]:
+    """Run lightweight technical Release QA checks on final output (A/V sync drift, streams, size)."""
+    cmd = [
+        "ffprobe", "-v", "error",
+        "-show_entries", "stream=codec_type,duration:format=duration",
+        "-of", "json",
+        str(final_mp4),
+    ]
+    data = json.loads(subprocess.check_output(cmd, text=True))
+    sd = {s["codec_type"]: float(s.get("duration", 0.0)) for s in data.get("streams", []) if s.get("codec_type")}
+    v_dur = sd.get("video", 0.0)
+    a_dur = sd.get("audio", 0.0)
+    drift_ms = round(abs(v_dur - a_dur) * 1000.0, 1)
+    size_bytes = final_mp4.stat().st_size if final_mp4.is_file() else 0
+    issues: list[str] = []
+    if v_dur <= 0.1:
+        issues.append("missing_or_empty_video_stream")
+    if a_dur <= 0.1:
+        issues.append("missing_or_empty_audio_stream")
+    if drift_ms > 80.0:
+        issues.append(f"av_sync_drift_too_high:{drift_ms}ms")
+    if size_bytes <= 0:
+        issues.append("empty_output_file")
+    return {
+        "passed": len(issues) == 0,
+        "video_duration_sec": round(v_dur, 3),
+        "audio_duration_sec": round(a_dur, 3),
+        "av_drift_ms": drift_ms,
+        "size_bytes": size_bytes,
+        "issues": issues,
+    }
+
+
 def postprocess_work(
     work_dir: Path,
     catalog_path: Path | None = None,
@@ -514,7 +622,8 @@ def postprocess_work(
         if not src.is_file():
             raise FileNotFoundError(f"Missing rendered video for {sid}: {src}")
         norm_dst = tmp_dir / f"{sid}_norm.mp4"
-        dur = normalize_shot(src, norm_dst, width, height, fps)
+        t_dur = float(shot["target_duration_sec"]) if shot.get("target_duration_sec") is not None else None
+        dur = normalize_shot(src, norm_dst, width, height, fps, target_duration_sec=t_dur)
         norm_clips.append(norm_dst)
         durations.append(dur)
         shot_clips[sid] = norm_dst
@@ -523,9 +632,10 @@ def postprocess_work(
     timeline = concat_with_transitions(norm_clips, durations, sb["shots"], stitched)
 
     bgm_resolved = resolve_bgm_segments(sb, work_dir, catalog_path) if catalog_path else resolve_bgm_segments(sb, work_dir)
+    audio_cfg = sb.get("audio", {})
     sub_mode = resolve_subtitle_mode(sb, subtitle_mode_override)
-    align_mode = align_override or sb.get("audio", {}).get("subtitle_align", "script")
-    w_model = whisper_model_override or sb.get("audio", {}).get("whisper_model", "small")
+    align_mode = align_override or audio_cfg.get("subtitle_align", "script")
+    w_model = whisper_model_override or audio_cfg.get("whisper_model", "small")
     cues = build_subtitle_cues(
         timeline,
         sb["shots"],
@@ -543,9 +653,23 @@ def postprocess_work(
     srt_written = False
     ass_written = False
     subtitles_burned = False
+    audio_dst = clean_mp4 if (sub_mode != "none" and cues) else final_mp4
+
+    # Mix source_audio stem (for video remakes) OR segmented BGM
+    source_audio_mixed = False
+    if audio_cfg.get("mode") == "source_audio" and audio_cfg.get("source_file"):
+        sp = Path(audio_cfg["source_file"])
+        src_aud_path = sp if sp.is_absolute() else (work_dir / sp)
+        stitched_dur = probe_media(stitched)["duration"]
+        sfx_vol = float(audio_cfg.get("source_sfx_volume", 0.35))
+        source_audio_mixed = mix_source_audio(stitched, src_aud_path, stitched_dur, sfx_vol, audio_dst)
+        bgm_mixed = source_audio_mixed
+        if not source_audio_mixed:
+            bgm_mixed = mix_segmented_bgm(stitched, timeline, bgm_resolved, audio_dst)
+    else:
+        bgm_mixed = mix_segmented_bgm(stitched, timeline, bgm_resolved, audio_dst)
 
     if sub_mode != "none" and cues:
-        bgm_mixed = mix_segmented_bgm(stitched, timeline, bgm_resolved, clean_mp4)
         srt_written = write_srt(cues, srt_path)
         ass_written = write_ass(cues, ass_path, width, height)
         if ass_written:
@@ -554,20 +678,37 @@ def postprocess_work(
         else:
             subprocess.run(["ffmpeg", "-y", "-i", str(clean_mp4), "-c", "copy", str(final_mp4)], check=True, capture_output=True)
     else:
-        bgm_mixed = mix_segmented_bgm(stitched, timeline, bgm_resolved, final_mp4)
         for p in (srt_path, ass_path):
             if p.is_file():
                 p.unlink()
 
+    # Optional side-by-side comparison video for remakes
+    compare_mp4 = out_dir / "compare.mp4"
+    compare_built = False
+    remake_cfg = sb.get("remake") or {}
+    if remake_cfg.get("source_video"):
+        sv = Path(remake_cfg["source_video"])
+        src_vid_path = sv if sv.is_absolute() else (work_dir / sv)
+        compare_built = build_compare_video(
+            src_vid_path,
+            final_mp4,
+            compare_mp4,
+            trim_start=float(remake_cfg.get("trim_start_sec", 0.0)),
+        )
+
+    qa = run_release_qa(final_mp4)
     summary = {
         "final_mp4": str(final_mp4),
         "clean_mp4": str(clean_mp4) if clean_mp4.is_file() else None,
+        "compare_mp4": str(compare_mp4) if compare_built else None,
         "total_duration_sec": round(probe_media(final_mp4)["duration"], 3),
         "shot_count": len(timeline),
         "bgm_mixed": bgm_mixed,
+        "source_audio_mixed": source_audio_mixed,
         "bgm_segments": bgm_resolved,
         "subtitle_mode": sub_mode,
         "subtitle_align": align_mode if (align_mode != "whisper" or whisper_available()) else "script_fallback",
+        "qa": qa,
         "subtitles_burned": subtitles_burned,
         "srt_written": srt_written,
         "ass_written": ass_written,

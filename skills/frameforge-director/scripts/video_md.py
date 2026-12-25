@@ -27,7 +27,7 @@ VALID_VIDEO_PROVIDERS = {
     "remotion",
     "blender_3d",
 }
-VALID_H3_MODES = {"ref2va", "motion_extend"}
+VALID_H3_MODES = {"ref2va", "motion_extend", "video_drive"}
 VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "agent_audio", "local_file"}
 VALID_TRANSITIONS = {"cut", "continue", "dissolve", "fade_black"}
 
@@ -140,14 +140,50 @@ def render_video_md(data: dict[str, Any]) -> str:
         f"# VIDEO.md — {data['title']}",
         "",
         f"- **Work ID**: `{data['work_id']}`",
+        f"- **配方模板**: `{data.get('recipe') or 'custom'}`",
         f"- **总时长（预估）**: `{total_sec:.1f}s`（共 `{len(data['shots'])}` 个分镜）",
         f"- **规格**: `{res['width']}x{res['height']} @ {res['fps']}fps`",
-        f"- **音频模式**: `{audio['mode']}` | **自动字幕**: `{audio.get('subtitles', True)}`",
+        f"- **音频模式**: `{audio['mode']}` | **字幕**: `{audio.get('subtitle_mode') or ('bilingual' if audio.get('subtitles', True) else 'none')}`",
     ]
     if data.get("style"):
         lines.append(f"- **整体画风**: {data['style']}")
     if data.get("logline"):
         lines.append(f"- **故事梗概**: {data['logline']}")
+
+    if data.get("remake"):
+        rm = data["remake"]
+        lines += [
+            "",
+            "## 参考片重制配置（Remake）",
+            "",
+            f"- **模式**: `{rm.get('mode', 'rea_high_fidelity')}` | **参考原片**: `{rm.get('source_video', '')}` | **rea 目录**: `{rm.get('rea_dir', '')}`",
+        ]
+
+    if data.get("rhythm"):
+        rh = data["rhythm"]
+        lines += [
+            "",
+            "## 节奏曲线（Rhythm）",
+            "",
+            f"- **节奏定位**: {rh.get('pacing', '')}",
+            f"- **镜头长短分布**: {rh.get('shot_length_curve', '')}",
+        ]
+        if rh.get("notes"):
+            lines.append(f"- **备注**: {rh['notes']}")
+
+    if data.get("moments"):
+        lines += [
+            "",
+            "## 高光时刻表（Moments）",
+            "",
+            "| 镜头 | 时间点 | 标签 | 说明 |",
+            "| :--- | :---: | :--- | :--- |",
+        ]
+        for m in data["moments"]:
+            lines.append(
+                f"| `{m.get('shot_id', '')}` | `{m.get('time_hint', '')}` "
+                f"| **{m.get('label', '')}** | {m.get('description', '')} |"
+            )
 
     if data.get("cast"):
         lines += [
@@ -201,15 +237,29 @@ def render_video_md(data: dict[str, Any]) -> str:
 
     lines += ["", "## 分镜详情（Shot Specs）", ""]
     for s in data["shots"]:
-        lines.append(f"### {s['id']} — {s.get('title', '')}")
+        rep_tag = " ⭐代表性先验镜" if s.get("representative") else ""
+        lines.append(f"### {s['id']} — {s.get('title', '')}{rep_tag}")
         lines.append(
             f"- **参数**: `{s['duration_sec']}s` | 引擎 `{s.get('video_provider', 'colab_h3')}` "
             f"(`{s.get('h3_mode', 'ref2va')}`) | 转场 `{s.get('transition_out', 'cut')}`"
         )
+        if s.get("drive_video"):
+            lines.append(f"- **动作驱动视频**: `{s['drive_video']}`（目标卡点时长 `{s.get('target_duration_sec', s['duration_sec'])}s`）")
         if s.get("keyframe_start"):
             lines.append(f"- **关键帧首图**: `{s['keyframe_start']}`")
         if s.get("cast_refs"):
             lines.append(f"- **角色引用**: `{', '.join(s['cast_refs'])}`")
+        if s.get("camera"):
+            lines.append(f"- **运镜与景别**: {s['camera']}")
+        if s.get("lighting"):
+            lines.append(f"- **光影色温**: {s['lighting']}")
+        if s.get("action_beats"):
+            ab = s["action_beats"]
+            lines.append(f"- **动作三拍**: 起手 `{ab.get('start', '')}` → 峰值 `{ab.get('peak', '')}` → 落点 `{ab.get('end', '')}`")
+        if s.get("sound_cues"):
+            lines.append(f"- **声画卡点**: {s['sound_cues']}")
+        if s.get("continuity"):
+            lines.append(f"- **连戏约束**: {s['continuity']}")
         if s.get("dialogue"):
             lines.append(f"- **台词**: {s['dialogue']}")
         if s.get("edit_prompt"):

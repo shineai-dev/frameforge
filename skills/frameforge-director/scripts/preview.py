@@ -405,7 +405,14 @@ def build_studio_html(work_dir: Path, default_tab: str = "auto") -> Path:
         if has_final
         else "<div class='empty' style='margin-bottom:16px'>成片尚未合成（全部镜次完成后运行 postprocess.py）</div>"
     )
-    tab4_html = _render_cost_cards(work_dir, sb, state, cu) + hero_html + f"<h2>逐镜首帧 / 成片对照</h2><div class='grid'>{''.join(final_cards)}</div>"
+    has_compare = (work_dir / "output" / "compare.mp4").is_file()
+    compare_html = (
+        "<h2>原片 vs 重制片并排对比（Side-by-Side Compare）</h2>"
+        "<video class='hero-video' controls src='compare.mp4'></video>"
+        if has_compare
+        else ""
+    )
+    tab4_html = _render_cost_cards(work_dir, sb, state, cu) + hero_html + compare_html + f"<h2>逐镜首帧 / 成片对照</h2><div class='grid'>{''.join(final_cards)}</div>"
 
     tabs = [
         ("design", "1. 设计拍板"),
