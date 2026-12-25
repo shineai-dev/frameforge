@@ -65,3 +65,15 @@
 - **待办任务**：
   - [ ] 提供独立的轻量 CLI 封装与非 Antigravity 客户端（Claude Code / Cursor / Codex）的算力监控替代脚本，降低对单一插件客户端的耦合；
   - [ ] 提供 1~2 个不含大体积视频的最小示例 `storyboard.json` 模板（`examples/`）。
+
+### 2.6 连续剧横向扩展、共享资产库与 Studio 二期（Series Bible & Shared Asset Library）
+- **目标**：在纵向「配方（`recipes/`，复用拍法与管线规范）」的基础上，补齐横向「连续剧（`series/`，同一世界观多集连载 / 短视频升级成长视频）」能力，形成**纵向配方 + 横向剧集**的正交体系。
+- **核心设计**：
+  - `series/<series_id>/series.json`（**Series Bible 全剧圣经**）：记录全局世界观、总大纲、分集剧情规划、剧情状态账本（出场人物、道具变化、未解伏笔与悬念），**支持随时动态修改后续分集剧本**；
+  - `series/<series_id>/assets/`（**全剧共享资产库**）：集中托管跨集复用的角色定妆照、锁定音色 `.wav`、固定场景图与关键道具图，续拍新集时零重复定妆定音；
+  - `episodes: [work_id_1, work_id_2, ...]`：每一集依然是一个标准 FrameForge `Work`，保持单集独立渲染与审片能力。
+- **待办任务**：
+  - [ ] 支持**单条作品一键升级为连续剧（第 1 集）**：自动从已有 `works/<work_id>/` 提取角色定妆照、锁好的 `.wav` 声纹与尾帧沉淀为 `series/assets/`，无缝续拍第 2 集；
+  - [ ] 支持**从零创建全局剧本连续剧**：按全剧圣经拆解分集，每拍完一集自动回写剧情状态与尾帧锚点，供下一集生成 `storyboard.json` 时继承，同时允许随时调整后续集大纲；
+  - [ ] 扩展 `frameforge-studio` Web 工作台与 MCP：新增「剧集（Series）」与「资产库（Assets）」视图及对应 `studio_series_*` / `studio_asset_*` 工具；
+  - [ ] 在 `SKILL.md` Gate 4 收官阶段增加「验收满意后主动询问是否沉淀为新配方 / 追加 `lessons` / 升级为连续剧」闭环提示。
