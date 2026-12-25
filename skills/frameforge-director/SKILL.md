@@ -44,12 +44,12 @@ Before writing `storyboard.json` or generating any images, identify ambiguities 
 5. **Subtitle Mode & Alignment (`audio.subtitle_mode` / `audio.subtitle_align`)**:
    - `subtitle_mode`: `bilingual` (双语 ASS 硬字幕 + 无字幕纯净母版 `final_clean.mp4`, recommended for foreign dialogue) / `single` (单语硬字幕) / `none` (无字幕)
    - `subtitle_align`: `whisper` (本地离线 `faster-whisper` `small` 模型已缓存于 `assets/models/whisper`，自动按真实开口毫秒对齐, recommended) / `script` (按剧本时间轴)
-6. **Segmented / Global BGM Strategy (`bgm_segments[].provider`)**: Always let the user choose among available options:
-   - `agent_audio` (借用当前 Agent 已安装的本地音频 MCP/Skill 生成，如 Google Flow `gflow_generate_audio` — **0 CU**，可在 Gate 2 提前生成并试听，适合作为全局或分段 BGM；仅在当前会话检测到可用音频 MCP/Skill 时重点推荐)
+6. **Segmented / Global BGM Strategy (`bgm_segments[].provider`)**: Dynamically check what audio/music MCPs or skills the current agent has available, and let the user choose:
+   - `agent_audio` (借用当前 Agent 环境里已可用的音频生成 MCP/Skill — **0 CU**，可在 Gate 2A 提前生成并试听；仅当检测到当前会话具备音频生成能力时列出给用户选择)
    - `colab_acestep` (云端 L4 Phase -1 用 ACE-Step 1.5 生成，与 H3 模型下载并行)
    - `local_catalog` / `local_file` (本地曲库匹配或自备音频)
    - none (纯原生配音与环境音效)
-7. **Character Voice Strategy (`voice_provider`)**: `bootstrap_first` (Phase 0 棚录英文/中文样句并提前拉回 Tab 3 试听，务必为每个角色填写匹配对白语言的 `voice_sample_line`, recommended) / `agent_audio` (借用本地语音 MCP/Skill 如 `gflow_voice_tts` 在 Gate 2A 零 CU 预生成) / `local_file` / `local_tts`
+7. **Character Voice Strategy (`voice_provider`)**: `bootstrap_first` (Phase 0 棚录英文/中文样句并提前拉回 Tab 3 试听，务必为每个角色填写匹配对白语言的 `voice_sample_line`, recommended) / `agent_audio` (借用当前 Agent 已可用的语音/TTS MCP/Skill 在 Gate 2A 零 CU 预生成) / `local_file` / `local_tts`
 8. **Key Story Climax / Reference Assets**: If known characters are involved, verify references or ask if user has official portraits
 
 After user confirms:
@@ -61,15 +61,15 @@ After user confirms:
 
 ## Universal 3-Tier Pluggable Provider Matrix (Present Choices to User in Gate 1)
 
-Every one of the 5 media layers supports the same 3 tiers — **Local source** / **Current Agent's other MCPs or Skills** / **Built-in FrameForge engines**:
+Every one of the 5 media layers supports the same 3 tiers — **Local source** / **Current Agent's dynamically discovered MCPs, Skills, or Subagents** / **Built-in FrameForge engines**. Never hardcode or assume a specific vendor tool name: in Gate 0/1, inspect what image, audio/TTS/music, or video tools/MCPs/skills are currently available in your own runtime, and present them to the user as `agent_*` choices.
 
-| Layer | Local Source | Current Agent MCP / Skill (0 CU) | Built-in Engines (User Chooses) |
+| Layer | Local Source | Current Agent Capability (`agent_*`, 0 CU) | Built-in Engines (User Chooses) |
 | :--- | :--- | :--- | :--- |
-| **1. Character Voice / TTS** (`cast[].voice_provider`) | `local_file` | `agent_audio` (e.g. `gflow_voice_tts`) | `bootstrap_first` (Colab L4 Phase 0 studio) / `local_tts` / `none` |
-| **2. Cast Portraits** (`cast[].image_provider`) | `local_file` | `agent_image` (built-in / `gflow_generate_image`) | `colab_image` |
-| **3. Keyframes / Transition Frames** (`shots[].image_provider`) | `local_file` | `agent_image` (built-in / `gflow_generate_image`) | `colab_image` / `none` (`motion_extend` / `video_drive`) |
-| **4. Global / Segmented BGM** (`bgm_segments[].provider`) | `local_file` / `local_catalog` | `agent_audio` (e.g. `gflow_generate_audio`) | `colab_acestep` (L4 Phase -1 ACE-Step 1.5) / `source_audio` / none |
-| **5. Video Generation** (`shots[].video_provider`) | `local_clip` / `image_kenburns` | `agent_video` (e.g. `gflow_generate_video`) | `colab_h3` (`ref2va`/`motion_extend`/`video_drive`) / `hyperframes` / `remotion` / `blender_3d` |
+| **1. Character Voice / TTS** (`cast[].voice_provider`) | `local_file` | `agent_audio` (any TTS/voice MCP or skill available to the current agent) | `bootstrap_first` (Colab L4 Phase 0 studio) / `local_tts` / `none` |
+| **2. Cast Portraits** (`cast[].image_provider`) | `local_file` | `agent_image` (any image-generation tool/subagent/MCP available to the current agent) | `colab_image` |
+| **3. Keyframes / Transition Frames** (`shots[].image_provider`) | `local_file` | `agent_image` (any image-generation tool/subagent/MCP available to the current agent) | `colab_image` / `none` (`motion_extend` / `video_drive`) |
+| **4. Global / Segmented BGM** (`bgm_segments[].provider`) | `local_file` / `local_catalog` | `agent_audio` (any music/audio-generation MCP or skill available to the current agent) | `colab_acestep` (L4 Phase -1 ACE-Step 1.5) / `source_audio` / none |
+| **5. Video Generation** (`shots[].video_provider`) | `local_clip` / `image_kenburns` | `agent_video` (any video-generation MCP or skill available to the current agent) | `colab_h3` (`ref2va`/`motion_extend`/`video_drive`) / `hyperframes` / `remotion` / `blender_3d` |
 
 ---
 
@@ -78,7 +78,7 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 - **Never generate all shot keyframes or boot Colab L4 before Gate 2A assets are approved.**
 - Generate or ingest cast portraits into `works/<work_id>/cast/<id>.jpg`.
 - **Pre-boot Voice (`local_file` / `local_tts` / `agent_audio`)**: place or generate audio samples in `works/<work_id>/cast/<id>_voice.wav`.
-- **Pre-boot BGM (`local_file` / `local_catalog` / `agent_audio`)**: resolve or call the user's available local audio MCP/Skill (e.g. Google Flow `gflow_generate_audio` + download) to save `works/<work_id>/bgm/<seg_id>.wav` (or `.mp3`) at **0 CU**.
+- **Pre-boot BGM (`local_file` / `local_catalog` / `agent_audio`)**: resolve or invoke the user's chosen local audio MCP/Skill available in the current agent session to save `works/<work_id>/bgm/<seg_id>.wav` (or `.mp3`) at **0 CU**.
 - Refresh `output/studio.html` (`--tab storyboard`, and Tab 3 if BGM/voice audio was pre-generated) and **get explicit user approval of cast portraits, pre-boot voices, and pre-boot BGM BEFORE moving to Gate 2B / booting Colab L4**.
 
 ---

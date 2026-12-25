@@ -92,7 +92,7 @@
             "type": "string",
             "enum": ["local_catalog", "colab_acestep", "agent_audio", "local_file"],
             "default": "local_catalog",
-            "description": "local_catalog=本地曲库匹配; colab_acestep=云端L4 ACE-Step生成; agent_audio=借用当前Agent本地音频MCP/Skill生成(如Google Flow gflow); local_file=本地指定文件"
+            "description": "local_catalog=本地曲库匹配; colab_acestep=云端L4 ACE-Step生成; agent_audio=借用当前Agent已安装的音频MCP/Skill生成; local_file=本地指定文件"
           },
           "mood": {
             "type": "array",
@@ -132,7 +132,7 @@
               "blender_3d"
             ],
             "default": "colab_h3",
-            "description": "colab_h3/colab_tela=内置Colab引擎; agent_video=借用当前Agent本地视频MCP/Skill(如Google Flow gflow_generate_video); local_clip/image_kenburns=本地素材; hyperframes/remotion/blender_3d=代码与3D渲染"
+            "description": "colab_h3/colab_tela=内置Colab引擎; agent_video=借用当前Agent已安装的视频MCP/Skill生成; local_clip/image_kenburns=本地素材; hyperframes/remotion/blender_3d=代码与3D渲染"
           },
           "h3_mode": {
             "type": "string",

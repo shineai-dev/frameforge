@@ -142,11 +142,11 @@ FrameForge 的 **5 大核心生产环节** 全部采用统一的三层可插拔�
 
 | 生产环节 | 本地源 | 借用当前 Agent 技能 / MCP（0 CU） | 内置多种实现（用户自选） |
 | :--- | :--- | :--- | :--- |
-| **1. 角色声音 / TTS**（`cast[].voice_provider`） | `local_file`（自备 `.wav`） | `agent_audio`（如 Google Flow `gflow_voice_tts` 或其他语音 MCP/Skill） | `bootstrap_first`（云端 L4 Phase 0 静音棚定音） / `local_tts`（⏳ 本地 TTS） / `none` |
-| **2. 角色定妆**（`cast[].image_provider`） | `local_file`（自备参考图） | `agent_image`（当前 Agent 内置生图 / `gflow_generate_image`） | `colab_image`（⏳ 云端生图） |
-| **3. 首帧 / 转场关键帧**（`shots[].image_provider`） | `local_file` | `agent_image`（当前 Agent 生图 / `gflow_generate_image`） | `colab_image` / `none`（`motion_extend` 自动尾帧、`video_drive` 视频驱动） |
-| **4. 整体 / 分段 BGM**（`bgm_segments[].provider`） | `local_file` / `local_catalog`（本地曲库打分匹配） | `agent_audio`（如 Google Flow `gflow_generate_audio` / Suno Skill） | `colab_acestep`（云端 L4 Phase -1 ACE-Step 1.5 与 H3 下载并行） / `source_audio`（原片分轨） / 不启用 `[]` |
-| **5. 视频生成**（`shots[].video_provider`） | `local_clip`（现有视频混剪） / `image_kenburns` | `agent_video`（如 Google Flow `gflow_generate_video` 或其他视频 MCP/Skill） | `colab_h3`（L4 MiniMax-H3：`ref2va` / `motion_extend` / `video_drive`） / `hyperframes` / `remotion` / `blender_3d` |
+| **1. 角色声音 / TTS**（`cast[].voice_provider`） | `local_file`（自备 `.wav`） | `agent_audio`（动态调用当前 Agent 已安装的语音/TTS MCP 或 Skill） | `bootstrap_first`（云端 L4 Phase 0 静音棚定音） / `local_tts`（⏳ 本地 TTS） / `none` |
+| **2. 角色定妆**（`cast[].image_provider`） | `local_file`（自备参考图） | `agent_image`（动态调用当前 Agent 已有的生图工具 / MCP / Skill） | `colab_image`（⏳ 云端生图） |
+| **3. 首帧 / 转场关键帧**（`shots[].image_provider`） | `local_file` | `agent_image`（动态调用当前 Agent 已有的生图工具 / MCP / Skill） | `colab_image` / `none`（`motion_extend` 自动尾帧、`video_drive` 视频驱动） |
+| **4. 整体 / 分段 BGM**（`bgm_segments[].provider`） | `local_file` / `local_catalog`（本地曲库打分匹配） | `agent_audio`（动态调用当前 Agent 已安装的音频/音乐 MCP 或 Skill） | `colab_acestep`（云端 L4 Phase -1 ACE-Step 1.5 与 H3 下载并行） / `source_audio`（原片分轨） / 不启用 `[]` |
+| **5. 视频生成**（`shots[].video_provider`） | `local_clip`（现有视频混剪） / `image_kenburns` | `agent_video`（动态调用当前 Agent 已安装的视频生成 MCP 或 Skill） | `colab_h3`（L4 MiniMax-H3：`ref2va` / `motion_extend` / `video_drive`） / `hyperframes` / `remotion` / `blender_3d` |
 
 > **确认节奏说明**：
 > - 采用 **本地源 / Agent 技能** 生成的定妆、声音、BGM，全部在 **Gate 2A（开机前 · 0 CU）** 交给用户试听与审图确认，满意后再开机；
