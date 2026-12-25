@@ -134,6 +134,30 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         self.assertIn("MCP 测试作品", md_text)
                         self.assertIn("shot_01", md_text)
 
+                    # Verify studio_get_work, studio_reset_item, and rea-video reference snapshot
+                    detail = mcp_srv.handle_tool_call("studio_get_work", {"work_id": "mcp-test-work"}, base_url=base_url)
+                    self.assertEqual(detail["storyboard"]["title"], "MCP 测试作品")
+                    rst = mcp_srv.handle_tool_call(
+                        "studio_reset_item",
+                        {"work_id": "mcp-test-work", "kind": "shots", "id": "shot_01"},
+                        base_url=base_url,
+                    )
+                    self.assertTrue(rst["ok"])
+                    self.assertEqual(rst["state"]["shots"]["shot_01"]["status"], "pending")
+
+                    rea_src = tmp_path / "sample_rea_out"
+                    rea_src.mkdir()
+                    (rea_src / "VIDEO.md").write_text("# Sample rea-video\nShot 1", encoding="utf-8")
+                    remake_res = mcp_srv.handle_tool_call(
+                        "studio_create_work",
+                        {"work_id": "rea-snap-work", "title": "重制测试", "rea_dir": str(rea_src), "remake_notes": "换主角"},
+                        base_url=base_url,
+                    )
+                    self.assertTrue(remake_res["ok"])
+                    remake_detail = mcp_srv.handle_tool_call("studio_get_work", {"work_id": "rea-snap-work"}, base_url=base_url)
+                    self.assertEqual(remake_detail["state"]["phase"], "awaiting_rea_import")
+                    self.assertIn("Sample rea-video", remake_detail["reference"]["video_md_preview"])
+
                     # 3. Verify stdio JSON-RPC 2.0 handshake works cleanly
                     rpc_in = (
                         json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"

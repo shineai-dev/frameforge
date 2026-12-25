@@ -172,7 +172,7 @@ def save():
     STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 save()
 
-def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None):
+def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None):
     mode = shot.get("h3_mode", "ref2va")
     wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
     if override_seed is not None and (not only_shots or shot["id"] in only_shots):
@@ -181,11 +181,33 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None):
         raw_seed = int(shot.get("seed", -1))
         seed = raw_seed if raw_seed >= 0 else random.randint(0, 2**31 - 1)
     wf["5"]["inputs"]["image"] = primary_img
-    wf["7"]["inputs"]["prompt"] = shot["prompt"]
     wf["56"]["inputs"]["value"] = max(2, int(round(float(shot["duration_sec"]))))
     wf["61"]["inputs"]["megapixels"] = float(shot.get("megapixels", 0.4))
     wf["54"]["inputs"]["seed"] = seed
     wf["16"]["inputs"]["filename_prefix"] = f"frameforge/{sb['work_id']}_{shot['id']}"
+
+    if mode == "fl2va":
+        # Native MiniMaxH3ImageToVideo (first_frame + optional last_frame)
+        wf["7"] = {
+            "class_type": "MiniMaxH3ImageToVideo",
+            "inputs": {
+                "prompt": shot["prompt"],
+                "width": ["60", 0],
+                "height": ["60", 1],
+                "length": ["57", 0],
+                "clip": ["2", 0],
+                "vae": ["3", 0],
+                "audio_vae": ["4", 0],
+                "first_frame": ["5", 0],
+            },
+            "_meta": {"title": "MiniMaxH3ImageToVideo"},
+        }
+        if last_frame:
+            wf["95"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
+            wf["7"]["inputs"]["last_frame"] = ["95", 0]
+        return wf, seed
+
+    wf["7"]["inputs"]["prompt"] = shot["prompt"]
     if mode == "motion_extend":
         wf["6"]["inputs"]["image"] = extra_refs[0] if extra_refs else primary_img
         nid = 70
@@ -207,6 +229,20 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None):
         wf["90"] = {"class_type": "LoadVideo", "inputs": {"file": drive_video}}
         wf["91"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["90", 0]}}
         wf["7"]["inputs"]["ref_videos.ref_video_0"] = ["91", 0]
+    if last_frame:
+        # Stack MiniMaxH3AddGuide(frame_idx=-1) on top of ref2va to lock end-frame while preserving cast+voice locks!
+        wf["95"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
+        wf["96"] = {
+            "class_type": "MiniMaxH3AddGuide",
+            "inputs": {
+                "positive": ["7", 0],
+                "vae": ["3", 0],
+                "image": ["95", 0],
+                "frame_idx": -1,
+            },
+            "_meta": {"title": "MiniMaxH3AddGuide (End Frame Lock)"},
+        }
+        wf["54"]["inputs"]["positive"] = ["96", 0]
     return wf, seed
 
 cast_map = {c["id"]: c for c in sb.get("cast", [])}
@@ -372,7 +408,8 @@ try:
             primary = f"{sid}_kf.jpg"
 
         ref_audios = [f"{cid}_voice.wav" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}_voice.wav").is_file()]
-        wf, seed = build_wf(shot, primary, refs, ref_audios, drive_video=drive_name)
+        kf_end_name = f"{sid}_kf_end.jpg" if (COMFY_IN / f"{sid}_kf_end.jpg").is_file() else None
+        wf, seed = build_wf(shot, primary, refs, ref_audios, drive_video=drive_name, last_frame=kf_end_name)
         state["shots"][sid] = {"status": "running", "mode": mode, "seed": seed, "ref_audios": ref_audios}
         save()
 
@@ -502,6 +539,12 @@ def upload_job(
                 rp = f"content/ComfyUI/input/{sid}_kf.jpg"
                 proxy_upload_bytes(base, token, rp, lp.read_bytes())
                 uploaded.append(rp)
+        if shot.get("keyframe_end"):
+            lep = work_dir / shot["keyframe_end"]
+            if lep.is_file():
+                rp_end = f"content/ComfyUI/input/{sid}_kf_end.jpg"
+                proxy_upload_bytes(base, token, rp_end, lep.read_bytes())
+                uploaded.append(rp_end)
         if shot.get("drive_video"):
             dp = work_dir / shot["drive_video"]
             if dp.is_file():

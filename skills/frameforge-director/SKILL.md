@@ -39,7 +39,8 @@ Before starting Gate 1 on any new session, ALWAYS probe BOTH cloud backends in p
 Never write vague one-line prompts for zero-to-one originals. Match `rea-video`-level directorial precision on EVERY project by selecting a matching recipe from `<SKILL_DIR>/references/recipes/` (`comedy-short-drama`, `video-drive-remake`) and populating:
 - Top-level **`rhythm`** (pacing & shot-length curve) and **`moments`** (visual hooks, twists, impact frames, punchlines);
 - Per-shot **`camera`**, **`lighting`**, **`action_beats`** (`start` / `peak` / `end`), **`sound_cues`**, and **`continuity`**;
-- Mark the single hardest/climax shot with **`representative: true`** (for optional Representative-Scene Gate verification before full batch).
+- **End-Frame Settling Rule (prevent abrupt cuts)**: keep spoken dialogue under **75%–80%** of each shot's duration, and explicitly describe a `0.8–1.0s` settled closing beat in `action_beats.end` (mouth closed, gesture landed, camera settled). For cross-scene transitions, optionally supply `keyframe_end` (supported natively by open-weights MiniMax-H3 via `h3_mode: "fl2va"` or `MiniMaxH3AddGuide(frame_idx=-1)` stacked onto `ref2va`) and/or set `transition_out` (`cut` / `crossfade` / `fade_black` / `flash_white` / `l_cut`) and `trim_end_sec`.
+- Mark the single hardest/climax shot with **`representative: true`** and set **`render_options.representative_gate: true`** (default ON) for mandatory **Gate 3.3** single-shot preview before full batch.
 
 ---
 
@@ -59,7 +60,8 @@ When the user wants to remake or remix an existing video, ask them to choose bet
 ---
 
 ### Optional Studio Web UI + MCP Integration (`frameforge-studio` MCP)
-- If the cross-agent `frameforge-studio` MCP server (`studio/mcp/server.py`) is connected in the user's Agent (Antigravity, Claude Code, Cursor, Codex, etc.), prefer calling its tools (`studio_list_recipes`, `studio_create_work`, `studio_update_storyboard`, `studio_report_progress`, `studio_get_pending_feedback`, `studio_storage_info`):
+- If the cross-agent `frameforge-studio` MCP server (`studio/mcp/server.py`) is connected in the user's Agent (Antigravity, Claude Code, Cursor, Codex, etc.), prefer calling its tools (`studio_list_recipes`, `studio_create_work`, `studio_get_work`, `studio_update_storyboard`, `studio_report_progress`, `studio_get_pending_feedback`, `studio_reset_item`, `studio_storage_info`):
+  - **Server-side SSOT**: Submit `storyboard` to Studio via `studio_create_work` / `studio_update_storyboard`, and **always call `studio_get_work` before Gate 2 / Gate 3 execution** to pull any edits, provider switches, or `rea_dir` paths the user modified directly in the Web UI!
   - Calling any `studio_*` tool automatically ensures the singleton local Core Backend Daemon (which hosts the built React Web UI) is running and returns a **clickable deep-link URL** (e.g. `http://127.0.0.1:8765/#/works/<work_id>?tab=progress`).
   - **Always paste that clickable URL directly in your reply to the user** so they can review live SSE progress, listen to BGM/voices, watch `compare.mp4`, or submit inline shot reroll feedback from their browser.
 - If `frameforge-studio` MCP is not installed, fall back seamlessly to local `preview.py` static `output/studio.html`.
@@ -180,9 +182,15 @@ Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provi
    - **If user replies "继续 / 没问题"** → immediately proceed to Phase 1.
    - **If user replies "再等 X 分钟"** → reschedule timer for X minutes.
    - **If user requests BGM or voice changes** → update `bgm_segments` description/mood or `cast.voice_prompt`/`voice_sample_line` → hot-reroll ONLY the target audio (`upload --phase audio --only-bgm <seg_id>` or `--only-voice <cid>` → launch `run_local.py` → `sync`) → refresh Tab 3 → **re-enter Gate 3.2** (another 2-min window).
-4. **Phase 1 Video Shot Rendering (`--phase shots`, Optional Representative-Scene Gate)**:
-   - *(Recommended for complex styles / `video_drive` remakes)* If a shot is marked `representative: true`, first run `upload --phase shots --only <rep_shot>` → `run_local.py` → `sync` (~2 min on warm L4) and let the user confirm style/motion quality before batch-rendering the remaining shots.
-   - Then run `upload --phase shots` (reusing all approved `bgm/*.wav`, `cast/*_voice.wav`, and the already-rendered representative shot), launch `run_local.py`, and run `sync` to pull every completed shot live into Tab 3.
+4. **Gate 3.3: Representative-Scene Single-Shot Gate (Default ON, Max 2-Min Hot-Review)**:
+   - Unless the user explicitly disabled `render_options.representative_gate: false`, **DO NOT batch-render all shots at once**.
+   - First render ONLY the shot marked `representative: true` (defaulting to the climax shot if none is marked): `upload --phase shots --only <rep_shot>` → launch `run_local.py` → `sync` (~1.5–2 min on warm L4).
+   - Notify the user with the clickable Studio Tab 3 / Timeline link to inspect that single shot's style, cast likeness, voice, and motion, and schedule a **2-minute auto-continue timer**:
+     `schedule(DurationSeconds: 120, TimerCondition: "any", Prompt: "Gate 3.3 2-minute representative-shot preview timeout reached: automatically proceed to batch-render remaining shots")`
+   - **If 2 minutes pass with no reply or user approves** → proceed to Step 5 (batch-rendering remaining shots; resume automatically skips the approved representative shot).
+   - **If user flags issues** → adjust prompt/style/seed/keyframe on the warm L4, hot-reroll ONLY `<rep_shot>`, and re-enter Gate 3.3.
+5. **Phase 1 Remaining Video Shots (`--phase shots`)**:
+   - Run `upload --phase shots` (reusing all approved `bgm/*.wav`, `cast/*_voice.wav`, and the approved representative shot), launch `run_local.py`, and run `sync` to pull every completed shot live into Studio Tab 3 & the Multi-Track Timeline (where the user can immediately play all rendered shots back-to-back without waiting for FFmpeg).
 
 ---
 

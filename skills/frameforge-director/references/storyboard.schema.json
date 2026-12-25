@@ -44,7 +44,19 @@
         "source_video": { "type": "string" },
         "rea_dir": { "type": "string" },
         "trim_start_sec": { "type": "number", "minimum": 0 },
-        "trim_end_sec": { "type": "number", "minimum": 0 }
+        "trim_end_sec": { "type": "number", "minimum": 0 },
+        "notes": { "type": "string", "description": "User adaptation prompt or remake notes." }
+      }
+    },
+    "render_options": {
+      "type": "object",
+      "description": "Production & preview gate switches.",
+      "properties": {
+        "representative_gate": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, render the single representative=true shot first and hold a 2-min hot-review gate before batch rendering the remaining shots."
+        }
       }
     },
     "resolution": {
@@ -179,9 +191,19 @@
           },
           "h3_mode": {
             "type": "string",
-            "enum": ["ref2va", "motion_extend", "video_drive"],
+            "enum": ["ref2va", "motion_extend", "video_drive", "fl2va"],
             "default": "ref2va",
-            "description": "ref2va=首帧+角色锁脸; motion_extend=接力上一镜尾帧; video_drive=LoadVideo+GetVideoComponents->ref_videos.ref_video_0 视频锁动作重制"
+            "description": "ref2va=首帧+角色锁脸(支持叠加AddGuide尾帧锁); fl2va=MiniMaxH3ImageToVideo原生首尾帧音画同出; motion_extend=接力上一镜尾帧; video_drive=LoadVideo+GetVideoComponents->ref_videos.ref_video_0 视频锁动作重制"
+          },
+          "trim_start_sec": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Optional local postprocess in-point trim (seconds) to cut cleanly before action starts."
+          },
+          "trim_end_sec": {
+            "type": "number",
+            "minimum": 0.1,
+            "description": "Optional local postprocess out-point trim (seconds) to cut cleanly at settled end frame."
           },
           "drive_video": {
             "type": "string",
@@ -239,7 +261,7 @@
           },
           "transition_out": {
             "type": "string",
-            "enum": ["cut", "continue", "dissolve", "fade_black"],
+            "enum": ["cut", "continue", "dissolve", "crossfade", "fade_black", "flash_white", "l_cut"],
             "default": "cut"
           },
           "transition_sec": { "type": "number", "minimum": 0, "maximum": 3, "default": 0.5 },

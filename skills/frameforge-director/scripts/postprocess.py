@@ -46,14 +46,26 @@ def normalize_shot(
     height: int,
     fps: int,
     target_duration_sec: float | None = None,
+    trim_start_sec: float | None = None,
+    trim_end_sec: float | None = None,
 ) -> float:
     """Normalize a shot clip to uniform resolution, fps, pixel format, and 48kHz stereo audio.
 
-    When target_duration_sec is provided (e.g. video_drive remake), applies gentle setpts/atempo
-    so each shot aligns to its exact millisecond reference beat.
+    Supports optional in/out trimming (trim_start_sec / trim_end_sec) and optional beat-accurate
+    setpts/atempo scaling (target_duration_sec).
     """
     info = probe_media(src)
-    actual_dur = max(0.1, info["duration"])
+    raw_dur = max(0.1, info["duration"])
+    t_start = max(0.0, float(trim_start_sec)) if trim_start_sec is not None else 0.0
+    t_end = min(raw_dur, float(trim_end_sec)) if (trim_end_sec is not None and float(trim_end_sec) > t_start + 0.1) else raw_dur
+    actual_dur = max(0.1, t_end - t_start)
+
+    trim_in_args: list[str] = []
+    if t_start > 0.005:
+        trim_in_args += ["-ss", f"{t_start:.4f}"]
+    if t_end < raw_dur - 0.005:
+        trim_in_args += ["-t", f"{actual_dur:.4f}"]
+
     pts_prefix = ""
     atempo_prefix = ""
     extra_t: list[str] = []
@@ -71,7 +83,7 @@ def normalize_shot(
     dst.parent.mkdir(parents=True, exist_ok=True)
     if info["has_audio"]:
         cmd = [
-            "ffmpeg", "-y", "-i", str(src),
+            "ffmpeg", "-y", *trim_in_args, "-i", str(src),
             "-vf", vf,
             "-af", f"{atempo_prefix}aresample=48000,aformat=channel_layouts=stereo",
             *extra_t,
@@ -81,7 +93,7 @@ def normalize_shot(
         ]
     else:
         cmd = [
-            "ffmpeg", "-y", "-i", str(src),
+            "ffmpeg", "-y", *trim_in_args, "-i", str(src),
             "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
             "-vf", vf,
             "-map", "0:v:0", "-map", "1:a:0", "-shortest",
@@ -357,7 +369,8 @@ def concat_with_transitions(
             "subtitle": shots[0].get("subtitle", ""),
         }]
 
-    has_xfade = any(shots[i].get("transition_out", "cut") in {"dissolve", "fade_black"} for i in range(n - 1))
+    xfade_modes = {"dissolve", "crossfade", "fade_black", "flash_white", "l_cut"}
+    has_xfade = any(shots[i].get("transition_out", "cut") in xfade_modes for i in range(n - 1))
     timeline: list[dict[str, Any]] = []
 
     if not has_xfade:
@@ -418,13 +431,22 @@ def concat_with_transitions(
 
     for i in range(1, n):
         tr = shots[i - 1].get("transition_out", "cut")
-        tr_sec = float(shots[i - 1].get("transition_sec", 0.5))
-        if tr not in {"dissolve", "fade_black"}:
+        tr_sec = float(shots[i - 1].get("transition_sec", 0.35))
+        if tr not in xfade_modes:
             tr_sec = 0.05  # minimal seam blend when mixing xfade graph
+            xf_name = "fade"
+        elif tr == "l_cut":
+            # Crisp visual cut with gentle 0.25s audio tail overhang to soften seam
+            tr_sec = min(0.25, durations[i - 1] * 0.25, durations[i] * 0.25)
             xf_name = "fade"
         else:
             tr_sec = min(tr_sec, durations[i - 1] * 0.4, durations[i] * 0.4)
-            xf_name = "fadeblack" if tr == "fade_black" else "fade"
+            if tr == "fade_black":
+                xf_name = "fadeblack"
+            elif tr == "flash_white":
+                xf_name = "fadewhite"
+            else:
+                xf_name = "fade"
 
         offset = max(0.0, total_so_far - tr_sec)
         next_v = f"[v{i}]"
@@ -644,7 +666,14 @@ def postprocess_work(
             raise FileNotFoundError(f"Missing rendered video for {sid}: {src}")
         norm_dst = tmp_dir / f"{sid}_norm.mp4"
         t_dur = float(shot["target_duration_sec"]) if shot.get("target_duration_sec") is not None else None
-        dur = normalize_shot(src, norm_dst, width, height, fps, target_duration_sec=t_dur)
+        t_in = float(shot["trim_start_sec"]) if shot.get("trim_start_sec") is not None else None
+        t_out = float(shot["trim_end_sec"]) if shot.get("trim_end_sec") is not None else None
+        dur = normalize_shot(
+            src, norm_dst, width, height, fps,
+            target_duration_sec=t_dur,
+            trim_start_sec=t_in,
+            trim_end_sec=t_out,
+        )
         norm_clips.append(norm_dst)
         durations.append(dur)
         shot_clips[sid] = norm_dst

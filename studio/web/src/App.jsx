@@ -1,4 +1,17 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import BlueprintEditor from './BlueprintEditor';
+import TimelineView from './TimelineView';
+import {
+  AUDIO_MODE_LABELS,
+  BGM_PROVIDER_LABELS,
+  H3_MODE_LABELS,
+  IMAGE_PROVIDER_LABELS,
+  PHASE_LABELS,
+  STATUS_LABELS,
+  VOICE_PROVIDER_LABELS,
+  formatResolutionLabel,
+  labelOf,
+} from './labels';
 
 const api = async (path, opts = {}) => {
   const res = await fetch(path, {
@@ -32,12 +45,13 @@ function StatusPill({ status }) {
   const map = {
     done: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50',
     reused: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50',
+    skipped_resume: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50',
     running: 'bg-sky-950/80 text-sky-300 border-sky-700/50 animate-pulse',
     failed: 'bg-rose-950/80 text-rose-300 border-rose-700/50',
     pending: 'bg-slate-800/80 text-slate-400 border-slate-700/60',
   };
   const cls = map[status] || map.pending;
-  return <span className={`px-2 py-0.5 text-xs rounded-full border ${cls}`}>{status || 'pending'}</span>;
+  return <span className={`px-2 py-0.5 text-xs rounded-full border ${cls}`}>{labelOf(STATUS_LABELS, status || 'pending')}</span>;
 }
 
 export default function App() {
@@ -170,6 +184,7 @@ export default function App() {
         {route.view === 'work' && (
           <WorkDetailView
             detail={workDetail}
+            recipes={recipes}
             activeTab={route.tab}
             onTab={(t) => navigate(`#/works/${route.workId}?tab=${t}`)}
             onBack={() => navigate('#/')}
@@ -264,7 +279,8 @@ function WorksView({ works, onOpen, onNew }) {
   );
 }
 
-function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast }) {
+function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, showToast }) {
+  const [viewMode, setViewMode] = useState('steps'); // 'steps' | 'timeline'
   const [fbOpen, setFbOpen] = useState(false);
   const [fbTarget, setFbTarget] = useState('general');
   const [fbAction, setFbAction] = useState('reroll');
@@ -274,7 +290,7 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
 
   if (!detail) return <div className="text-slate-400 py-12 text-center">加载作品详情中…</div>;
 
-  const { work_id: wid, storyboard: sb, state: st, cu_report: cu, postprocess: post, feedback: fb, assets } = detail;
+  const { work_id: wid, storyboard: sb, state: st, cu_report: cu, postprocess: post, feedback: fb, assets, reference } = detail;
   const shots = sb.shots || [];
   const doneCnt = Object.values(st?.shots || {}).filter((x) => x.status === 'done').length;
   const pct = shots.length ? Math.round((doneCnt / shots.length) * 100) : 0;
@@ -283,6 +299,34 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
   const openFeedbackFor = (target) => {
     setFbTarget(target);
     setFbOpen(true);
+  };
+
+  const saveStoryboard = async (nextSb) => {
+    await api(`/api/works/${encodeURIComponent(wid)}/storyboard`, {
+      method: 'PUT',
+      body: JSON.stringify(nextSb),
+    });
+    onReload();
+  };
+
+  const resetItem = async (kind, id) => {
+    try {
+      await api(`/api/works/${encodeURIComponent(wid)}/reset-state`, {
+        method: 'POST',
+        body: JSON.stringify({ kind, id }),
+      });
+      showToast(`已将 ${id} 标记为待重生成，下次执行将按最新方案重新生成`);
+      onReload();
+    } catch (err) {
+      showToast(`重置失败: ${err.message}`);
+    }
+  };
+
+  const quickSwitchCastVoice = async (castIdx, nextProvider) => {
+    const nextSb = structuredClone(sb);
+    nextSb.cast[castIdx].voice_provider = nextProvider;
+    await saveStoryboard(nextSb);
+    showToast(`已切换角色「${nextSb.cast[castIdx].name}」定音方案为：${labelOf(VOICE_PROVIDER_LABELS, nextProvider)}`);
   };
 
   const submitFeedback = async (e) => {
@@ -321,13 +365,38 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
           <button onClick={onBack} className="text-xs text-indigo-400 hover:text-indigo-300 mb-1 cursor-pointer">← 返回项目库</button>
           <h1 className="text-2xl font-bold text-white">{sb.title}</h1>
           <div className="text-xs text-slate-400 mt-1 flex flex-wrap gap-3">
-            <span>ID: <code className="text-slate-300">{wid}</code></span>
-            <span>配方: <code className="text-indigo-300">{sb.recipe || 'custom'}</code></span>
-            <span>规格: {sb.resolution?.width}×{sb.resolution?.height}@{sb.resolution?.fps}fps</span>
-            <span>音频: {sb.audio?.mode}</span>
+            <span>规格：{formatResolutionLabel(sb.resolution)}</span>
+            <span>音频：{labelOf(AUDIO_MODE_LABELS, sb.audio?.mode)}</span>
+            <span>阶段：<strong className="text-indigo-300">{labelOf(PHASE_LABELS, st?.phase || 'draft')}</strong></span>
+            {sb.remake?.rea_dir && (
+              <span className="px-2 py-0.5 rounded-full bg-violet-600/20 text-violet-300 border border-violet-500/30">
+                已关联 rea-video 重制参考
+              </span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Dual View Switcher: Step-by-Step vs NLE Multi-Track Timeline */}
+          <div className="flex items-center rounded-xl bg-slate-900 border border-slate-700 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('steps')}
+              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                viewMode === 'steps' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              📋 分步制片视图
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('timeline')}
+              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                viewMode === 'timeline' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              🎞️ 多轨时间轴视图
+            </button>
+          </div>
           <a
             href={`/api/works/${encodeURIComponent(wid)}/export.md`}
             download={`${wid}.md`}
@@ -344,145 +413,263 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
         </div>
       </div>
 
-      {/* 4-Tab Bar */}
-      <div className="flex gap-2 border-b border-slate-800 pb-1 flex-wrap">
-        {[
-          { id: 'design', label: '1. 设计拍板' },
-          { id: 'storyboard', label: '2. 定妆与关键帧' },
-          { id: 'progress', label: `3. 实时进度 (${doneCnt}/${shots.length})` },
-          { id: 'final', label: '4. 成片与账单' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => onTab(t.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition cursor-pointer ${
-              activeTab === t.id ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 1: DESIGN */}
-      {activeTab === 'design' && (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 text-sm space-y-2">
-            <div><strong className="text-slate-300">故事梗概：</strong>{sb.logline || '—'}</div>
-            <div><strong className="text-slate-300">画风定义：</strong>{sb.style || '—'}</div>
-            {sb.rhythm && <div><strong className="text-slate-300">节奏曲线：</strong>{sb.rhythm.pacing} ({sb.rhythm.shot_length_curve})</div>}
+      {viewMode === 'timeline' ? (
+        <TimelineView
+          workId={wid}
+          storyboard={sb}
+          state={st}
+          assets={assets}
+          feedback={fb}
+          onSaveStoryboard={saveStoryboard}
+          onResetItem={resetItem}
+          onAnnotate={openFeedbackFor}
+          onTriggerPostprocess={triggerPostprocess}
+          showToast={showToast}
+        />
+      ) : (
+        <>
+          {/* Pipeline Stage Stepper Bar */}
+          <div className="flex gap-2 border-b border-slate-800 pb-1 flex-wrap">
+            {[
+              { id: 'design', label: '① 设计与总方案' },
+              { id: 'storyboard', label: '② 定妆、定音与关键帧' },
+              { id: 'progress', label: `③ 渲染进度 (${doneCnt}/${shots.length})` },
+              { id: 'final', label: '④ 成片交付与账单' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => onTab(t.id)}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition cursor-pointer ${
+                  activeTab === t.id ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-          <div className="rounded-2xl bg-[#131722] border border-slate-800 overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-900/90 text-slate-400">
-                <tr>
-                  <th className="p-3">分镜</th>
-                  <th className="p-3">标题</th>
-                  <th className="p-3">时长</th>
-                  <th className="p-3">引擎 / 模式</th>
-                  <th className="p-3">台词 / 运镜</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {shots.map((s) => (
-                  <tr key={s.id}>
-                    <td className="p-3 font-mono text-indigo-300">{s.id} {s.representative ? '⭐' : ''}</td>
-                    <td className="p-3 text-slate-200">{s.title}</td>
-                    <td className="p-3">{s.target_duration_sec || s.duration_sec}s</td>
-                    <td className="p-3 font-mono text-slate-400">{s.video_provider} / {s.h3_mode || 'ref2va'}</td>
-                    <td className="p-3 text-slate-300">{s.dialogue || s.camera || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
-      {/* TAB 2: STORYBOARD */}
-      {activeTab === 'storyboard' && (
-        <div className="space-y-6">
-          {(sb.cast || []).length > 0 && (
-            <section>
-              <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Step 2A｜角色定妆与声纹</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {sb.cast.map((c) => (
-                  <div key={c.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2">
-                    <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                      {assets.cast_images[c.id] ? (
-                        <img src={fileUrl(wid, assets.cast_images[c.id])} alt={c.name} className="w-full h-full object-contain" />
-                      ) : (
-                        <span className="text-xs text-slate-600">待生成定妆照</span>
-                      )}
-                    </div>
-                    <div className="font-semibold text-sm">{c.name} <span className="text-xs text-slate-500">({c.id})</span></div>
-                    <p className="text-xs text-slate-400 line-clamp-3">{c.description}</p>
-                    {assets.cast_voices[c.id] && (
-                      <audio controls className="w-full h-8" src={fileUrl(wid, assets.cast_voices[c.id])} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
+          {/* TAB 1: FULL CHINESE DIRECTOR BLUEPRINT EDITOR */}
+          {activeTab === 'design' && (
+            <BlueprintEditor
+              workId={wid}
+              storyboard={sb}
+              assets={assets}
+              reference={reference}
+              recipes={recipes}
+              onSave={saveStoryboard}
+              onResetItem={resetItem}
+              onAnnotate={openFeedbackFor}
+              showToast={showToast}
+            />
           )}
-          <section>
-            <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Step 2B｜逐镜关键帧审图</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {shots.map((s) => (
-                <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between text-sm gap-2">
-                    <span className="font-semibold text-white truncate">{s.id} · {s.title}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-slate-400">{s.duration_sec}s · {s.h3_mode || 'ref2va'}</span>
+
+          {/* TAB 2: CAST PORTRAITS + VOICE LOCKING + BGM PHASE STATUS + KEYFRAMES */}
+          {activeTab === 'storyboard' && (
+            <div className="space-y-6">
+              {(sb.cast || []).length > 0 && (
+                <section>
+                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">
+                    Step 2A｜角色定妆与定音方案（随时可切换声音方案或试听）
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {sb.cast.map((c, cIdx) => {
+                      const hasVoice = Boolean(assets.cast_voices[c.id]);
+                      const vp = c.voice_provider || 'bootstrap_first';
+                      return (
+                        <div key={c.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 flex flex-col justify-between">
+                          <div className="space-y-2.5">
+                            <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
+                              {assets.cast_images[c.id] ? (
+                                <img src={fileUrl(wid, assets.cast_images[c.id])} alt={c.name} className="w-full h-full object-contain" />
+                              ) : (
+                                <span className="text-xs text-slate-600">待生成定妆照（{labelOf(IMAGE_PROVIDER_LABELS, c.image_provider)}）</span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-semibold text-sm text-white">{c.name}</div>
+                              <button
+                                type="button"
+                                onClick={() => openFeedbackFor(c.id)}
+                                className="px-2 py-0.5 rounded bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                              >
+                                批注角色
+                              </button>
+                            </div>
+                            <p className="text-xs text-slate-400 line-clamp-2">{c.description || '暂无外貌描述'}</p>
+                          </div>
+
+                          {/* Always-visible Voice Locking Sub-card */}
+                          <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 space-y-2 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sky-300 font-medium">🎙 角色定音</span>
+                              <StatusPill status={hasVoice ? 'done' : (st?.voices?.[c.id]?.status || 'pending')} />
+                            </div>
+                            <select
+                              value={vp}
+                              onChange={(e) => quickSwitchCastVoice(cIdx, e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200"
+                            >
+                              {Object.entries(VOICE_PROVIDER_LABELS).map(([k, v]) => (
+                                <option key={k} value={k}>{v}</option>
+                              ))}
+                            </select>
+                            {c.voice_prompt && (
+                              <div className="text-[11px] text-slate-400">音色要求：{c.voice_prompt}</div>
+                            )}
+                            {hasVoice ? (
+                              <div className="space-y-1.5">
+                                <audio controls className="w-full h-8" src={fileUrl(wid, assets.cast_voices[c.id])} />
+                                <button
+                                  type="button"
+                                  onClick={() => resetItem('voices', c.id)}
+                                  className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                                >
+                                  重新生成此角色声音
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-slate-500">
+                                {vp === 'bootstrap_first'
+                                  ? '此阶段无需预先录音，将在云端开机 Phase 0 自动棚录并拉回试听。'
+                                  : vp === 'none'
+                                    ? '已设为不锁定音色（由视频模型按镜头自由发挥）。'
+                                    : `待按「${labelOf(VOICE_PROVIDER_LABELS, vp)}」方案生成并导入。`}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Step 2B: BGM Pre-flight Status (Explicitly states when BGM is cloud-stage or none!) */}
+              <section>
+                <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-emerald-500 pl-2.5 mb-3">
+                  Step 2B｜背景音乐（BGM）定调与阶段状态
+                </h2>
+                {sb.audio?.mode === 'source_audio' ? (
+                  <div className="rounded-xl bg-[#131722] border border-slate-800 p-4 text-xs text-slate-300">
+                    当前为「保留参考片原音轨」模式，此阶段无需额外生成 BGM（后期将自动混入原片背景音乐与模型音效）。
+                  </div>
+                ) : (sb.bgm_segments || []).length === 0 ? (
+                  <div className="rounded-xl bg-[#131722] border border-slate-800 p-4 text-xs text-slate-400">
+                    无配乐（此阶段无 BGM 生成，成片仅保留视频原生配音与环境音效）。
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {sb.bgm_segments.map((b) => {
+                      const ready = Boolean(assets.bgm_files[b.id]);
+                      return (
+                        <div key={b.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3.5 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <strong className="text-slate-100">🎵 {b.id}</strong>
+                            <span className="text-[11px] text-emerald-300">{labelOf(BGM_PROVIDER_LABELS, b.provider)}</span>
+                          </div>
+                          {b.description && <div className="text-slate-400">{b.description}</div>}
+                          {ready ? (
+                            <audio controls className="w-full h-8" src={fileUrl(wid, assets.bgm_files[b.id])} />
+                          ) : b.provider === 'colab_acestep' ? (
+                            <div className="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/20 rounded-lg px-2.5 py-1.5">
+                              此阶段无需生成 BGM：将在云端生成视频开机阶段（Phase -1）并行自动生成并拉回试听。
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500">待在开机前准备音频文件。</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Step 2C: Shot Keyframes (Start + Optional End Frame!) */}
+              <section>
+                <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">
+                  Step 2C｜逐镜关键帧审图（支持首帧 + 可选收势/转场尾帧）
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {shots.map((s) => {
+                    const hasEnd = Boolean(assets.shot_keyframes_end?.[s.id]);
+                    return (
+                      <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between text-sm gap-2">
+                          <span className="font-semibold text-white truncate">
+                            {s.id} · {s.title}{s.representative ? ' ⭐' : ''}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs text-slate-400">{s.duration_sec}秒 · {labelOf(H3_MODE_LABELS, s.h3_mode || 'ref2va')}</span>
+                            <button
+                              type="button"
+                              onClick={() => openFeedbackFor(s.id)}
+                              className="px-2 py-0.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                            >
+                              批注
+                            </button>
+                          </div>
+                        </div>
+                        <div className={`grid gap-2 ${hasEnd ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                          <div className="h-60 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
+                            {assets.shot_keyframes[s.id] ? (
+                              <img src={fileUrl(wid, assets.shot_keyframes[s.id])} alt={s.id} className="w-full h-full object-contain" />
+                            ) : (
+                              <span className="text-xs text-slate-600">{s.h3_mode === 'video_drive' ? '视频锁动作模式（无需预画首帧）' : '待生成首帧'}</span>
+                            )}
+                            {hasEnd && <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-slate-200">首帧</span>}
+                          </div>
+                          {hasEnd && (
+                            <div className="h-60 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
+                              <img src={fileUrl(wid, assets.shot_keyframes_end[s.id])} alt={`${s.id} end`} className="w-full h-full object-contain" />
+                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-indigo-600/85 text-[10px] text-white">尾帧锁</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-400">台词：{s.dialogue || '（无）'}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* TAB 3: LIVE PROGRESS */}
+          {activeTab === 'progress' && (
+            <div className="space-y-6">
+              <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-sm flex-wrap gap-2">
+                  <span>当前阶段：<strong className="text-indigo-400">{labelOf(PHASE_LABELS, st?.phase || 'draft')}</strong></span>
+                  <div className="flex items-center gap-3">
+                    <span>{doneCnt} / {shots.length} 镜 ({pct}%)</span>
+                    {doneCnt > 0 && (
                       <button
                         type="button"
-                        onClick={() => openFeedbackFor(s.id)}
-                        className="px-2 py-0.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                        onClick={() => setViewMode('timeline')}
+                        className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
                       >
-                        批注
+                        ▶ 切到多轨时间轴连续串播
                       </button>
-                    </div>
-                  </div>
-                  <div className="h-64 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                    {assets.shot_keyframes[s.id] ? (
-                      <img src={fileUrl(wid, assets.shot_keyframes[s.id])} alt={s.id} className="w-full h-full object-contain" />
-                    ) : (
-                      <span className="text-xs text-slate-600">{s.h3_mode === 'video_drive' ? '视频锁动作模式（无需预画首帧）' : '待生成关键帧'}</span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400">台词：{s.dialogue || '（无）'}</div>
                 </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
+                <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
 
-      {/* TAB 3: LIVE PROGRESS & FEEDBACK */}
-      {activeTab === 'progress' && (
-        <div className="space-y-6">
-          <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4">
-            <div className="flex items-center justify-between text-sm mb-2">
-              <span>当前阶段：<code className="text-indigo-400">{st?.phase || 'draft'}</code></span>
-              <span>{doneCnt} / {shots.length} 镜 ({pct}%)</span>
-            </div>
-            <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-
-          {(sb.bgm_segments || []).length > 0 && (
-            <section>
-              <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Phase -1｜BGM 实时试听</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {sb.bgm_segments.map((b) => (
-                  <div key={b.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <strong className="text-slate-100">{b.id}</strong>
-                      <StatusPill status={st?.bgm?.[b.id]?.status || (assets.bgm_files[b.id] ? 'done' : 'pending')} />
-                    </div>
-                    <div className="text-[11px] text-slate-400">{(b.mood || []).join(', ')} {b.description}</div>
-                    {assets.bgm_files[b.id] && <audio controls className="w-full h-8" src={fileUrl(wid, assets.bgm_files[b.id])} />}
+              {(sb.bgm_segments || []).length > 0 && (
+                <section>
+                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Phase -1｜BGM 实时试听</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {sb.bgm_segments.map((b) => (
+                      <div key={b.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <strong className="text-slate-100">{b.id}</strong>
+                          <StatusPill status={st?.bgm?.[b.id]?.status || (assets.bgm_files[b.id] ? 'done' : 'pending')} />
+                        </div>
+                        <div className="text-[11px] text-slate-400">{(b.mood || []).join(', ')} {b.description}</div>
+                        {assets.bgm_files[b.id] && <audio controls className="w-full h-8" src={fileUrl(wid, assets.bgm_files[b.id])} />}
                   </div>
                 ))}
               </div>
@@ -605,6 +792,8 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
             </div>
           )}
         </div>
+      )}
+        </>
       )}
 
       {/* Floating Feedback Drawer (accessible from any scroll position & any tab) */}
@@ -766,13 +955,29 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
   const [recipe, setRecipe] = useState(recipes[0]?.name || 'comedy-short-drama');
   const [logline, setLogline] = useState('');
   const [style, setStyle] = useState('');
+  const [useRea, setUseRea] = useState(false);
+  const [reaDir, setReaDir] = useState('');
+  const [sourceVideo, setSourceVideo] = useState('');
+  const [remakeNotes, setRemakeNotes] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      const payload = {
+        work_id: workId.trim(),
+        title: title.trim(),
+        recipe: useRea ? 'video-drive-remake' : recipe,
+        logline,
+        style,
+      };
+      if (useRea && reaDir.trim()) {
+        payload.rea_dir = reaDir.trim();
+        if (sourceVideo.trim()) payload.source_video = sourceVideo.trim();
+        if (remakeNotes.trim()) payload.remake_notes = remakeNotes.trim();
+      }
       await api('/api/works', {
         method: 'POST',
-        body: JSON.stringify({ work_id: workId.trim(), title: title.trim(), recipe, logline, style }),
+        body: JSON.stringify(payload),
       });
       onCreated(workId.trim());
     } catch (err) {
@@ -790,8 +995,8 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
         </div>
         <div>
           <label className="block text-xs text-slate-400 mb-1">套用配方模板</label>
-          <select value={recipe} onChange={(e) => setRecipe(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
-            {recipes.map((r) => <option key={r.name} value={r.name}>{r.title} ({r.name})</option>)}
+          <select value={useRea ? 'video-drive-remake' : recipe} onChange={(e) => setRecipe(e.target.value)} disabled={useRea} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+            {recipes.map((r) => <option key={r.name} value={r.name}>{r.title}</option>)}
           </select>
         </div>
       </div>
@@ -799,6 +1004,48 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
         <label className="block text-xs text-slate-400 mb-1">作品标题</label>
         <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：雪王大战瑞幸鹿 第二集" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
       </div>
+
+      {/* Optional rea-video Remake Import Block */}
+      <div className="rounded-xl bg-violet-950/25 border border-violet-500/35 p-4 space-y-3">
+        <label className="flex items-center gap-2 text-xs text-violet-200 font-medium cursor-pointer">
+          <input type="checkbox" checked={useRea} onChange={(e) => setUseRea(e.target.checked)} />
+          <span>基于已有 rea-video 拆解目录进行仿拍 / 重制（自动留存原片对照快照，供 Agent 拉取解析）</span>
+        </label>
+        {useRea && (
+          <div className="space-y-2.5 text-xs">
+            <div>
+              <label className="block text-slate-400 mb-1">rea-video 输出目录绝对路径</label>
+              <input
+                required={useRea}
+                value={reaDir}
+                onChange={(e) => setReaDir(e.target.value)}
+                placeholder="例如：C:\Users\...\rea_out\sample_fight"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">原参考视频路径（可选）</label>
+              <input
+                value={sourceVideo}
+                onChange={(e) => setSourceVideo(e.target.value)}
+                placeholder="例如：C:\Users\...\sample.mp4"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">你的改编要求（Agent 通过 MCP 拉取后按此生成完整蓝图）</label>
+              <textarea
+                rows={2}
+                value={remakeNotes}
+                onChange={(e) => setRemakeNotes(e.target.value)}
+                placeholder="例如：把原片主角换成蜜雪冰城雪王，兵器换成巨型冰淇淋勺，保留原片打斗节奏和 BGM"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
       <div>
         <label className="block text-xs text-slate-400 mb-1">故事梗概 / 创意说明</label>
         <textarea rows={3} value={logline} onChange={(e) => setLogline(e.target.value)} placeholder="输入你的创意或参考视频要求，创建后让你的 AI Agent 接手展开导演级分镜…" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
@@ -808,7 +1055,7 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
         <input value={style} onChange={(e) => setStyle(e.target.value)} placeholder="例如：好莱坞 IMAX 实拍 / 2D 日式热血作画 / 3D 皮克斯" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
       </div>
       <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">
-        创建作品并进入审片台
+        创建作品并进入制片台
       </button>
     </form>
   );

@@ -73,8 +73,30 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
+        "name": "studio_get_work",
+        "description": "Fetch full latest work detail (storyboard.json edited by user, state.json, remake.rea_dir, reference snapshot, assets, and pending feedback).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {"work_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_reset_item",
+        "description": "Mark a specific shot, cast voice, or BGM segment as pending regeneration after changing provider or prompt.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id", "kind", "id"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "kind": {"type": "string", "enum": ["shots", "voices", "bgm"]},
+                "id": {"type": "string"},
+            },
+        },
+    },
+    {
         "name": "studio_create_work",
-        "description": "Create a new video work (optionally seeded from a recipe) and return its clickable Studio URL.",
+        "description": "Create a new video work (optionally seeded from a recipe or rea-video output directory) and return its clickable Studio URL.",
         "inputSchema": {
             "type": "object",
             "required": ["work_id", "title"],
@@ -84,6 +106,9 @@ TOOLS: list[dict[str, Any]] = [
                 "recipe": {"type": "string"},
                 "logline": {"type": "string"},
                 "style": {"type": "string"},
+                "rea_dir": {"type": "string", "description": "Optional path to rea-video output directory for remake."},
+                "source_video": {"type": "string", "description": "Optional path to original reference MP4."},
+                "remake_notes": {"type": "string", "description": "Optional adaptation instructions."},
                 "storyboard": {"type": "object"},
             },
         },
@@ -188,6 +213,14 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         res = _http_json(url, "GET", "/api/works")
         res["studio_url"] = f"{url}/"
         return res
+    if name == "studio_get_work":
+        wid = args["work_id"]
+        res = _http_json(url, "GET", f"/api/works/{wid}")
+        res["studio_url"] = _deep_link(url, wid, "design")
+        return res
+    if name == "studio_reset_item":
+        wid = args["work_id"]
+        return _http_json(url, "POST", f"/api/works/{wid}/reset-state", {"kind": args["kind"], "id": args["id"]})
     if name == "studio_create_work":
         res = _http_json(url, "POST", "/api/works", args)
         res["studio_url"] = _deep_link(url, args["work_id"], "design")

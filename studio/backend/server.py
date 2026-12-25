@@ -15,6 +15,7 @@ import mimetypes
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -193,6 +194,56 @@ def list_all_works() -> list[dict[str, Any]]:
     return items
 
 
+def _snapshot_rea_reference(wdir: Path, rea_dir_str: str) -> dict[str, Any]:
+    """Snapshot lightweight rea-video breakdown files & up to 24 reference frames into work/reference/."""
+    rea_dir = Path(rea_dir_str).expanduser()
+    if not rea_dir.is_dir():
+        return {"ok": False, "rea_dir": rea_dir_str, "error": "rea_dir not found"}
+    ref_dir = wdir / "reference"
+    ref_dir.mkdir(parents=True, exist_ok=True)
+    manifest: dict[str, Any] = {
+        "ok": True,
+        "rea_dir": str(rea_dir),
+        "video_md": "",
+        "rhythm_md": "",
+        "frames": [],
+    }
+    for fname, key in (("VIDEO.md", "video_md"), ("rhythm.md", "rhythm_md")):
+        src = rea_dir / fname
+        if src.is_file():
+            dst = ref_dir / fname
+            shutil.copy2(str(src), str(dst))
+            manifest[key] = f"reference/{fname}"
+    frames_dst = ref_dir / "frames"
+    frames_dst.mkdir(parents=True, exist_ok=True)
+    # Collect representative frame thumbnails from common rea-video folders
+    found_imgs: list[Path] = []
+    for sub in ("frames", "shots", "keyframes", "."):
+        base = rea_dir / sub if sub != "." else rea_dir
+        if base.is_dir():
+            for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
+                found_imgs.extend(sorted(base.rglob(ext)))
+        if found_imgs:
+            break
+    seen: set[Path] = set()
+    unique_imgs: list[Path] = []
+    for p in found_imgs:
+        rp = p.resolve()
+        if rp not in seen:
+            seen.add(rp)
+            unique_imgs.append(p)
+    # Sample up to 24 evenly spaced frames
+    if len(unique_imgs) > 24:
+        step = len(unique_imgs) / 24.0
+        unique_imgs = [unique_imgs[int(i * step)] for i in range(24)]
+    for idx, img in enumerate(unique_imgs, start=1):
+        out_name = f"ref_{idx:02d}{img.suffix.lower()}"
+        shutil.copy2(str(img), str(frames_dst / out_name))
+        manifest["frames"].append({"label": img.stem, "path": f"reference/frames/{out_name}"})
+    _write_json(ref_dir / "manifest.json", manifest)
+    return manifest
+
+
 def get_work_detail(work_id: str) -> dict[str, Any] | None:
     wdir = get_work_dir(work_id)
     sb = _read_json(wdir / "storyboard.json")
@@ -212,6 +263,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "cast_voices": {},
         "bgm_files": {},
         "shot_keyframes": {},
+        "shot_keyframes_end": {},
         "shot_videos": {},
     }
     for c in sb.get("cast", []):
@@ -231,10 +283,23 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         sid = s["id"]
         if s.get("keyframe_start") and (wdir / s["keyframe_start"]).is_file():
             assets["shot_keyframes"][sid] = s["keyframe_start"]
+        if s.get("keyframe_end") and (wdir / s["keyframe_end"]).is_file():
+            assets["shot_keyframes_end"][sid] = s["keyframe_end"]
         if (wdir / "shots" / sid / "final.mp4").is_file():
             assets["shot_videos"][sid] = f"shots/{sid}/final.mp4"
         elif (wdir / "shots" / sid / "raw.mp4").is_file():
             assets["shot_videos"][sid] = f"shots/{sid}/raw.mp4"
+
+    ref_manifest = _read_json(wdir / "reference" / "manifest.json")
+    ref_info: dict[str, Any] | None = None
+    if isinstance(ref_manifest, dict):
+        ref_info = dict(ref_manifest)
+        vmd_p = wdir / "reference" / "VIDEO.md"
+        if vmd_p.is_file():
+            ref_info["video_md_preview"] = vmd_p.read_text(encoding="utf-8", errors="ignore")[:8000]
+        rmd_p = wdir / "reference" / "rhythm.md"
+        if rmd_p.is_file():
+            ref_info["rhythm_md_preview"] = rmd_p.read_text(encoding="utf-8", errors="ignore")[:4000]
 
     return {
         "work_id": work_id,
@@ -245,6 +310,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "postprocess": post,
         "feedback": fb,
         "assets": assets,
+        "reference": ref_info,
     }
 
 
@@ -476,6 +542,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wdir = get_work_dir(wid)
                 wdir.mkdir(parents=True, exist_ok=True)
                 _write_json(wdir / "storyboard.json", body)
+                rea_dir = ((body.get("remake") or {}).get("rea_dir") or "").strip()
+                if rea_dir and not (wdir / "reference" / "manifest.json").is_file():
+                    _snapshot_rea_reference(wdir, rea_dir)
                 BUS.publish("storyboard_updated", {"work_id": wid})
                 self._send_json({"ok": True, "work_id": wid})
                 return
@@ -522,6 +591,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 recipe_name = body.get("recipe") or "comedy-short-drama"
                 rec = get_recipe(recipe_name) or {}
                 defs = rec.get("defaults") or {}
+                rea_dir = str(body.get("rea_dir") or ((body.get("storyboard") or {}).get("remake") or {}).get("rea_dir") or "").strip()
+                source_video = str(body.get("source_video") or ((body.get("storyboard") or {}).get("remake") or {}).get("source_video") or "").strip()
+                remake_notes = str(body.get("remake_notes") or "").strip()
+
                 sb = body.get("storyboard") or {
                     "version": "1.0",
                     "work_id": wid,
@@ -531,6 +604,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "style": body.get("style", ""),
                     "resolution": defs.get("resolution") or {"width": 1280, "height": 720, "fps": 24},
                     "audio": defs.get("audio") or {"mode": "native_h3", "subtitles": True, "subtitle_mode": "bilingual"},
+                    "render_options": {"representative_gate": True},
                     "cast": [],
                     "bgm_segments": [],
                     "shots": [
@@ -539,12 +613,23 @@ class StudioHandler(BaseHTTPRequestHandler):
                             "title": "开场镜头（待导演 Agent 展开）",
                             "duration_sec": 6,
                             "video_provider": defs.get("video_provider", "colab_h3"),
-                            "h3_mode": defs.get("h3_mode", "ref2va"),
-                            "prompt": body.get("logline") or "Draft shot prompt",
+                            "h3_mode": "video_drive" if rea_dir else defs.get("h3_mode", "ref2va"),
+                            "prompt": body.get("logline") or remake_notes or "Draft shot prompt",
                             "transition_out": "cut",
+                            "representative": True,
                         }
                     ],
                 }
+                if rea_dir or source_video or remake_notes:
+                    rm = dict(sb.get("remake") or {})
+                    if rea_dir:
+                        rm["rea_dir"] = rea_dir
+                        rm.setdefault("mode", "rea_high_fidelity")
+                    if source_video:
+                        rm["source_video"] = source_video
+                    if remake_notes:
+                        rm["notes"] = remake_notes
+                    sb["remake"] = rm
                 errs = validate_storyboard(sb)
                 if errs:
                     self._send_json({"error": "Invalid storyboard", "details": errs}, 400)
@@ -552,8 +637,27 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wdir = get_work_dir(wid)
                 wdir.mkdir(parents=True, exist_ok=True)
                 _write_json(wdir / "storyboard.json", sb)
+                ref_snap = _snapshot_rea_reference(wdir, rea_dir) if rea_dir else None
+                if rea_dir and not body.get("storyboard"):
+                    _write_json(wdir / "state.json", {"phase": "awaiting_rea_import", "bgm": {}, "voices": {}, "shots": {}})
                 BUS.publish("work_created", {"work_id": wid})
-                self._send_json({"ok": True, "work_id": wid, "work_dir": str(wdir)}, 201)
+                self._send_json({"ok": True, "work_id": wid, "work_dir": str(wdir), "reference": ref_snap}, 201)
+                return
+
+            m_rst = re.match(r"^/api/works/([^/]+)/reset-state$", path)
+            if m_rst:
+                wid = m_rst.group(1)
+                wdir = get_work_dir(wid)
+                kind = str(body.get("kind") or "shots")  # shots | voices | bgm
+                item_id = str(body.get("id") or "").strip()
+                if kind not in ("shots", "voices", "bgm") or not item_id:
+                    self._send_json({"error": "kind (shots|voices|bgm) and id are required"}, 400)
+                    return
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                st.setdefault(kind, {})[item_id] = {"status": "pending", "reset_at": datetime.now(timezone.utc).isoformat()}
+                _write_json(wdir / "state.json", st)
+                BUS.publish("progress_updated", {"work_id": wid, "reset": {kind: item_id}})
+                self._send_json({"ok": True, "state": st})
                 return
 
             m_prog = re.match(r"^/api/works/([^/]+)/progress$", path)
