@@ -320,7 +320,14 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
             <span>音频: {sb.audio?.mode}</span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <a
+            href={`/api/works/${encodeURIComponent(wid)}/export.md`}
+            download={`${wid}.md`}
+            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700"
+          >
+            导出 Markdown
+          </a>
           <button onClick={triggerArchive} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
             归档至 NAS / Drive
           </button>

@@ -125,6 +125,15 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                     self.assertEqual(len(fb["pending"]), 1)
                     self.assertEqual(fb["pending"][0]["target"], "shot_01")
 
+                    # Verify VIDEO.md is NOT auto-written on disk, but on-demand export.md works
+                    self.assertFalse((works_dir / "mcp-test-work" / "VIDEO.md").exists())
+                    with urllib.request.urlopen(f"{base_url}/api/works/mcp-test-work/export.md", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        self.assertIn("attachment", resp.headers.get("Content-Disposition", ""))
+                        md_text = resp.read().decode("utf-8")
+                        self.assertIn("MCP 测试作品", md_text)
+                        self.assertIn("shot_01", md_text)
+
                     # 3. Verify stdio JSON-RPC 2.0 handshake works cleanly
                     rpc_in = (
                         json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"

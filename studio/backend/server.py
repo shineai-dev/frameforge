@@ -399,6 +399,24 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._serve_file_with_range(target)
             return
 
+        m_exp = re.match(r"^/api/works/([^/]+)/export\.md$", path)
+        if m_exp:
+            wid = m_exp.group(1)
+            wdir = get_work_dir(wid)
+            sb = _read_json(wdir / "storyboard.json")
+            if not isinstance(sb, dict):
+                self._send_json({"error": "Work not found"}, 404)
+                return
+            md_bytes = render_video_md(sb).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Type", "text/markdown; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{wid}.md"')
+            self.send_header("Content-Length", str(len(md_bytes)))
+            self.end_headers()
+            self.wfile.write(md_bytes)
+            return
+
         m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)
         if m_fb:
             wdir = get_work_dir(m_fb.group(1))
@@ -449,7 +467,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wdir = get_work_dir(wid)
                 wdir.mkdir(parents=True, exist_ok=True)
                 _write_json(wdir / "storyboard.json", body)
-                (wdir / "VIDEO.md").write_text(render_video_md(body), encoding="utf-8")
                 BUS.publish("storyboard_updated", {"work_id": wid})
                 self._send_json({"ok": True, "work_id": wid})
                 return
@@ -526,7 +543,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wdir = get_work_dir(wid)
                 wdir.mkdir(parents=True, exist_ok=True)
                 _write_json(wdir / "storyboard.json", sb)
-                (wdir / "VIDEO.md").write_text(render_video_md(sb), encoding="utf-8")
                 BUS.publish("work_created", {"work_id": wid})
                 self._send_json({"ok": True, "work_id": wid, "work_dir": str(wdir)}, 201)
                 return

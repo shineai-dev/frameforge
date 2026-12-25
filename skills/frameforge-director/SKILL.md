@@ -6,7 +6,7 @@ description: End-to-end director workflow for FrameForge multi-engine video crea
 # FrameForge Director Skill
 
 Follow this strict **5-Gate Production Workflow** (preceded by **Gate 0 Preflight**) for every video work under `works/<work_id>/`.
-Single source of truth is **`storyboard.json`** (`VIDEO.md` and `output/studio.html` are generated views).
+Single source of truth is **`storyboard.json`** (Studio Web UI renders it directly; Markdown is exported on demand via Studio's `导出 Markdown` button or optional `video_md.py render` CLI for handoff, and `output/studio.html` is an optional offline view).
 
 > **Path Note**: All helper scripts live inside this skill's own `scripts/` directory, and schema/workflow/setup templates live inside `references/`. In the commands below, `<SKILL_DIR>` is the directory containing this `SKILL.md` (e.g. `skills/frameforge-director` when running inside the FrameForge repo, or your agent's installed skill directory when installed via `npx skills add`).
 
@@ -85,9 +85,8 @@ Before writing `storyboard.json` or generating any images, identify ambiguities 
 8. **Key Story Climax / Reference Assets**: If known characters are involved, verify references or ask if user has official portraits
 
 After user confirms:
-- Write `works/<work_id>/storyboard.json` (validated via `python <SKILL_DIR>/scripts/video_md.py validate --storyboard works/<work_id>/storyboard.json`)
-- Render `VIDEO.md` (`python <SKILL_DIR>/scripts/video_md.py render --storyboard works/<work_id>/storyboard.json --out works/<work_id>/VIDEO.md`) and `output/studio.html` (`python <SKILL_DIR>/scripts/preview.py --work works/<work_id> --tab design`)
-- Present `output/studio.html` (Tab 1) for sign-off.
+- Write `works/<work_id>/storyboard.json` (validated via `python <SKILL_DIR>/scripts/video_md.py validate --storyboard works/<work_id>/storyboard.json`). Do NOT write a redundant `VIDEO.md` file by default (Markdown is on-demand export only).
+- If `frameforge-studio` MCP is connected, share its clickable deep-link (`?tab=design`); otherwise render the offline `output/studio.html` (`python <SKILL_DIR>/scripts/preview.py --work works/<work_id> --tab design`) for sign-off.
 
 ---
 
