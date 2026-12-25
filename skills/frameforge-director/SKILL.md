@@ -58,6 +58,14 @@ When the user wants to remake or remix an existing video, ask them to choose bet
 
 ---
 
+### Optional Studio Web UI + MCP Integration (`frameforge-studio` MCP)
+- If the cross-agent `frameforge-studio` MCP server (`studio/mcp/server.py`) is connected in the user's Agent (Antigravity, Claude Code, Cursor, Codex, etc.), prefer calling its tools (`studio_list_recipes`, `studio_create_work`, `studio_update_storyboard`, `studio_report_progress`, `studio_get_pending_feedback`, `studio_storage_info`):
+  - Calling any `studio_*` tool automatically ensures the singleton local Core Backend Daemon (which hosts the built React Web UI) is running and returns a **clickable deep-link URL** (e.g. `http://127.0.0.1:8765/#/works/<work_id>?tab=progress`).
+  - **Always paste that clickable URL directly in your reply to the user** so they can review live SSE progress, listen to BGM/voices, watch `compare.mp4`, or submit inline shot reroll feedback from their browser.
+- If `frameforge-studio` MCP is not installed, fall back seamlessly to local `preview.py` static `output/studio.html`.
+
+---
+
 ## Gate 1: Requirements Clarification & Design Sign-Off (0 CU)
 
 Before writing `storyboard.json` or generating any images, identify ambiguities and use `ask_question` with `(Recommended)` defaults to align:

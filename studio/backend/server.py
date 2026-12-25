@@ -1,0 +1,644 @@
+# -*- coding: utf-8 -*-
+"""FrameForge Studio Core Backend Daemon (Python stdlib HTTP + SSE + Byte-Range Media + SPA hosting).
+
+Zero third-party Python dependencies. Serves:
+  - /api/* : REST API for recipes, works, progress, CU reports, feedback queue, postprocess, and storage settings
+  - /api/events : Server-Sent Events (SSE) real-time push to connected Web UI clients
+  - /api/works/<id>/files/<path> : HTTP 206 byte-range streaming for MP4/WAV/MP3/JPG playback
+  - / : Built React + Vite static frontend (studio/web/dist/)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+BACKEND_DIR = Path(__file__).resolve().parent
+REPO_ROOT = BACKEND_DIR.parents[1]
+SKILL_SCRIPTS = REPO_ROOT / "skills" / "frameforge-director" / "scripts"
+WEB_DIST_DIR = REPO_ROOT / "studio" / "web" / "dist"
+
+sys.path.insert(0, str(BACKEND_DIR))
+sys.path.insert(0, str(SKILL_SCRIPTS))
+
+from storage import (
+    BUILTIN_RECIPES_DIR,
+    archive_work,
+    get_user_recipes_dir,
+    get_work_dir,
+    get_works_root,
+    load_config,
+    save_config,
+)
+from video_md import render_video_md, validate_storyboard
+
+
+class EventBus:
+    """Thread-safe pub/sub bus for SSE real-time UI updates."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._subs: list[queue.Queue[str]] = []
+
+    def subscribe(self) -> queue.Queue[str]:
+        q: queue.Queue[str] = queue.Queue(maxsize=100)
+        with self._lock:
+            self._subs.append(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue[str]) -> None:
+        with self._lock:
+            if q in self._subs:
+                self._subs.remove(q)
+
+    def publish(self, event: str, payload: dict[str, Any]) -> None:
+        msg = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+        with self._lock:
+            dead: list[queue.Queue[str]] = []
+            for q in self._subs:
+                try:
+                    q.put_nowait(msg)
+                except queue.Full:
+                    dead.append(q)
+            for q in dead:
+                self._subs.remove(q)
+
+
+BUS = EventBus()
+
+
+def _read_json(path: Path, default: Any = None) -> Any:
+    if path.is_file():
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return default
+    return default
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def list_all_recipes() -> list[dict[str, Any]]:
+    recipes: dict[str, dict[str, Any]] = {}
+    for source_tag, rdir in (("builtin", BUILTIN_RECIPES_DIR), ("user", get_user_recipes_dir())):
+        if not rdir.is_dir():
+            continue
+        for sub in sorted(rdir.iterdir()):
+            rp = sub / "recipe.json"
+            if rp.is_file():
+                data = _read_json(rp)
+                if isinstance(data, dict) and data.get("name"):
+                    data["_source"] = source_tag
+                    recipes[data["name"]] = data
+    return list(recipes.values())
+
+
+def get_recipe(name: str) -> dict[str, Any] | None:
+    safe = Path(name).name
+    for source_tag, rdir in (("user", get_user_recipes_dir()), ("builtin", BUILTIN_RECIPES_DIR)):
+        rp = rdir / safe / "recipe.json"
+        if rp.is_file():
+            data = _read_json(rp)
+            if isinstance(data, dict):
+                data["_source"] = source_tag
+                return data
+    return None
+
+
+def save_recipe(data: dict[str, Any]) -> dict[str, Any]:
+    name = str(data.get("name") or "").strip()
+    if not re.match(r"^[a-z0-9][a-z0-9-_]{1,63}$", name):
+        raise ValueError("recipe name must match ^[a-z0-9][a-z0-9-_]{1,63}$")
+    clean = {k: v for k, v in data.items() if not k.startswith("_")}
+    rp = get_user_recipes_dir() / name / "recipe.json"
+    _write_json(rp, clean)
+    clean["_source"] = "user"
+    BUS.publish("recipe_updated", {"name": name})
+    return clean
+
+
+def summarize_work(wdir: Path) -> dict[str, Any] | None:
+    sb = _read_json(wdir / "storyboard.json")
+    if not isinstance(sb, dict):
+        return None
+    st = _read_json(wdir / "state.json", {}) or {}
+    cu = _read_json(wdir / "cu_report.json")
+    post = _read_json(wdir / "output" / "postprocess_report.json")
+    fb = _read_json(wdir / "feedback.json", []) or []
+    shots = sb.get("shots") or []
+    done_shots = sum(1 for s in (st.get("shots") or {}).values() if s.get("status") == "done")
+    has_final = (wdir / "output" / "final.mp4").is_file()
+    has_compare = (wdir / "output" / "compare.mp4").is_file()
+
+    # Pick a cover thumbnail
+    cover = ""
+    for cand in [
+        *[wdir / (s.get("keyframe_start") or "") for s in shots if s.get("keyframe_start")],
+        *[wdir / (c.get("image_path") or "") for c in sb.get("cast", []) if c.get("image_path")],
+        wdir / "drive" / "seg_01_first.jpg",
+    ]:
+        if cand.is_file():
+            try:
+                cover = cand.relative_to(wdir).as_posix()
+                break
+            except ValueError:
+                pass
+
+    return {
+        "work_id": wdir.name,
+        "title": sb.get("title", wdir.name),
+        "recipe": sb.get("recipe", "custom"),
+        "logline": sb.get("logline", ""),
+        "resolution": sb.get("resolution", {}),
+        "shot_count": len(shots),
+        "done_shots": done_shots,
+        "phase": st.get("phase") or ("done" if has_final else "draft"),
+        "has_final": has_final,
+        "has_compare": has_compare,
+        "consumed_cu": cu.get("consumed_cu") if isinstance(cu, dict) else None,
+        "total_duration_sec": post.get("total_duration_sec") if isinstance(post, dict) else sum(float(s.get("duration_sec", 0)) for s in shots),
+        "pending_feedback_count": sum(1 for item in fb if item.get("status") != "resolved"),
+        "cover": cover,
+        "updated_at": datetime.fromtimestamp(wdir.stat().st_mtime, tz=timezone.utc).isoformat(),
+    }
+
+
+def list_all_works() -> list[dict[str, Any]]:
+    root = get_works_root()
+    items: list[dict[str, Any]] = []
+    if root.is_dir():
+        for sub in root.iterdir():
+            if sub.is_dir():
+                s = summarize_work(sub)
+                if s:
+                    items.append(s)
+    items.sort(key=lambda x: x["updated_at"], reverse=True)
+    return items
+
+
+def get_work_detail(work_id: str) -> dict[str, Any] | None:
+    wdir = get_work_dir(work_id)
+    sb = _read_json(wdir / "storyboard.json")
+    if not isinstance(sb, dict):
+        return None
+    st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+    cu = _read_json(wdir / "cu_report.json")
+    post = _read_json(wdir / "output" / "postprocess_report.json")
+    fb = _read_json(wdir / "feedback.json", []) or []
+
+    # Enrich file existence flags for UI players
+    assets: dict[str, Any] = {
+        "has_final": (wdir / "output" / "final.mp4").is_file(),
+        "has_clean": (wdir / "output" / "final_clean.mp4").is_file(),
+        "has_compare": (wdir / "output" / "compare.mp4").is_file(),
+        "cast_images": {},
+        "cast_voices": {},
+        "bgm_files": {},
+        "shot_keyframes": {},
+        "shot_videos": {},
+    }
+    for c in sb.get("cast", []):
+        cid = c["id"]
+        if c.get("image_path") and (wdir / c["image_path"]).is_file():
+            assets["cast_images"][cid] = c["image_path"]
+        vrel = c.get("voice_path") or f"cast/{cid}_voice.wav"
+        if (wdir / vrel).is_file():
+            assets["cast_voices"][cid] = vrel
+    for b in sb.get("bgm_segments", []):
+        bid = b["id"]
+        for ext in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
+            if (wdir / "bgm" / f"{bid}{ext}").is_file():
+                assets["bgm_files"][bid] = f"bgm/{bid}{ext}"
+                break
+    for s in sb.get("shots", []):
+        sid = s["id"]
+        if s.get("keyframe_start") and (wdir / s["keyframe_start"]).is_file():
+            assets["shot_keyframes"][sid] = s["keyframe_start"]
+        if (wdir / "shots" / sid / "final.mp4").is_file():
+            assets["shot_videos"][sid] = f"shots/{sid}/final.mp4"
+        elif (wdir / "shots" / sid / "raw.mp4").is_file():
+            assets["shot_videos"][sid] = f"shots/{sid}/raw.mp4"
+
+    return {
+        "work_id": work_id,
+        "work_dir": str(wdir),
+        "storyboard": sb,
+        "state": st,
+        "cu_report": cu,
+        "postprocess": post,
+        "feedback": fb,
+        "assets": assets,
+    }
+
+
+class StudioHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        if os.environ.get("FRAMEFORGE_DEBUG"):
+            super().log_message(fmt, *args)
+
+    def _send_json(self, data: Any, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_body_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        return json.loads(raw.decode("utf-8")) if raw else {}
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _serve_file_with_range(self, file_path: Path) -> None:
+        if not file_path.is_file():
+            self._send_json({"error": "File not found"}, 404)
+            return
+        size = file_path.stat().st_size
+        ctype, _ = mimetypes.guess_type(str(file_path))
+        ctype = ctype or "application/octet-stream"
+        rng = self.headers.get("Range")
+        if rng and rng.startswith("bytes="):
+            m = re.match(r"bytes=(\d*)-(\d*)", rng)
+            if m:
+                start = int(m.group(1)) if m.group(1) else 0
+                end = int(m.group(2)) if m.group(2) else (size - 1)
+                start = max(0, min(start, size - 1))
+                end = max(start, min(end, size - 1))
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Content-Length", str(length))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                with file_path.open("rb") as f:
+                    f.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = f.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+                return
+
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        with file_path.open("rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+
+    def _serve_sse(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        q = BUS.subscribe()
+        try:
+            self.wfile.write(b"event: connected\ndata: {\"ok\": true}\n\n")
+            self.wfile.flush()
+            while True:
+                try:
+                    msg = q.get(timeout=20.0)
+                    self.wfile.write(msg.encode("utf-8"))
+                    self.wfile.flush()
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            BUS.unsubscribe(q)
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = urllib.parse.unquote(parsed.path)
+
+        if path == "/api/health":
+            cfg = load_config()
+            self._send_json({
+                "ok": True,
+                "pid": os.getpid(),
+                "port": self.server.server_port,
+                "storage_mode": cfg["storage"]["mode"],
+                "works_root": str(get_works_root(cfg)),
+            })
+            return
+
+        if path == "/api/events":
+            self._serve_sse()
+            return
+
+        if path == "/api/config":
+            cfg = load_config()
+            self._send_json({**cfg, "resolved_works_root": str(get_works_root(cfg))})
+            return
+
+        if path == "/api/recipes":
+            self._send_json({"recipes": list_all_recipes()})
+            return
+
+        m_rec = re.match(r"^/api/recipes/([^/]+)$", path)
+        if m_rec:
+            rec = get_recipe(m_rec.group(1))
+            if not rec:
+                self._send_json({"error": "Recipe not found"}, 404)
+            else:
+                self._send_json(rec)
+            return
+
+        if path == "/api/works":
+            self._send_json({"works": list_all_works()})
+            return
+
+        m_wf = re.match(r"^/api/works/([^/]+)/files/(.+)$", path)
+        if m_wf:
+            wdir = get_work_dir(m_wf.group(1)).resolve()
+            target = (wdir / m_wf.group(2)).resolve()
+            if wdir not in target.parents and target != wdir:
+                self._send_json({"error": "Forbidden path"}, 403)
+                return
+            self._serve_file_with_range(target)
+            return
+
+        m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)
+        if m_fb:
+            wdir = get_work_dir(m_fb.group(1))
+            self._send_json({"feedback": _read_json(wdir / "feedback.json", []) or []})
+            return
+
+        m_wk = re.match(r"^/api/works/([^/]+)$", path)
+        if m_wk:
+            detail = get_work_detail(m_wk.group(1))
+            if not detail:
+                self._send_json({"error": "Work not found"}, 404)
+            else:
+                self._send_json(detail)
+            return
+
+        # Serve static React/Vite build (studio/web/dist)
+        if WEB_DIST_DIR.is_dir():
+            rel = path.lstrip("/") or "index.html"
+            cand = (WEB_DIST_DIR / rel).resolve()
+            if WEB_DIST_DIR.resolve() in cand.parents and cand.is_file():
+                self._serve_file_with_range(cand)
+                return
+            index_html = WEB_DIST_DIR / "index.html"
+            if index_html.is_file():
+                self._serve_file_with_range(index_html)
+                return
+
+        self._send_json({"error": "Frontend dist not built yet. Run npm run build inside studio/web."}, 404)
+
+    def do_PUT(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = urllib.parse.unquote(parsed.path)
+        try:
+            body = self._read_body_json()
+            if path == "/api/config":
+                cfg = save_config(body)
+                BUS.publish("config_updated", {"storage_mode": cfg["storage"]["mode"]})
+                self._send_json({**cfg, "resolved_works_root": str(get_works_root(cfg))})
+                return
+
+            m_sb = re.match(r"^/api/works/([^/]+)/storyboard$", path)
+            if m_sb:
+                wid = m_sb.group(1)
+                errs = validate_storyboard(body)
+                if errs:
+                    self._send_json({"error": "Invalid storyboard", "details": errs}, 400)
+                    return
+                wdir = get_work_dir(wid)
+                wdir.mkdir(parents=True, exist_ok=True)
+                _write_json(wdir / "storyboard.json", body)
+                (wdir / "VIDEO.md").write_text(render_video_md(body), encoding="utf-8")
+                BUS.publish("storyboard_updated", {"work_id": wid})
+                self._send_json({"ok": True, "work_id": wid})
+                return
+
+            self._send_json({"error": "Not found"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = urllib.parse.unquote(parsed.path)
+        try:
+            body = self._read_body_json()
+
+            if path == "/api/recipes":
+                saved = save_recipe(body)
+                self._send_json(saved, 201)
+                return
+
+            m_les = re.match(r"^/api/recipes/([^/]+)/lessons$", path)
+            if m_les:
+                name = m_les.group(1)
+                rec = get_recipe(name)
+                if not rec:
+                    self._send_json({"error": "Recipe not found"}, 404)
+                    return
+                lesson = str(body.get("lesson") or "").strip()
+                if not lesson:
+                    self._send_json({"error": "lesson is required"}, 400)
+                    return
+                rec.setdefault("lessons", [])
+                if lesson not in rec["lessons"]:
+                    rec["lessons"].append(lesson)
+                saved = save_recipe(rec)
+                self._send_json(saved)
+                return
+
+            if path == "/api/works":
+                wid = str(body.get("work_id") or "").strip()
+                title = str(body.get("title") or wid).strip()
+                if not re.match(r"^[a-z0-9][a-z0-9-_]{1,63}$", wid):
+                    self._send_json({"error": "work_id must match ^[a-z0-9][a-z0-9-_]{1,63}$"}, 400)
+                    return
+                recipe_name = body.get("recipe") or "comedy-short-drama"
+                rec = get_recipe(recipe_name) or {}
+                defs = rec.get("defaults") or {}
+                sb = body.get("storyboard") or {
+                    "version": "1.0",
+                    "work_id": wid,
+                    "title": title,
+                    "recipe": recipe_name,
+                    "logline": body.get("logline", ""),
+                    "style": body.get("style", ""),
+                    "resolution": defs.get("resolution") or {"width": 1280, "height": 720, "fps": 24},
+                    "audio": defs.get("audio") or {"mode": "native_h3", "subtitles": True, "subtitle_mode": "bilingual"},
+                    "cast": [],
+                    "bgm_segments": [],
+                    "shots": [
+                        {
+                            "id": "shot_01",
+                            "title": "开场镜头（待导演 Agent 展开）",
+                            "duration_sec": 6,
+                            "video_provider": defs.get("video_provider", "colab_h3"),
+                            "h3_mode": defs.get("h3_mode", "ref2va"),
+                            "prompt": body.get("logline") or "Draft shot prompt",
+                            "transition_out": "cut",
+                        }
+                    ],
+                }
+                errs = validate_storyboard(sb)
+                if errs:
+                    self._send_json({"error": "Invalid storyboard", "details": errs}, 400)
+                    return
+                wdir = get_work_dir(wid)
+                wdir.mkdir(parents=True, exist_ok=True)
+                _write_json(wdir / "storyboard.json", sb)
+                (wdir / "VIDEO.md").write_text(render_video_md(sb), encoding="utf-8")
+                BUS.publish("work_created", {"work_id": wid})
+                self._send_json({"ok": True, "work_id": wid, "work_dir": str(wdir)}, 201)
+                return
+
+            m_prog = re.match(r"^/api/works/([^/]+)/progress$", path)
+            if m_prog:
+                wid = m_prog.group(1)
+                wdir = get_work_dir(wid)
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                if "phase" in body:
+                    st["phase"] = body["phase"]
+                for k in ("bgm", "voices", "shots"):
+                    if isinstance(body.get(k), dict):
+                        st.setdefault(k, {}).update(body[k])
+                _write_json(wdir / "state.json", st)
+                BUS.publish("progress_updated", {"work_id": wid, "phase": st.get("phase", "")})
+                self._send_json({"ok": True, "state": st})
+                return
+
+            m_cu = re.match(r"^/api/works/([^/]+)/cu-report$", path)
+            if m_cu:
+                wid = m_cu.group(1)
+                wdir = get_work_dir(wid)
+                _write_json(wdir / "cu_report.json", body)
+                BUS.publish("progress_updated", {"work_id": wid, "cu_updated": True})
+                self._send_json({"ok": True})
+                return
+
+            m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)
+            if m_fb:
+                wid = m_fb.group(1)
+                wdir = get_work_dir(wid)
+                items = _read_json(wdir / "feedback.json", []) or []
+                entry = {
+                    "id": f"fb_{int(time.time() * 1000)}",
+                    "target": body.get("target", "general"),  # shot_03 | bgm_01 | boss | general
+                    "action": body.get("action", "revise"),   # approve | reroll | revise | extend_wait
+                    "comment": str(body.get("comment") or "").strip(),
+                    "status": "pending",
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                }
+                items.append(entry)
+                _write_json(wdir / "feedback.json", items)
+                BUS.publish("feedback_updated", {"work_id": wid, "feedback": entry})
+                self._send_json(entry, 201)
+                return
+
+            m_fbr = re.match(r"^/api/works/([^/]+)/feedback/([^/]+)/resolve$", path)
+            if m_fbr:
+                wid, fid = m_fbr.group(1), m_fbr.group(2)
+                wdir = get_work_dir(wid)
+                items = _read_json(wdir / "feedback.json", []) or []
+                for item in items:
+                    if item.get("id") == fid:
+                        item["status"] = "resolved"
+                _write_json(wdir / "feedback.json", items)
+                BUS.publish("feedback_updated", {"work_id": wid, "resolved_id": fid})
+                self._send_json({"ok": True})
+                return
+
+            m_pp = re.match(r"^/api/works/([^/]+)/postprocess$", path)
+            if m_pp:
+                wid = m_pp.group(1)
+                wdir = get_work_dir(wid)
+                cmd = [sys.executable, str(SKILL_SCRIPTS / "postprocess.py"), "--work", str(wdir)]
+                if body.get("subtitle_mode") in ("bilingual", "single", "none"):
+                    cmd += ["--subtitle-mode", body["subtitle_mode"]]
+                if body.get("align") in ("script", "whisper"):
+                    cmd += ["--align", body["align"]]
+
+                def _run_bg() -> None:
+                    res = subprocess.run(cmd, capture_output=True, text=True)
+                    BUS.publish(
+                        "postprocess_done",
+                        {"work_id": wid, "ok": res.returncode == 0, "output": (res.stdout or res.stderr)[-400:]},
+                    )
+
+                threading.Thread(target=_run_bg, daemon=True).start()
+                self._send_json({"ok": True, "status": "started", "work_id": wid}, 202)
+                return
+
+            m_arch = re.match(r"^/api/works/([^/]+)/archive$", path)
+            if m_arch:
+                res = archive_work(m_arch.group(1))
+                self._send_json(res, 200 if res.get("ok") else 400)
+                return
+
+            self._send_json({"error": "Not found"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+
+
+def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
+    srv = ThreadingHTTPServer((host, port), StudioHandler)
+    print(f"[FrameForge Studio] Listening on http://{host}:{port} (pid={os.getpid()})", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+def main() -> int:
+    cfg = load_config()
+    ap = argparse.ArgumentParser(description="FrameForge Studio Core Backend Daemon")
+    ap.add_argument("--host", default=cfg["server"].get("host", "127.0.0.1"))
+    ap.add_argument("--port", type=int, default=int(cfg["server"].get("port", 8765)))
+    args = ap.parse_args()
+    run_server(args.host, args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

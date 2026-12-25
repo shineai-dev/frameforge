@@ -1,0 +1,276 @@
+# -*- coding: utf-8 -*-
+"""Cross-agent stdio MCP server for FrameForge Studio (pure Python stdlib, JSON-RPC 2.0).
+
+Compatible with Antigravity, Claude Code, Cursor, Codex, and any standard MCP client.
+Automatically ensures the singleton Core Backend Daemon is running and proxies all
+management operations over HTTP, returning clickable Studio deep-link URLs for users.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+MCP_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = MCP_DIR.parent / "backend"
+sys.path.insert(0, str(BACKEND_DIR))
+
+from launcher import ensure_server_running
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "studio_get_url",
+        "description": "Ensure the FrameForge Studio local backend is running and return a clickable Web UI URL (optionally deep-linked to a specific work and tab).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "work_id": {"type": "string", "description": "Optional work ID to deep-link to."},
+                "tab": {"type": "string", "enum": ["design", "storyboard", "progress", "final"], "description": "Optional target tab."},
+            },
+        },
+    },
+    {
+        "name": "studio_list_recipes",
+        "description": "List all built-in and user-created FrameForge video recipe templates.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "studio_get_recipe",
+        "description": "Fetch full details of a recipe template (defaults, rhythm_template, prompt_rules, lessons).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {"name": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_save_recipe",
+        "description": "Create or update a reusable user recipe template in FrameForge Studio.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["recipe"],
+            "properties": {"recipe": {"type": "object"}},
+        },
+    },
+    {
+        "name": "studio_append_recipe_lesson",
+        "description": "Append a validated production lesson to an existing recipe template.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["name", "lesson"],
+            "properties": {
+                "name": {"type": "string"},
+                "lesson": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "studio_list_works",
+        "description": "List all video works in the active storage backend (local / NAS / Google Drive).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "studio_create_work",
+        "description": "Create a new video work (optionally seeded from a recipe) and return its clickable Studio URL.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id", "title"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "title": {"type": "string"},
+                "recipe": {"type": "string"},
+                "logline": {"type": "string"},
+                "style": {"type": "string"},
+                "storyboard": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "studio_update_storyboard",
+        "description": "Validate and save storyboard.json for a work, recompile VIDEO.md, push live SSE refresh, and return the clickable Studio URL.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id", "storyboard"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "storyboard": {"type": "object"},
+                "tab": {"type": "string", "enum": ["design", "storyboard", "progress", "final"]},
+            },
+        },
+    },
+    {
+        "name": "studio_report_progress",
+        "description": "Update live Phase -1 BGM / Phase 0 Voice / Phase 1 Shot progress on the backend (pushes SSE to Web UI) and return the clickable Tab 3 URL.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "phase": {"type": "string"},
+                "bgm": {"type": "object"},
+                "voices": {"type": "object"},
+                "shots": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "studio_get_pending_feedback",
+        "description": "Read unresolved user review comments / shot reroll requests submitted in the Web Studio UI.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {"work_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_storage_info",
+        "description": "Get active storage configuration (local / nas / gdrive) or archive a completed work to NAS / Google Drive.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "archive_work_id": {"type": "string", "description": "If set, archive this work to configured NAS / Google Drive."},
+            },
+        },
+    },
+]
+
+
+def _http_json(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}{path}",
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data is not None else {},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"Studio HTTP {exc.code}: {err_body}") from exc
+
+
+def _deep_link(base_url: str, work_id: str | None = None, tab: str | None = None) -> str:
+    if not work_id:
+        return f"{base_url}/"
+    q = f"?tab={tab}" if tab else ""
+    return f"{base_url}/#/works/{work_id}{q}"
+
+
+def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = None) -> dict[str, Any]:
+    url = base_url or ensure_server_running()["url"]
+
+    if name == "studio_get_url":
+        return {"ok": True, "studio_url": _deep_link(url, args.get("work_id"), args.get("tab"))}
+    if name == "studio_list_recipes":
+        return _http_json(url, "GET", "/api/recipes")
+    if name == "studio_get_recipe":
+        return _http_json(url, "GET", f"/api/recipes/{args['name']}")
+    if name == "studio_save_recipe":
+        return _http_json(url, "POST", "/api/recipes", args["recipe"])
+    if name == "studio_append_recipe_lesson":
+        return _http_json(url, "POST", f"/api/recipes/{args['name']}/lessons", {"lesson": args["lesson"]})
+    if name == "studio_list_works":
+        res = _http_json(url, "GET", "/api/works")
+        res["studio_url"] = f"{url}/"
+        return res
+    if name == "studio_create_work":
+        res = _http_json(url, "POST", "/api/works", args)
+        res["studio_url"] = _deep_link(url, args["work_id"], "design")
+        return res
+    if name == "studio_update_storyboard":
+        wid = args["work_id"]
+        res = _http_json(url, "PUT", f"/api/works/{wid}/storyboard", args["storyboard"])
+        res["studio_url"] = _deep_link(url, wid, args.get("tab") or "storyboard")
+        return res
+    if name == "studio_report_progress":
+        wid = args["work_id"]
+        payload = {k: args[k] for k in ("phase", "bgm", "voices", "shots") if k in args}
+        res = _http_json(url, "POST", f"/api/works/{wid}/progress", payload)
+        res["studio_url"] = _deep_link(url, wid, "progress")
+        return res
+    if name == "studio_get_pending_feedback":
+        wid = args["work_id"]
+        res = _http_json(url, "GET", f"/api/works/{wid}/feedback")
+        pending = [f for f in res.get("feedback", []) if f.get("status") != "resolved"]
+        return {"work_id": wid, "pending": pending, "total": len(res.get("feedback", []))}
+    if name == "studio_storage_info":
+        if args.get("archive_work_id"):
+            return _http_json(url, "POST", f"/api/works/{args['archive_work_id']}/archive", {})
+        return _http_json(url, "GET", "/api/config")
+
+    raise ValueError(f"Unknown tool: {name}")
+
+
+def _write_rpc(msg: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def serve_stdio() -> int:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        rid = req.get("id")
+        method = req.get("method", "")
+        params = req.get("params") or {}
+
+        if method == "notifications/initialized":
+            continue
+        if method == "initialize":
+            _write_rpc({
+                "jsonrpc": "2.0",
+                "id": rid,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "frameforge-studio", "version": "1.0.0"},
+                },
+            })
+            continue
+        if method == "ping":
+            _write_rpc({"jsonrpc": "2.0", "id": rid, "result": {}})
+            continue
+        if method == "tools/list":
+            _write_rpc({"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}})
+            continue
+        if method == "tools/call":
+            tname = params.get("name", "")
+            targs = params.get("arguments") or {}
+            try:
+                out = handle_tool_call(tname, targs)
+                _write_rpc({
+                    "jsonrpc": "2.0",
+                    "id": rid,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, indent=2)}],
+                        "isError": False,
+                    },
+                })
+            except Exception as exc:
+                _write_rpc({
+                    "jsonrpc": "2.0",
+                    "id": rid,
+                    "result": {
+                        "content": [{"type": "text", "text": f"Error: {exc}"}],
+                        "isError": True,
+                    },
+                })
+            continue
+
+        if rid is not None:
+            _write_rpc({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"Method not found: {method}"}})
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(serve_stdio())

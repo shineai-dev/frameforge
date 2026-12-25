@@ -22,6 +22,9 @@ venv/
 secrets/
 mcp_config.json
 
+# Node dependencies for studio/web (dist/ is served directly by backend daemon)
+node_modules/
+
 # OS & editor junk
 .DS_Store
 Thumbs.db

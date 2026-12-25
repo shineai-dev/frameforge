@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""Pluggable storage adapter & global configuration for FrameForge Studio.
+
+Supports storing works & process artifacts in:
+  - local  : Local filesystem directory (default: <repo>/works)
+  - nas    : LAN NAS share / mounted volume (optional local hot-cache + archive sync)
+  - gdrive : Google Drive desktop sync folder or rclone remote
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BUILTIN_RECIPES_DIR = REPO_ROOT / "skills" / "frameforge-director" / "references" / "recipes"
+
+
+def get_config_path() -> Path:
+    env_p = os.environ.get("FRAMEFORGE_CONFIG")
+    if env_p:
+        return Path(env_p)
+    return Path.home() / ".frameforge" / "config.json"
+
+
+def default_config() -> dict[str, Any]:
+    return {
+        "server": {
+            "host": "127.0.0.1",
+            "port": 8765,
+        },
+        "storage": {
+            "mode": "local",  # local | nas | gdrive
+            "local_works_dir": str(REPO_ROOT / "works"),
+            "nas_path": "",
+            "nas_use_hot_cache": True,
+            "hot_cache_dir": str(Path.home() / ".frameforge" / "hot_cache"),
+            "gdrive_sync_dir": "",
+            "gdrive_rclone_remote": "",
+        },
+    }
+
+
+def load_config() -> dict[str, Any]:
+    cfg = default_config()
+    cp = get_config_path()
+    if cp.is_file():
+        try:
+            saved = json.loads(cp.read_text(encoding="utf-8"))
+            if isinstance(saved.get("server"), dict):
+                cfg["server"].update(saved["server"])
+            if isinstance(saved.get("storage"), dict):
+                cfg["storage"].update(saved["storage"])
+        except Exception:
+            pass
+    return cfg
+
+
+def save_config(partial: dict[str, Any]) -> dict[str, Any]:
+    cfg = load_config()
+    if isinstance(partial.get("server"), dict):
+        cfg["server"].update(partial["server"])
+    if isinstance(partial.get("storage"), dict):
+        cfg["storage"].update(partial["storage"])
+    cp = get_config_path()
+    cp.parent.mkdir(parents=True, exist_ok=True)
+    cp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return cfg
+
+
+def get_works_root(cfg: dict[str, Any] | None = None) -> Path:
+    """Return active working directory where works/<work_id> are read/written."""
+    c = cfg or load_config()
+    st = c["storage"]
+    mode = st.get("mode", "local")
+    if mode == "nas":
+        if st.get("nas_use_hot_cache", True) and st.get("hot_cache_dir"):
+            root = Path(st["hot_cache_dir"])
+        elif st.get("nas_path"):
+            root = Path(st["nas_path"]) / "works"
+        else:
+            root = Path(st.get("local_works_dir") or (REPO_ROOT / "works"))
+    elif mode == "gdrive":
+        if st.get("gdrive_sync_dir"):
+            root = Path(st["gdrive_sync_dir"]) / "works"
+        else:
+            root = Path(st.get("local_works_dir") or (REPO_ROOT / "works"))
+    else:
+        root = Path(st.get("local_works_dir") or (REPO_ROOT / "works"))
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def get_user_recipes_dir(cfg: dict[str, Any] | None = None) -> Path:
+    works_root = get_works_root(cfg)
+    rdir = works_root.parent / "user_recipes"
+    rdir.mkdir(parents=True, exist_ok=True)
+    return rdir
+
+
+def get_work_dir(work_id: str, cfg: dict[str, Any] | None = None) -> Path:
+    safe_id = Path(work_id).name
+    if not safe_id or safe_id in (".", ".."):
+        raise ValueError(f"Invalid work_id: {work_id!r}")
+    return get_works_root(cfg) / safe_id
+
+
+def archive_work(work_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Sync/archive a work folder to configured NAS or Google Drive target."""
+    c = cfg or load_config()
+    st = c["storage"]
+    mode = st.get("mode", "local")
+    src = get_work_dir(work_id, c)
+    if not src.is_dir():
+        raise FileNotFoundError(f"Work directory not found: {src}")
+
+    if mode == "nas":
+        nas_base = (st.get("nas_path") or "").strip()
+        if not nas_base:
+            return {"ok": False, "mode": mode, "message": "nas_path is not configured"}
+        dst = Path(nas_base) / "works" / src.name
+        if src.resolve() == dst.resolve():
+            return {"ok": True, "mode": mode, "target": str(dst), "message": "Already writing directly to NAS"}
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, dst, dirs_exist_ok=True)
+        return {"ok": True, "mode": mode, "target": str(dst), "message": f"Archived to NAS: {dst}"}
+
+    if mode == "gdrive":
+        rclone_remote = (st.get("gdrive_rclone_remote") or "").strip()
+        if rclone_remote:
+            rclone_bin = shutil.which("rclone")
+            if not rclone_bin:
+                return {"ok": False, "mode": mode, "message": "rclone not found in PATH"}
+            target = f"{rclone_remote.rstrip('/')}/works/{src.name}"
+            subprocess.run([rclone_bin, "copy", str(src), target], check=True, capture_output=True)
+            return {"ok": True, "mode": mode, "target": target, "message": f"Synced via rclone to {target}"}
+        sync_dir = (st.get("gdrive_sync_dir") or "").strip()
+        if sync_dir:
+            dst = Path(sync_dir) / "works" / src.name
+            if src.resolve() == dst.resolve():
+                return {"ok": True, "mode": mode, "target": str(dst), "message": "Already inside Google Drive sync folder"}
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            return {"ok": True, "mode": mode, "target": str(dst), "message": f"Copied to Google Drive sync folder: {dst}"}
+        return {"ok": False, "mode": mode, "message": "Configure gdrive_sync_dir or gdrive_rclone_remote first"}
+
+    return {"ok": True, "mode": "local", "target": str(src), "message": "Local storage mode — no external archive needed"}

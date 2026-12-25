@@ -67,10 +67,14 @@ frameforge/
 ├── .agents/skills.json                   # 声明式指向 skills/，Antigravity 打开本仓库即自动发现
 ├── skills/
 │   └── frameforge-director/              # 标准自包含可发布 Skill（唯一源码，零构建，支持 npx skills add）
-│       ├── SKILL.md                      # 5-Gate 导演工作流与 Gate 0 MCP 自检
-│       ├── scripts/                      # 蓝图编译、官方代理批跑、云端引导、零漂移后期、Whisper 打轴、审片台与账单
-│       ├── references/                   # JSON Schema、ComfyUI MiniMax-H3 工作流、MCP 安装指南
+│       ├── SKILL.md                      # 5-Gate 导演工作流与 Gate 0 双后端自检
+│       ├── scripts/                      # 蓝图编译、官方代理批跑、colab-cli 驱动、视频重制切片、零漂移后期、Whisper 打轴
+│       ├── references/                   # JSON Schema、ComfyUI 工作流、recipes/ 实战配方库、安装指南
 │       └── assets/bgm/                   # 本地 BGM 曲库索引
+├── studio/                               # [可选] 跨 Agent 本地 Web 制片工作台 + Stdio MCP + 存储适配层
+│   ├── backend/                          # 纯 Python 标准库单实例守护进程 (HTTP + SSE + Byte-Range + local/NAS/Drive 存储)
+│   ├── mcp/                              # 纯 Python 标准库跨 Agent Stdio MCP Server (自动拉起后端并返回深链接)
+│   └── web/                              # React + Vite + Tailwind 暗黑风工作台 (项目库/配方库/实时审片/存储设置)
 ├── docs/                                 # 完整安装指南、技术架构、路线图、上游基线 Commit 与制片台截图
 ├── tests/                                # 本地 0 CU 端到端、回归与 Skill 独立运行测试
 ├── AGENTS.md                             # 仓库工程与安全开发规范

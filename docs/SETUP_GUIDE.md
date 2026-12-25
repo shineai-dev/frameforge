@@ -192,7 +192,39 @@ FrameForge 的 **5 大核心生产环节** 全部采用统一的三层可插拔�
 
 ---
 
-## 七、常用本地命令行速查
+## 七、FrameForge Studio 本地 Web 工作台 + 跨 Agent MCP 配置（可选）
+
+FrameForge 内置了一套 **前后端分离的暗黑风本地制片工作台**（`studio/`），由三个解耦组件构成，**100% 跨 Agent 通用**（支持 Antigravity / Claude Code / Cursor / Codex 等任意 MCP 客户端，后端与 MCP 均为纯 Python 标准库零依赖）：
+
+- **`studio/backend/`**：单实例后台 HTTP + SSE 守护进程（默认 `http://127.0.0.1:8765`），同时托管构建好的 React 前端静态包 `studio/web/dist/`、提供作品库/配方库/进度/审片批注 REST API 与字节流播放，并内置 **可插拔存储层**（支持 `local` 本地盘、`nas` 局域网 NAS + 本地 SSD 热缓存归档、`gdrive` Google Drive 同步盘或 `rclone` 远端）。
+- **`studio/mcp/server.py`**：标准 stdio JSON-RPC 2.0 MCP 服务器。Agent 调用任意 `studio_*` 工具时会自动确保后台守护进程运行，并返回**可点击的工作台深链接**（如 `http://127.0.0.1:8765/#/works/<work_id>?tab=progress`），用户点开即可实时看进度、听 BGM/声纹、写重抽批注。
+
+### 在任意 MCP 客户端注册 `frameforge-studio`
+在 Antigravity / Claude Code / Cursor / Codex 的 `mcp_config.json` 中加入：
+
+```json
+{
+  "mcpServers": {
+    "frameforge-studio": {
+      "command": "python",
+      "args": ["<PATH_TO_FRAMEFORGE>/studio/mcp/server.py"]
+    }
+  }
+}
+```
+
+### 手动启动工作台（或前端二次开发）
+```powershell
+# 直接启动后台守护进程（自动托管 studio/web/dist，浏览器打开 http://127.0.0.1:8765）
+python studio/backend/launcher.py
+
+# 前端热更新开发模式（可选）
+npm --prefix studio/web run dev
+```
+
+---
+
+## 八、常用本地命令行速查
 
 ```powershell
 # 1. 校验蓝图 & 编译 VIDEO.md
