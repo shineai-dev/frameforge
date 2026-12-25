@@ -265,6 +265,7 @@ function WorksView({ works, onOpen, onNew }) {
 }
 
 function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast }) {
+  const [fbOpen, setFbOpen] = useState(false);
   const [fbTarget, setFbTarget] = useState('general');
   const [fbAction, setFbAction] = useState('reroll');
   const [fbComment, setFbComment] = useState('');
@@ -277,6 +278,12 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
   const shots = sb.shots || [];
   const doneCnt = Object.values(st?.shots || {}).filter((x) => x.status === 'done').length;
   const pct = shots.length ? Math.round((doneCnt / shots.length) * 100) : 0;
+  const pendingFbCnt = (fb || []).filter((x) => x.status !== 'resolved').length;
+
+  const openFeedbackFor = (target) => {
+    setFbTarget(target);
+    setFbOpen(true);
+  };
 
   const submitFeedback = async (e) => {
     e.preventDefault();
@@ -423,9 +430,18 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {shots.map((s) => (
                 <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-white">{s.id} · {s.title}</span>
-                    <span className="text-xs text-slate-400">{s.duration_sec}s · {s.h3_mode || 'ref2va'}</span>
+                  <div className="flex items-center justify-between text-sm gap-2">
+                    <span className="font-semibold text-white truncate">{s.id} · {s.title}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-slate-400">{s.duration_sec}s · {s.h3_mode || 'ref2va'}</span>
+                      <button
+                        type="button"
+                        onClick={() => openFeedbackFor(s.id)}
+                        className="px-2 py-0.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                      >
+                        批注
+                      </button>
+                    </div>
                   </div>
                   <div className="h-64 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
                     {assets.shot_keyframes[s.id] ? (
@@ -498,10 +514,17 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
                 return (
                   <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <strong className="text-sm text-white">{s.id} · {s.title}</strong>
-                      <div className="flex items-center gap-1.5">
+                      <strong className="text-sm text-white truncate">{s.id} · {s.title}</strong>
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {sst.elapsed_sec != null && <span className="text-slate-400">{sst.elapsed_sec}s</span>}
                         <StatusPill status={sst.status || (assets.shot_videos[s.id] ? 'done' : 'pending')} />
+                        <button
+                          type="button"
+                          onClick={() => openFeedbackFor(s.id)}
+                          className="px-2 py-0.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                        >
+                          批注
+                        </button>
                       </div>
                     </div>
                     <div className="h-64 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
@@ -515,47 +538,6 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
                 );
               })}
             </div>
-          </section>
-
-          {/* Interactive Feedback Box -> Agent reads via studio_get_pending_feedback */}
-          <section className="rounded-2xl bg-[#131722] border border-indigo-500/40 p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-indigo-300">提交审片批注 / 热重抽指令（Agent 通过 MCP 自动读取）</h2>
-            <form onSubmit={submitFeedback} className="flex flex-wrap gap-2.5">
-              <select value={fbTarget} onChange={(e) => setFbTarget(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200">
-                <option value="general">整片 / 通用</option>
-                {shots.map((s) => <option key={s.id} value={s.id}>{s.id} ({s.title})</option>)}
-                {(sb.cast || []).map((c) => <option key={c.id} value={c.id}>声音: {c.name}</option>)}
-                {(sb.bgm_segments || []).map((b) => <option key={b.id} value={b.id}>BGM: {b.id}</option>)}
-              </select>
-              <select value={fbAction} onChange={(e) => setFbAction(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200">
-                <option value="reroll">热重抽</option>
-                <option value="revise">修改提示词</option>
-                <option value="approve">确认通过</option>
-                <option value="extend_wait">再多等 5 分钟</option>
-              </select>
-              <input
-                value={fbComment}
-                onChange={(e) => setFbComment(e.target.value)}
-                placeholder="例如：shot_03 仰头笑声再夸张一点，或者保留三人同框不要切镜…"
-                className="flex-1 min-w-[240px] bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
-              />
-              <button type="submit" className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer">
-                提交给 Agent
-              </button>
-            </form>
-            {(fb || []).length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                {fb.slice().reverse().map((item) => (
-                  <div key={item.id} className="text-xs flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-2">
-                    <span>
-                      <code className="text-indigo-300 mr-2">[{item.target} / {item.action}]</code>
-                      {item.comment}
-                    </span>
-                    <StatusPill status={item.status === 'resolved' ? 'done' : 'pending'} />
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
         </div>
       )}
@@ -624,6 +606,82 @@ function WorkDetailView({ detail, activeTab, onTab, onBack, onReload, showToast 
           )}
         </div>
       )}
+
+      {/* Floating Feedback Drawer (accessible from any scroll position & any tab) */}
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3">
+        {fbOpen && (
+          <div className="w-[400px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[#131722]/95 backdrop-blur-md border border-indigo-500/50 shadow-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-indigo-300">审片批注 / 热重抽指令</h2>
+              <button
+                type="button"
+                onClick={() => setFbOpen(false)}
+                className="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded hover:bg-slate-800 cursor-pointer"
+              >
+                收起 ✕
+              </button>
+            </div>
+            <form onSubmit={submitFeedback} className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <select value={fbTarget} onChange={(e) => setFbTarget(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                  <option value="general">整片 / 通用</option>
+                  {shots.map((s) => <option key={s.id} value={s.id}>{s.id} ({s.title})</option>)}
+                  {(sb.cast || []).map((c) => <option key={c.id} value={c.id}>角色/声音: {c.name}</option>)}
+                  {(sb.bgm_segments || []).map((b) => <option key={b.id} value={b.id}>BGM: {b.id}</option>)}
+                </select>
+                <select value={fbAction} onChange={(e) => setFbAction(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                  <option value="reroll">热重抽</option>
+                  <option value="revise">修改提示词</option>
+                  <option value="approve">确认通过</option>
+                  <option value="extend_wait">再多等 5 分钟</option>
+                </select>
+              </div>
+              <textarea
+                rows={3}
+                value={fbComment}
+                onChange={(e) => setFbComment(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitFeedback(e);
+                }}
+                placeholder="例如：shot_03 仰头笑声再夸张一点，或者保留三人同框不要切镜…（Ctrl+Enter 快捷提交）"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 resize-none"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-slate-500">Agent 通过 MCP 自动读取队列</span>
+                <button type="submit" className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer">
+                  提交给 Agent
+                </button>
+              </div>
+            </form>
+            {(fb || []).length > 0 && (
+              <div className="border-t border-slate-800 pt-2.5 space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                {fb.slice().reverse().map((item) => (
+                  <div key={item.id} className="text-xs flex items-start justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                    <span className="break-words">
+                      <code className="text-indigo-300 mr-1.5">[{item.target}/{item.action}]</code>
+                      {item.comment}
+                    </span>
+                    <StatusPill status={item.status === 'resolved' ? 'done' : 'pending'} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setFbOpen((v) => !v)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xl shadow-indigo-950/60 border border-indigo-400/40 cursor-pointer transition"
+        >
+          <span>💬 {fbOpen ? '收起批注面板' : '审片批注 / 热重抽'}</span>
+          {pendingFbCnt > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-bold leading-none">
+              {pendingFbCnt}
+            </span>
+          )}
+        </button>
+      </div>
     </div>
   );
 }
