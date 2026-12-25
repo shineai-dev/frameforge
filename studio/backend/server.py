@@ -644,8 +644,21 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 400)
 
 
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that suppresses harmless browser keep-alive/media-range abort tracebacks."""
+
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        _, exc_value, _ = sys.exc_info()
+        if isinstance(exc_value, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def run_server(host: str = "0.0.0.0", port: int = 8765) -> None:
-    srv = ThreadingHTTPServer((host, port), StudioHandler)
+    srv = QuietThreadingHTTPServer((host, port), StudioHandler)
     lan_ip = detect_lan_ip()
     print(f"[FrameForge Studio] Listening on http://{host}:{port} (local: http://127.0.0.1:{port} | LAN: http://{lan_ip}:{port} | pid={os.getpid()})", flush=True)
     try:
