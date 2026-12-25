@@ -16,7 +16,7 @@ from bgm_matcher import resolve_bgm_segments
 from comfy_client import ComfyClient
 from official_proxy_runner import compute_resume_skips
 from cu_report import write_cost_report
-from postprocess import write_ass
+from postprocess import build_subtitle_cues, write_ass, write_srt
 from preview import build_studio_html
 from video_md import validate_storyboard
 
@@ -111,6 +111,35 @@ class TestM4Regression(unittest.TestCase):
             # Long CJK line must be explicitly wrapped with \N
             dlg = [ln for ln in txt.splitlines() if ln.startswith("Dialogue:")][0]
             self.assertIn(r"\N", dlg)
+
+            # Explicit literal \N, real \n, and long CJK lines must not produce escaped \\N or duplicate breaks
+            timeline = [{"id": "shot_01", "start_sec": 0.0, "end_sec": 10.0}]
+            shots = [
+                {
+                    "id": "shot_01",
+                    "subtitles": [
+                        {"start": 0.4, "end": 3.6, "zh": r"圣诞夜还加班，真想准时下班，\N老板火气太大了……", "style": "default"},
+                        {"start": 4.0, "end": 6.8, "zh": "小林！我的年终汇报\n怎么变成全员放假通知了？！", "style": "emphasis"},
+                        {"start": 7.0, "end": 9.8, "zh": "这是一句没有任何手动换行符号但是长度远远超过竖屏单行安全宽度的超长中文台词测试！", "style": "default"},
+                    ],
+                }
+            ]
+            built = build_subtitle_cues(timeline, shots, mode="single")
+            self.assertEqual(len(built), 3)
+
+            ass_norm_path = Path(tmp) / "normalized.ass"
+            srt_norm_path = Path(tmp) / "normalized.srt"
+            self.assertTrue(write_ass(built, ass_norm_path, width=720, height=1280))
+            self.assertTrue(write_srt(built, srt_norm_path))
+
+            ass_txt = ass_norm_path.read_text(encoding="utf-8")
+            srt_txt = srt_norm_path.read_text(encoding="utf-8")
+            self.assertNotIn(r"\\N", ass_txt)
+            self.assertNotIn(r"\N\N", ass_txt)
+            self.assertIn(r"圣诞夜还加班，真想准时下班，\N老板火气太大了……", ass_txt)
+            self.assertIn(r"小林！我的年终汇报\N怎么变成全员放假通知了？！", ass_txt)
+            self.assertNotIn(r"\N", srt_txt)
+            self.assertIn("圣诞夜还加班，真想准时下班，\n老板火气太大了……", srt_txt)
 
     def test_hyperframes_and_voice_bible_validation(self) -> None:
         sb = {

@@ -120,6 +120,16 @@ def resolve_subtitle_mode(sb: dict[str, Any], override: str | None = None) -> st
     return "bilingual" if audio.get("subtitles", True) else "none"
 
 
+def _normalize_subtitle_text(text: str) -> str:
+    """Normalize literal ASS/escaped line breaks (\\N, \\n) and CRLF into clean real newlines."""
+    if not text:
+        return ""
+    s = text.replace("\r\n", "\n").replace("\r", "\n")
+    s = s.replace(r"\N", "\n").replace(r"\n", "\n")
+    lines = [ln.strip() for ln in s.split("\n")]
+    return "\n".join(ln for ln in lines if ln)
+
+
 def _ass_escape(text: str) -> str:
     return text.replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}").replace("\n", r"\N")
 
@@ -152,9 +162,9 @@ def build_subtitle_cues(
                 c_end = t0 + min(shot_dur, float(c.get("end", shot_dur)))
                 if c_end <= c_start + 0.05:
                     continue
-                en = (c.get("en") or "").strip()
-                zh = (c.get("zh") or "").strip()
-                txt = (c.get("text") or "").strip()
+                en = _normalize_subtitle_text(c.get("en") or "")
+                zh = _normalize_subtitle_text(c.get("zh") or "")
+                txt = _normalize_subtitle_text(c.get("text") or "")
                 style = "Emphasis" if c.get("style") == "emphasis" else "Default"
                 if mode == "bilingual":
                     top = en if (en and zh) else ""
@@ -192,7 +202,9 @@ def build_subtitle_cues(
 def write_srt(cues: list[dict[str, Any]], srt_path: Path) -> bool:
     blocks: list[str] = []
     for idx, c in enumerate(cues, start=1):
-        text = f"{c['top']}\n{c['bottom']}" if c.get("top") else c["bottom"]
+        top = _normalize_subtitle_text(c.get("top") or "")
+        bottom = _normalize_subtitle_text(c.get("bottom") or "")
+        text = f"{top}\n{bottom}" if top else bottom
         if not text.strip():
             continue
         blocks.append(f"{idx}\n{format_srt_time(c['start'])} --> {format_srt_time(c['end'])}\n{text}\n")
@@ -218,15 +230,12 @@ def _char_visual_units(ch: str) -> float:
     return 0.55
 
 
-def _wrap_subtitle_line(text: str, max_width_px: float, font_size: int) -> str:
-    """Wrap CJK/mixed subtitle lines cleanly with explicit \\N so libass never clips 9:16 video."""
-    s = text.strip()
-    if not s or font_size <= 0:
-        return s
-    max_units = max(6.0, (max_width_px / float(font_size)) * 0.92)
-    total_units = sum(_char_visual_units(c) for c in s)
-    if total_units <= max_units:
-        return s
+def _wrap_single_paragraph(paragraph: str, max_units: float) -> list[str]:
+    s = paragraph.strip()
+    if not s:
+        return []
+    if sum(_char_visual_units(c) for c in s) <= max_units:
+        return [s]
 
     punct = set("，。！？；：、,.!?;:—–-")
     lines: list[str] = []
@@ -253,7 +262,19 @@ def _wrap_subtitle_line(text: str, max_width_px: float, font_size: int) -> str:
             split_at = limit_idx
         lines.append(rem[:split_at].strip())
         rem = rem[split_at:].strip()
-    return "\n".join(ln for ln in lines if ln)
+    return [ln for ln in lines if ln]
+
+
+def _wrap_subtitle_line(text: str, max_width_px: float, font_size: int) -> str:
+    """Normalize explicit \\N/\\n breaks, then wrap each paragraph cleanly so libass never clips 9:16 video."""
+    norm = _normalize_subtitle_text(text)
+    if not norm or font_size <= 0:
+        return norm
+    max_units = max(6.0, (max_width_px / float(font_size)) * 0.92)
+    out_lines: list[str] = []
+    for para in norm.split("\n"):
+        out_lines.extend(_wrap_single_paragraph(para, max_units))
+    return "\n".join(out_lines)
 
 
 def write_ass(cues: list[dict[str, Any]], ass_path: Path, width: int, height: int) -> bool:
