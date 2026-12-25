@@ -59,13 +59,27 @@ After user confirms:
 
 ---
 
-## Gate 2A: Character & Voice Bible Sign-Off (0 CU)
+## Universal 3-Tier Pluggable Provider Matrix (Present Choices to User in Gate 1)
 
-- **Never generate all shot keyframes before cast portraits are approved.**
-- Generate or ingest user-provided cast portraits into `works/<work_id>/cast/<id>.jpg`.
-- If `voice_provider` is `local_file` or `local_tts` or `agent_audio`, place or generate audio samples in `cast/<id>_voice.wav`.
-- If any `bgm_segments[].provider` is `agent_audio`, call the user's available local audio MCP/Skill (e.g. Google Flow `gflow_generate_audio` + download) to save `works/<work_id>/bgm/<seg_id>.wav` (or `.mp3`) at **0 CU** and refresh `output/studio.html` so the user can preview the BGM before booting Colab L4.
-- Refresh `output/studio.html` (`--tab storyboard`) and wait for explicit user approval of cast look & voice strategy.
+Every one of the 5 media layers supports the same 3 tiers — **Local source** / **Current Agent's other MCPs or Skills** / **Built-in FrameForge engines**:
+
+| Layer | Local Source | Current Agent MCP / Skill (0 CU) | Built-in Engines (User Chooses) |
+| :--- | :--- | :--- | :--- |
+| **1. Character Voice / TTS** (`cast[].voice_provider`) | `local_file` | `agent_audio` (e.g. `gflow_voice_tts`) | `bootstrap_first` (Colab L4 Phase 0 studio) / `local_tts` / `none` |
+| **2. Cast Portraits** (`cast[].image_provider`) | `local_file` | `agent_image` (built-in / `gflow_generate_image`) | `colab_image` |
+| **3. Keyframes / Transition Frames** (`shots[].image_provider`) | `local_file` | `agent_image` (built-in / `gflow_generate_image`) | `colab_image` / `none` (`motion_extend` / `video_drive`) |
+| **4. Global / Segmented BGM** (`bgm_segments[].provider`) | `local_file` / `local_catalog` | `agent_audio` (e.g. `gflow_generate_audio`) | `colab_acestep` (L4 Phase -1 ACE-Step 1.5) / `source_audio` / none |
+| **5. Video Generation** (`shots[].video_provider`) | `local_clip` / `image_kenburns` | `agent_video` (e.g. `gflow_generate_video`) | `colab_h3` (`ref2va`/`motion_extend`/`video_drive`) / `hyperframes` / `remotion` / `blender_3d` |
+
+---
+
+## Gate 2A: Character, Pre-Boot Audio (Voice & BGM) Sign-Off (0 CU)
+
+- **Never generate all shot keyframes or boot Colab L4 before Gate 2A assets are approved.**
+- Generate or ingest cast portraits into `works/<work_id>/cast/<id>.jpg`.
+- **Pre-boot Voice (`local_file` / `local_tts` / `agent_audio`)**: place or generate audio samples in `works/<work_id>/cast/<id>_voice.wav`.
+- **Pre-boot BGM (`local_file` / `local_catalog` / `agent_audio`)**: resolve or call the user's available local audio MCP/Skill (e.g. Google Flow `gflow_generate_audio` + download) to save `works/<work_id>/bgm/<seg_id>.wav` (or `.mp3`) at **0 CU**.
+- Refresh `output/studio.html` (`--tab storyboard`, and Tab 3 if BGM/voice audio was pre-generated) and **get explicit user approval of cast portraits, pre-boot voices, and pre-boot BGM BEFORE moving to Gate 2B / booting Colab L4**.
 
 ---
 
@@ -119,8 +133,10 @@ After user confirms:
 ### Optional Local Parallel Subagent Editing
 - If multiple shots require complex `edit_prompt` post-editing, Remotion/HyperFrames motion graphics, or custom overlays, **present the shot task list and ask user consent first** before spawning parallel subagents (each isolated to `works/<work_id>/shots/shot_XX/`).
 
-### Phase -1 (Parallel BGM) → Phase 0 (Voice) → Gate 3.2 (2-Min Audio Hot-Review) → Phase 1 (Shots)
-Whenever a work needs **Phase -1 AI BGM (`bgm_segments[].provider == "colab_acestep"`)** OR **Phase 0 Voice Bootstrap (`cast[].voice_provider == "bootstrap_first"` with no local wav)**:
+### Phase -1 (Parallel BGM) → Phase 0 (Voice) → Gate 3.2 (2-Min Cloud Audio Hot-Review) → Phase 1 (Shots)
+*(If all BGM & voices were already prepared and approved in Gate 2A via `local_*` or `agent_audio`, skip directly to Phase 1 Video Shot Rendering with zero wait!)*
+
+Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provider == "colab_acestep"`) OR Phase 0 Voice Bootstrap (`cast[].voice_provider == "bootstrap_first"` with no local wav):
 1. **Overlap Phase -1 BGM with Step B1 H3 Model Download (0s extra wall time)**:
    - After Step A clones `/content/ComfyUI`, run `upload --phase audio` right away.
    - If any `colab_acestep` BGM segment is needed, launch `/content/ff_work/run_bgm.py` in a short-lived subprocess **in parallel while Step B1 downloads the 37 GB MiniMax-H3 models** (network I/O overlaps GPU BGM generation; once `run_bgm.py` exits, Linux/CUDA reclaims 100% VRAM before ComfyUI loads MiniMax-H3!).

@@ -136,17 +136,21 @@ pip install faster-whisper
 
 ---
 
-## 四、多组件可插拔选择（图片 / 语音 / 视频 / BGM / 字幕）
+## 四、五大可插拔能力矩阵（本地源 / 当前 Agent 技能 / 内置多引擎）
 
-FrameForge 的所有素材生产环节均采用**可插拔 Provider 设计**，在 Gate 1 拍板阶段可按题材自由组合，不必绑死某一种实现：
+FrameForge 的 **5 大核心生产环节** 全部采用统一的三层可插拔设计——每项均支持 **本地源**、**借用当前 Agent 已安装的其他 MCP/Skill（0 CU 前期出片）**、以及 **FrameForge 内置多种实现**，在 Gate 1 拍板阶段由用户自由搭配：
 
-| 生产环节 | 支持的实现方式（`storyboard.json` 字段） | 说明与推荐场景 |
-| :--- | :--- | :--- |
-| **图片（定妆照 & 关键帧）** | `agent_image`（✅ 默认） / `local_file`（✅） / `colab_image`（⏳ 二期） | 默认由当前 Agent 内置生图模型生成；也可以直接提供本地现成图片、网页端生图或手绘参考图（如经典梗图姿势）。 |
-| **角色音色与配音** | **音频模式**：`native_h3`（✅ 音画同出） / `local_tts`（⏳ 科普旁白） / `source_audio`（⏳ 重制原音轨）<br>**声纹锚点**：`bootstrap_first`（✅ 默认 Phase 0 棚录） / `local_file`（✅ 本地自备 `.wav`） / `local_tts`（⏳） / `none`（✅） | 剧情短片推荐 `native_h3 + bootstrap_first`（云端先自动棚录角色声纹并在全片锁定）；如果手头已有角色配音样本，直接放 `cast/<id>_voice.wav` 选 `local_file` 即可。 |
-| **视频渲染引擎** | `colab_h3`（✅ 默认 L4 渲染） / `hyperframes`（⏳ H5 动效） / `remotion`（⏳ React 标注） / `blender_3d`（⏳ 3D） / `local_clip`（⏳ 现有视频混剪） | 一期默认使用 Colab L4 + MiniMax-H3；同一部片子未来支持不同分镜混用不同引擎。 |
-| **分段 / 全局 BGM** | `agent_audio`（✅ 借用本地音频 MCP/Skill，如 Google Flow `gflow`） / `colab_acestep`（✅ 云端 L4 ACE-Step 1.5 并行生成） / `local_catalog`（✅ 本地曲库匹配） / `local_file`（✅ 指定音频） / 不启用（✅ 纯原生配音与音效） | 支持按剧情段落或全局选择不同 BGM 来源；若本地已装 Google Flow 等音频 MCP/Skill，选 `agent_audio` 可在前期 0 CU 生成并试听，后期自动混音与人声闪避。 |
-| **字幕与时间轴对齐** | **模式**：`bilingual`（✅ 双语硬字幕） / `single`（✅ 单语） / `none`（✅ 无字幕）<br>**对齐**：`whisper`（✅ 本地离线毫秒对齐） / `script`（✅ 按剧本时间轴） | 开启硬字幕时同时保留无字幕纯净母版 `final_clean.mp4` 及外挂 `.ass`/`.srt`。 |
+| 生产环节 | 本地源 | 借用当前 Agent 技能 / MCP（0 CU） | 内置多种实现（用户自选） |
+| :--- | :--- | :--- | :--- |
+| **1. 角色声音 / TTS**（`cast[].voice_provider`） | `local_file`（自备 `.wav`） | `agent_audio`（如 Google Flow `gflow_voice_tts` 或其他语音 MCP/Skill） | `bootstrap_first`（云端 L4 Phase 0 静音棚定音） / `local_tts`（⏳ 本地 TTS） / `none` |
+| **2. 角色定妆**（`cast[].image_provider`） | `local_file`（自备参考图） | `agent_image`（当前 Agent 内置生图 / `gflow_generate_image`） | `colab_image`（⏳ 云端生图） |
+| **3. 首帧 / 转场关键帧**（`shots[].image_provider`） | `local_file` | `agent_image`（当前 Agent 生图 / `gflow_generate_image`） | `colab_image` / `none`（`motion_extend` 自动尾帧、`video_drive` 视频驱动） |
+| **4. 整体 / 分段 BGM**（`bgm_segments[].provider`） | `local_file` / `local_catalog`（本地曲库打分匹配） | `agent_audio`（如 Google Flow `gflow_generate_audio` / Suno Skill） | `colab_acestep`（云端 L4 Phase -1 ACE-Step 1.5 与 H3 下载并行） / `source_audio`（原片分轨） / 不启用 `[]` |
+| **5. 视频生成**（`shots[].video_provider`） | `local_clip`（现有视频混剪） / `image_kenburns` | `agent_video`（如 Google Flow `gflow_generate_video` 或其他视频 MCP/Skill） | `colab_h3`（L4 MiniMax-H3：`ref2va` / `motion_extend` / `video_drive`） / `hyperframes` / `remotion` / `blender_3d` |
+
+> **确认节奏说明**：
+> - 采用 **本地源 / Agent 技能** 生成的定妆、声音、BGM，全部在 **Gate 2A（开机前 · 0 CU）** 交给用户试听与审图确认，满意后再开机；
+> - 采用 **云端 L4** 生成的 BGM（`colab_acestep`）或角色声纹（`bootstrap_first`），开机后在 **Gate 3.2（最长 2 分钟自动推进热审片窗口）** 统一拉回 Tab 3 供用户试听、延时或热重抽，2 分钟无回复则自动进入 Phase 1 视频渲染。
 
 ---
 

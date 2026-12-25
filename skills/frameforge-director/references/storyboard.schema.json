@@ -124,13 +124,15 @@
             "enum": [
               "colab_h3",
               "colab_tela",
+              "agent_video",
               "local_clip",
               "image_kenburns",
               "hyperframes",
               "remotion",
               "blender_3d"
             ],
-            "default": "colab_h3"
+            "default": "colab_h3",
+            "description": "colab_h3/colab_tela=内置Colab引擎; agent_video=借用当前Agent本地视频MCP/Skill(如Google Flow gflow_generate_video); local_clip/image_kenburns=本地素材; hyperframes/remotion/blender_3d=代码与3D渲染"
           },
           "h3_mode": {
             "type": "string",

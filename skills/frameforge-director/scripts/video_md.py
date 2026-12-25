@@ -20,6 +20,7 @@ VALID_IMAGE_PROVIDERS = {"agent_image", "colab_image", "local_file", "none"}
 VALID_VIDEO_PROVIDERS = {
     "colab_h3",
     "colab_tela",
+    "agent_video",
     "local_clip",
     "image_kenburns",
     "hyperframes",
