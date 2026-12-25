@@ -27,23 +27,47 @@ def get_config_path() -> Path:
     return Path.home() / ".frameforge" / "config.json"
 
 
+def _is_virtual_or_loopback_ip(ip: str) -> bool:
+    if not ip or ip.startswith("127.") or ip.startswith("169.254."):
+        return True
+    # Filter common VPN / proxy TUN fake-IP ranges (e.g. Clash/Mihomo 198.18.0.0/15, Tailscale/CGNAT 100.64.0.0/10)
+    if ip.startswith("198.18.") or ip.startswith("198.19."):
+        return True
+    parts = ip.split(".")
+    if len(parts) == 4 and parts[0] == "100":
+        try:
+            if 64 <= int(parts[1]) <= 127:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
 def detect_lan_ip() -> str:
-    """Best-effort LAN IPv4 address for accessing Studio from phones/other PCs on the same network."""
+    """Best-effort physical LAN IPv4 address (skipping loopback & VPN/proxy TUN ranges like 198.18.x.x)."""
+    # 1. Try default route first if it is not a proxy TUN virtual IP
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("8.8.8.8", 80))
             ip = s.getsockname()[0]
-            if ip and not ip.startswith("127."):
+            if not _is_virtual_or_loopback_ip(ip):
                 return ip
     except Exception:
         pass
+    # 2. Enumerate all local IPv4 addresses bound to hostname and prefer RFC1918 LAN ranges
+    candidates: list[str] = []
     try:
-        ip = socket.gethostbyname(socket.gethostname())
-        if ip and not ip.startswith("127."):
-            return ip
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not _is_virtual_or_loopback_ip(ip) and ip not in candidates:
+                candidates.append(ip)
     except Exception:
         pass
-    return "127.0.0.1"
+    for prefix in ("192.168.", "10.", "172."):
+        for ip in candidates:
+            if ip.startswith(prefix):
+                return ip
+    return candidates[0] if candidates else "127.0.0.1"
 
 
 def default_config() -> dict[str, Any]:
