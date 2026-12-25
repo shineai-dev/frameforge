@@ -37,6 +37,7 @@ sys.path.insert(0, str(SKILL_SCRIPTS))
 from storage import (
     BUILTIN_RECIPES_DIR,
     archive_work,
+    detect_lan_ip,
     get_user_recipes_dir,
     get_work_dir,
     get_works_root,
@@ -354,10 +355,15 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/health":
             cfg = load_config()
+            port = self.server.server_port
+            bind_host = self.server.server_address[0]
+            lan_url = f"http://{detect_lan_ip()}:{port}" if bind_host in ("0.0.0.0", "::", "") else f"http://{bind_host}:{port}"
             self._send_json({
                 "ok": True,
                 "pid": os.getpid(),
-                "port": self.server.server_port,
+                "bind_host": bind_host,
+                "port": port,
+                "lan_url": lan_url,
                 "storage_mode": cfg["storage"]["mode"],
                 "works_root": str(get_works_root(cfg)),
             })
@@ -369,7 +375,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/config":
             cfg = load_config()
-            self._send_json({**cfg, "resolved_works_root": str(get_works_root(cfg))})
+            port = self.server.server_port
+            bind_host = self.server.server_address[0]
+            lan_url = f"http://{detect_lan_ip()}:{port}" if bind_host in ("0.0.0.0", "::", "") else f"http://{bind_host}:{port}"
+            self._send_json({**cfg, "resolved_works_root": str(get_works_root(cfg)), "lan_url": lan_url})
             return
 
         if path == "/api/recipes":
@@ -635,9 +644,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 400)
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
+def run_server(host: str = "0.0.0.0", port: int = 8765) -> None:
     srv = ThreadingHTTPServer((host, port), StudioHandler)
-    print(f"[FrameForge Studio] Listening on http://{host}:{port} (pid={os.getpid()})", flush=True)
+    lan_ip = detect_lan_ip()
+    print(f"[FrameForge Studio] Listening on http://{host}:{port} (local: http://127.0.0.1:{port} | LAN: http://{lan_ip}:{port} | pid={os.getpid()})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -649,7 +659,7 @@ def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
 def main() -> int:
     cfg = load_config()
     ap = argparse.ArgumentParser(description="FrameForge Studio Core Backend Daemon")
-    ap.add_argument("--host", default=cfg["server"].get("host", "127.0.0.1"))
+    ap.add_argument("--host", default=cfg["server"].get("host", "0.0.0.0"))
     ap.add_argument("--port", type=int, default=int(cfg["server"].get("port", 8765)))
     args = ap.parse_args()
     run_server(args.host, args.port)

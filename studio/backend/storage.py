@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,29 @@ def get_config_path() -> Path:
     return Path.home() / ".frameforge" / "config.json"
 
 
+def detect_lan_ip() -> str:
+    """Best-effort LAN IPv4 address for accessing Studio from phones/other PCs on the same network."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except Exception:
+        pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
 def default_config() -> dict[str, Any]:
     return {
         "server": {
-            "host": "127.0.0.1",
+            "host": "0.0.0.0",
             "port": 8765,
         },
         "storage": {

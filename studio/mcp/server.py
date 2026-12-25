@@ -162,10 +162,20 @@ def _deep_link(base_url: str, work_id: str | None = None, tab: str | None = None
 
 
 def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = None) -> dict[str, Any]:
-    url = base_url or ensure_server_running()["url"]
+    if base_url:
+        url = base_url
+        lan_base = base_url
+    else:
+        srv_info = ensure_server_running()
+        url = srv_info["url"]
+        lan_base = srv_info.get("lan_url") or url
 
     if name == "studio_get_url":
-        return {"ok": True, "studio_url": _deep_link(url, args.get("work_id"), args.get("tab"))}
+        return {
+            "ok": True,
+            "studio_url": _deep_link(url, args.get("work_id"), args.get("tab")),
+            "lan_url": _deep_link(lan_base, args.get("work_id"), args.get("tab")),
+        }
     if name == "studio_list_recipes":
         return _http_json(url, "GET", "/api/recipes")
     if name == "studio_get_recipe":

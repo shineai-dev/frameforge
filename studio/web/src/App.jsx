@@ -823,7 +823,12 @@ function SettingsView({ config, onSaved }) {
         </div>
       )}
 
-      <div className="text-xs text-slate-500">当前生效工作目录：<code className="text-slate-300">{config?.resolved_works_root}</code></div>
+      <div className="text-xs text-slate-500 space-y-1">
+        <div>当前生效工作目录：<code className="text-slate-300">{config?.resolved_works_root}</code></div>
+        {config?.lan_url && (
+          <div>局域网访问地址：<code className="text-indigo-300">{config.lan_url}</code>（手机 / 平板 / 同 Wi-Fi 设备可直接打开）</div>
+        )}
+      </div>
 
       <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">
         保存存储配置
