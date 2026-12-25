@@ -27,7 +27,7 @@ VALID_VIDEO_PROVIDERS = {
     "blender_3d",
 }
 VALID_H3_MODES = {"ref2va", "motion_extend"}
-VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "local_file"}
+VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "agent_audio", "local_file"}
 VALID_TRANSITIONS = {"cut", "continue", "dissolve", "fade_black"}
 
 BLOCK_RE = re.compile(

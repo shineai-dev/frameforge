@@ -69,10 +69,26 @@ class TestM4Regression(unittest.TestCase):
             self.assertEqual(resolved[0]["status"], "ready")
             self.assertTrue(resolved[0]["resolved_path"].endswith("bgm_01.wav"))
 
+            # Also verify agent_audio provider (e.g. Google Flow MCP generating .mp3) is valid & discovered
+            (work / "bgm" / "bgm_02.mp3").write_bytes(b"ID3fake-mp3")
+            sb["bgm_segments"].append({
+                "id": "bgm_02",
+                "shots": ["shot_01"],
+                "provider": "agent_audio",
+                "mood": ["epic"],
+                "description": "Google Flow generated theme",
+            })
+            self.assertEqual(validate_storyboard(sb), [])
+            (work / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+            resolved2 = resolve_bgm_segments(sb, work)
+            self.assertEqual(resolved2[1]["status"], "ready")
+            self.assertTrue(resolved2[1]["resolved_path"].endswith("bgm_02.mp3"))
+
             studio = build_studio_html(work, default_tab="progress")
             html_txt = studio.read_text(encoding="utf-8")
             self.assertIn("Phase -1", html_txt)
             self.assertIn("../bgm/bgm_01.wav", html_txt)
+            self.assertIn("../bgm/bgm_02.mp3", html_txt)
             self.assertIn("9.4s", html_txt)
 
     def test_vertical_9x16_ass_sizing_and_cjk_wrapping(self) -> None:

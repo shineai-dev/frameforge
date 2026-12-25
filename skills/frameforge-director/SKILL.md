@@ -44,8 +44,12 @@ Before writing `storyboard.json` or generating any images, identify ambiguities 
 5. **Subtitle Mode & Alignment (`audio.subtitle_mode` / `audio.subtitle_align`)**:
    - `subtitle_mode`: `bilingual` (双语 ASS 硬字幕 + 无字幕纯净母版 `final_clean.mp4`, recommended for foreign dialogue) / `single` (单语硬字幕) / `none` (无字幕)
    - `subtitle_align`: `whisper` (本地离线 `faster-whisper` `small` 模型已缓存于 `assets/models/whisper`，自动按真实开口毫秒对齐, recommended) / `script` (按剧本时间轴)
-6. **Segmented BGM Strategy**: `local_catalog` / `colab_acestep` (AI-generated per segment) / none (native SFX & voice only)
-7. **Character Voice Strategy (`voice_provider`)**: `bootstrap_first` (Phase 0 棚录英文/中文样句并提前拉回 Tab 3 试听，务必为每个角色填写匹配对白语言的 `voice_sample_line`, recommended) / `local_file` / `local_tts`
+6. **Segmented / Global BGM Strategy (`bgm_segments[].provider`)**: Always let the user choose among available options:
+   - `agent_audio` (借用当前 Agent 已安装的本地音频 MCP/Skill 生成，如 Google Flow `gflow_generate_audio` — **0 CU**，可在 Gate 2 提前生成并试听，适合作为全局或分段 BGM；仅在当前会话检测到可用音频 MCP/Skill 时重点推荐)
+   - `colab_acestep` (云端 L4 Phase -1 用 ACE-Step 1.5 生成，与 H3 模型下载并行)
+   - `local_catalog` / `local_file` (本地曲库匹配或自备音频)
+   - none (纯原生配音与环境音效)
+7. **Character Voice Strategy (`voice_provider`)**: `bootstrap_first` (Phase 0 棚录英文/中文样句并提前拉回 Tab 3 试听，务必为每个角色填写匹配对白语言的 `voice_sample_line`, recommended) / `agent_audio` (借用本地语音 MCP/Skill 如 `gflow_voice_tts` 在 Gate 2A 零 CU 预生成) / `local_file` / `local_tts`
 8. **Key Story Climax / Reference Assets**: If known characters are involved, verify references or ask if user has official portraits
 
 After user confirms:
@@ -59,7 +63,8 @@ After user confirms:
 
 - **Never generate all shot keyframes before cast portraits are approved.**
 - Generate or ingest user-provided cast portraits into `works/<work_id>/cast/<id>.jpg`.
-- If `voice_provider` is `local_file` or `local_tts`, place audio samples in `cast/<id>_voice.wav`.
+- If `voice_provider` is `local_file` or `local_tts` or `agent_audio`, place or generate audio samples in `cast/<id>_voice.wav`.
+- If any `bgm_segments[].provider` is `agent_audio`, call the user's available local audio MCP/Skill (e.g. Google Flow `gflow_generate_audio` + download) to save `works/<work_id>/bgm/<seg_id>.wav` (or `.mp3`) at **0 CU** and refresh `output/studio.html` so the user can preview the BGM before booting Colab L4.
 - Refresh `output/studio.html` (`--tab storyboard`) and wait for explicit user approval of cast look & voice strategy.
 
 ---

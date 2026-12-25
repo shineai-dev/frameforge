@@ -145,7 +145,7 @@ FrameForge 的所有素材生产环节均采用**可插拔 Provider 设计**，�
 | **图片（定妆照 & 关键帧）** | `agent_image`（✅ 默认） / `local_file`（✅） / `colab_image`（⏳ 二期） | 默认由当前 Agent 内置生图模型生成；也可以直接提供本地现成图片、网页端生图或手绘参考图（如经典梗图姿势）。 |
 | **角色音色与配音** | **音频模式**：`native_h3`（✅ 音画同出） / `local_tts`（⏳ 科普旁白） / `source_audio`（⏳ 重制原音轨）<br>**声纹锚点**：`bootstrap_first`（✅ 默认 Phase 0 棚录） / `local_file`（✅ 本地自备 `.wav`） / `local_tts`（⏳） / `none`（✅） | 剧情短片推荐 `native_h3 + bootstrap_first`（云端先自动棚录角色声纹并在全片锁定）；如果手头已有角色配音样本，直接放 `cast/<id>_voice.wav` 选 `local_file` 即可。 |
 | **视频渲染引擎** | `colab_h3`（✅ 默认 L4 渲染） / `hyperframes`（⏳ H5 动效） / `remotion`（⏳ React 标注） / `blender_3d`（⏳ 3D） / `local_clip`（⏳ 现有视频混剪） | 一期默认使用 Colab L4 + MiniMax-H3；同一部片子未来支持不同分镜混用不同引擎。 |
-| **分段 BGM** | `local_catalog`（✅ 本地曲库自动匹配） / `local_file`（✅ 指定音频） / `colab_acestep`（⏳ AI 按提示词生成） / 不启用（✅ 纯原生配音与音效） | 支持按剧情段落分别指定不同情绪的 BGM，后期自动交叉淡化并在人声说话时触发闪避（Ducking）。 |
+| **分段 / 全局 BGM** | `agent_audio`（✅ 借用本地音频 MCP/Skill，如 Google Flow `gflow`） / `colab_acestep`（✅ 云端 L4 ACE-Step 1.5 并行生成） / `local_catalog`（✅ 本地曲库匹配） / `local_file`（✅ 指定音频） / 不启用（✅ 纯原生配音与音效） | 支持按剧情段落或全局选择不同 BGM 来源；若本地已装 Google Flow 等音频 MCP/Skill，选 `agent_audio` 可在前期 0 CU 生成并试听，后期自动混音与人声闪避。 |
 | **字幕与时间轴对齐** | **模式**：`bilingual`（✅ 双语硬字幕） / `single`（✅ 单语） / `none`（✅ 无字幕）<br>**对齐**：`whisper`（✅ 本地离线毫秒对齐） / `script`（✅ 按剧本时间轴） | 开启硬字幕时同时保留无字幕纯净母版 `final_clean.mp4` 及外挂 `.ass`/`.srt`。 |
 
 ---

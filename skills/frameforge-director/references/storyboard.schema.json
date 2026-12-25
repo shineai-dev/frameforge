@@ -66,9 +66,9 @@
           "image_path": { "type": "string" },
           "voice_provider": {
             "type": "string",
-            "enum": ["local_file", "local_tts", "bootstrap_first", "none"],
+            "enum": ["local_file", "local_tts", "bootstrap_first", "agent_audio", "none"],
             "default": "bootstrap_first",
-            "description": "local_file=用户指定音色; local_tts=定音阶段本地TTS预生成试听; bootstrap_first=执行阶段首次生成并自动沿用; none=不锁定音色"
+            "description": "local_file=用户指定音色; local_tts=定音阶段本地TTS预生成试听; bootstrap_first=执行阶段首次生成并自动沿用; agent_audio=借用当前Agent本地音频MCP/Skill生成; none=不锁定音色"
           },
           "voice_path": { "type": "string" },
           "voice_prompt": { "type": "string" },
@@ -90,8 +90,9 @@
           },
           "provider": {
             "type": "string",
-            "enum": ["local_catalog", "colab_acestep", "local_file"],
-            "default": "local_catalog"
+            "enum": ["local_catalog", "colab_acestep", "agent_audio", "local_file"],
+            "default": "local_catalog",
+            "description": "local_catalog=本地曲库匹配; colab_acestep=云端L4 ACE-Step生成; agent_audio=借用当前Agent本地音频MCP/Skill生成(如Google Flow gflow); local_file=本地指定文件"
           },
           "mood": {
             "type": "array",

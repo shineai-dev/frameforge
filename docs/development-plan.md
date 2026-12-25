@@ -31,10 +31,15 @@
     - **原生多模态直接看片听音**（约 15–20 秒）：全局剧情、文化梗、角色与杂帧排雷（如自动识别并剔除录屏 UI / 自动连播尾帧）极强，适合**快速二创、换主角/换画风并直接生成 FrameForge `storyboard.json`**；
     - **满血 `rea-video` + 并行视觉子 Agent**（约 4–6 分钟）：毫秒级切镜、转场曲线、物理音轨分轨与动作驱动规划无敌，适合**1:1 高保真复刻、强卡点混剪与商业级拆解**。
   - **4. 安装与集成注意**：官方仓库须从 `git+https://github.com/JuneYaooo/rea-video.git` 安装（避免与 PyPI 同名无关包冲突）；`apply-review` 融合权重偶有过度信任像素统计的情况（如末尾录屏杂帧仍保留工具原判），编译为 `storyboard.json` 前需由导演 Agent 做一次语义清洗。
+  - **5. Colab L4 MiniMax-H3 原生「视频锁动作」实锤验证（2026-12-24 实战验收）**：
+    - **无需外部商业视频驱动 API（Seedance / 可灵）**：ComfyUI 的 `MiniMaxH3ReferenceToVideo` 节点原生支持 `ref_videos.ref_video_0..2`（接收 24fps、2–15s 的 `IMAGE` 帧批次），只需接入 **`LoadVideo → GetVideoComponents (output 0: IMAGE) → MiniMaxH3ReferenceToVideo.ref_videos.ref_video_0`**，同时在 `ref_images` 传入新主角定妆照/重绘首帧，即可实现**动作轨迹、运镜、切点与黑白冲击帧 100% 锁原片 + 主角/兵器彻底换血**。
+    - **全片连续驱动切分最佳实践**：针对 1 秒一刀的高速打斗片，无需切碎为 70 个极短片段再强行变速；可直接将正片连续切分为 **4–9 秒/段** 的无声驱动切片（精确落入 H3 训练区间），每段挂 `ref_videos.ref_video_0` + 角色定妆照批量渲染，最后按各段原片毫秒时长做轻微 `setpts` 精确对齐并挂回 `rea-video` 分离出的 `stems/music.wav` 原 BGM + 混入 `0.35` 音量 H3 原生音效。
+    - **工程避坑点**：ComfyUI `/history/{prompt_id}` 返回 `outputs` 时，`LoadVideo` 节点也会回传一条 `type="input"` 的源视频预览记录；拉取成品时必须严格校验 `type == "output"` 与目标 `subfolder`，防止误把输入驱动视频当成成品拷贝。
 - **待办任务**：
-  - [ ] 落地双档拉片模式：**快速二创档**（原生多模态 15 秒直出 `storyboard.json`）与 **高精度复刻档**（`rea-video decompose --no-vlm` → `review` → 并行视觉子 Agent → `apply-review` → 转换器导入 `storyboard.json`）；
-  - [ ] 实现 `rea_out/VIDEO.md` + `stems/music.wav` 到 FrameForge `storyboard.json`（`audio.mode = source_audio`）的自动编译与杂帧裁切；
-  - [ ] 在 `studio.html` 增加「原片 vs 重制片」逐镜并排对比模式。
+  - [ ] 落地双档拉片模式：**快速二创档**（原生多模态 15 秒直出 `storyboard.json`）与 **高精度复刻档**（`rea-video decompose --no-vlm` → `review` → 并行视觉子 Agent → `apply-review` → `drive` 驱动切片 → 转换器导入 `storyboard.json`）；
+  - [ ] 升级 `storyboard.schema.json`、`h3_ref2va.json` 与 `official_proxy_runner.py`，正式接通 `LoadVideo → GetVideoComponents → MiniMaxH3ReferenceToVideo.ref_videos.ref_video_0` 槽位与成品 `type == "output"` 过滤；
+  - [ ] 实现 `rea_out/VIDEO.md` + `stems/music.wav` 到 FrameForge `storyboard.json`（`audio.mode = source_audio`）的自动编译、杂帧裁切与分镜精确 `setpts` 对齐；
+  - [ ] 在 `studio.html` 增加「原片 vs 重制片」并排对比视频（`compare.mp4`）验收模式。
 
 ### 2.2 H5 / 代码视频与科普标注引擎（HyperFrames + Remotion）
 - **目标**：解决 AI 视频模型不擅长精确文字、公式、UI 界面、数据图表与精准圈选标注的痛点，覆盖技术科普、产品演示与混剪视频。

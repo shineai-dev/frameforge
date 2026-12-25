@@ -266,6 +266,12 @@ def build_studio_html(work_dir: Path, default_tab: str = "auto") -> Path:
         bst = state.get("bgm", {}).get(bid, {})
         bprov = seg.get("provider", "local_catalog")
         bpath = work_dir / "bgm" / f"{bid}.wav"
+        if not bpath.is_file():
+            for ext in (".mp3", ".m4a", ".flac", ".ogg"):
+                alt = work_dir / "bgm" / f"{bid}{ext}"
+                if alt.is_file():
+                    bpath = alt
+                    break
         if not bpath.is_file() and seg.get("source"):
             cand = Path(seg["source"])
             bpath = cand if cand.is_absolute() else (work_dir / cand)
