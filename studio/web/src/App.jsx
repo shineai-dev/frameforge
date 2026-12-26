@@ -291,6 +291,23 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
   const [subMode, setSubMode] = useState('bilingual');
   const [alignMode, setAlignMode] = useState('whisper');
 
+  // Lifted Blueprint Draft State (controlled from Right Sidebar's top Director Console across all tabs!)
+  const [draft, setDraft] = useState(null);
+  const [blueprintDirty, setBlueprintDirty] = useState(false);
+  const [blueprintSaving, setBlueprintSaving] = useState(false);
+  const [rawJsonMode, setRawJsonMode] = useState(false);
+  const [rawJsonText, setRawJsonText] = useState('');
+  const [rawJsonError, setRawJsonError] = useState('');
+
+  useEffect(() => {
+    if (detail?.storyboard) {
+      setDraft(structuredClone(detail.storyboard));
+      setBlueprintDirty(false);
+      setRawJsonError('');
+      if (rawJsonMode) setRawJsonText(JSON.stringify(detail.storyboard, null, 2));
+    }
+  }, [detail?.storyboard]);
+
   if (!detail) return <div className="text-slate-400 py-12 text-center">加载作品详情中…</div>;
 
   const {
@@ -306,8 +323,63 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
     reference,
   } = detail;
   const shots = sb.shots || [];
-  const doneCnt = Object.values(st?.shots || {}).filter((x) => x.status === 'done').length;
+  const renderedShotCount = Object.keys(assets?.shot_videos || {}).length;
+  const doneCnt = Math.max(
+    renderedShotCount,
+    Object.values(st?.shots || {}).filter((x) => x.status === 'done').length
+  );
   const pct = shots.length ? Math.round((doneCnt / shots.length) * 100) : 0;
+
+  const mutateDraft = (updater) => {
+    setDraft((prev) => {
+      const next = structuredClone(prev || sb);
+      updater(next);
+      return next;
+    });
+    setBlueprintDirty(true);
+  };
+
+  const handleSaveDraft = async () => {
+    setBlueprintSaving(true);
+    setRawJsonError('');
+    try {
+      const payload = rawJsonMode ? JSON.parse(rawJsonText) : (draft || sb);
+      await saveStoryboard(payload);
+      setBlueprintDirty(false);
+      showToast('蓝图已保存到服务端，Agent 下次执行将按最新方案运行！');
+    } catch (err) {
+      setRawJsonError(err.message);
+      showToast(`保存失败：${err.message}`);
+    } finally {
+      setBlueprintSaving(false);
+    }
+  };
+
+  const handleDiscardDraft = () => {
+    setDraft(structuredClone(sb));
+    setRawJsonText(JSON.stringify(sb, null, 2));
+    setBlueprintDirty(false);
+    setRawJsonError('');
+  };
+
+  const handleToggleRawJson = () => {
+    if (!rawJsonMode) {
+      setRawJsonText(JSON.stringify(draft || sb, null, 2));
+      setRawJsonError('');
+      setRawJsonMode(true);
+      setViewMode('steps');
+      onTab('design');
+    } else {
+      try {
+        const parsed = JSON.parse(rawJsonText);
+        setDraft(parsed);
+        setRawJsonError('');
+        setRawJsonMode(false);
+      } catch (err) {
+        setRawJsonError(`JSON 格式错误：${err.message}`);
+      }
+    }
+  };
 
   const addRevisionItem = async (payload) => {
     await api(`/api/works/${encodeURIComponent(wid)}/revisions/items`, {
@@ -361,7 +433,10 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
 
   const openRegenFor = (cfg) => {
     setRightCollapsed(false);
-    setRegenModal(cfg);
+    setRegenModal({
+      ...cfg,
+      renderedWarningCount: cfg.targetType === 'script' ? renderedShotCount : 0,
+    });
   };
 
   const openFeedbackFor = (targetId) => {
@@ -522,9 +597,14 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
               currentPrompt: sb.logline || '',
               defaultMode: 'ai_revise',
             })}
-            className="px-3 py-1.5 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-xs text-indigo-200 border border-indigo-500/40 cursor-pointer"
+            title={renderedShotCount > 0 ? `已有 ${renderedShotCount} 镜渲染完成，改整片剧本会导致重新渲染` : '在渲染前让 AI 修订整片剧本'}
+            className={`px-3 py-1.5 rounded-lg text-xs border cursor-pointer ${
+              renderedShotCount > 0
+                ? 'bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 border-amber-500/40'
+                : 'bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border-indigo-500/40'
+            }`}
           >
-            ✏️ AI 修订整片剧本
+            {renderedShotCount > 0 ? '⚠️ 重写整片剧本' : '✏️ AI 修订整片剧本'}
           </button>
           {/* Dual View Switcher: Step-by-Step vs NLE Multi-Track Timeline */}
           <div className="flex items-center rounded-xl bg-slate-900 border border-slate-700 p-0.5 text-xs">
@@ -598,18 +678,21 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
             ))}
           </div>
 
-          {/* TAB 1: FULL CHINESE DIRECTOR BLUEPRINT EDITOR */}
+          {/* TAB 1: FULL CHINESE DIRECTOR BLUEPRINT EDITOR (Simple & Pro Views) */}
           {activeTab === 'design' && (
             <BlueprintEditor
               workId={wid}
-              storyboard={sb}
+              draft={draft || sb}
+              mutate={mutateDraft}
+              rawMode={rawJsonMode}
+              rawText={rawJsonText}
+              onChangeRawText={(t) => { setRawJsonText(t); setBlueprintDirty(true); }}
+              rawError={rawJsonError}
               assets={assets}
               reference={reference}
               recipes={recipes}
-              onSave={saveStoryboard}
               onResetItem={resetItem}
-              onAnnotate={openFeedbackFor}
-              showToast={showToast}
+              onOpenRegen={openRegenFor}
             />
           )}
 
@@ -1050,10 +1133,17 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
       )}
       </div>
 
-      {/* RIGHT SIDEBAR: Revision Rounds + Cloud Hot-Review Sliding Countdown */}
+      {/* RIGHT SIDEBAR: Top Director Console + Revision Rounds + Cloud Hot-Review Sliding Countdown */}
       <RevisionSidebar
         revisions={revisions}
         reviewSession={reviewSession}
+        renderedShotCount={renderedShotCount}
+        blueprintDirty={blueprintDirty}
+        blueprintSaving={blueprintSaving}
+        rawJsonMode={rawJsonMode}
+        onSaveBlueprint={handleSaveDraft}
+        onDiscardBlueprint={handleDiscardDraft}
+        onToggleRawJson={handleToggleRawJson}
         onAddQuickNote={(comment) => addRevisionItem({
           target_type: 'general',
           target_id: 'general',

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 const TARGET_TYPE_BADGES = {
   script: '整片剧本',
+  rhythm: '节奏/高光',
   cast_image: '角色定妆',
   cast_voice: '角色定音',
   bgm: '背景音乐',
@@ -27,6 +28,13 @@ function formatClock(sec) {
 export default function RevisionSidebar({
   revisions,
   reviewSession,
+  renderedShotCount,
+  blueprintDirty,
+  blueprintSaving,
+  rawJsonMode,
+  onSaveBlueprint,
+  onDiscardBlueprint,
+  onToggleRawJson,
   onAddQuickNote,
   onUpdateItem,
   onDeleteItem,
@@ -44,7 +52,6 @@ export default function RevisionSidebar({
   const [editComment, setEditComment] = useState('');
   const [showHistory, setShowHistory] = useState(false);
 
-  // Tick every second while hot-review timer is active
   useEffect(() => {
     if (!reviewSession?.active || !reviewSession?.deadline_at) return undefined;
     const t = setInterval(() => setNowMs(Date.now()), 1000);
@@ -69,11 +76,14 @@ export default function RevisionSidebar({
         <button
           type="button"
           onClick={onToggleCollapse}
-          title="展开修订与倒计时侧边栏"
+          title="展开蓝图总控与修订侧边栏"
           className="w-8 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs cursor-pointer"
         >
           «
         </button>
+        {blueprintDirty && (
+          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" title="有未保存的蓝图修改" />
+        )}
         {pendingItems.length > 0 && (
           <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-bold">
             {pendingItems.length}
@@ -103,239 +113,293 @@ export default function RevisionSidebar({
   };
 
   return (
-    <aside className="w-full lg:w-80 xl:w-[340px] shrink-0 rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-4 self-start lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <aside className="w-full lg:w-80 xl:w-[340px] shrink-0 space-y-3.5 self-start lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto">
+      {/* TOP CARD: Elevated Director Blueprint Control Console (Point 2!) */}
+      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-white">导演蓝图总控台</span>
+            {blueprintDirty ? (
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
+                未保存
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px]">
+                已同步
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="折叠右侧栏"
+            className="hidden lg:inline-block px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-400 cursor-pointer"
+          >
+            »
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleRawJson}
+            className={`px-2.5 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${
+              rawJsonMode
+                ? 'bg-indigo-600/30 border-indigo-400 text-indigo-200'
+                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {rawJsonMode ? '退出 JSON' : 'JSON 源码'}
+          </button>
+          {blueprintDirty && (
+            <button
+              type="button"
+              onClick={onDiscardBlueprint}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-400 border border-slate-700 cursor-pointer"
+            >
+              放弃
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!blueprintDirty || blueprintSaving}
+            onClick={onSaveBlueprint}
+            className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+              blueprintDirty ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            {blueprintSaving ? '保存中…' : '保存全部修改'}
+          </button>
+        </div>
+      </div>
+
+      {/* MAIN REVISION PANEL CARD */}
+      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-semibold text-white">审片修订面板</span>
           <span className="px-2 py-0.5 rounded-full bg-indigo-600/25 text-indigo-300 border border-indigo-500/40 text-[11px] font-medium">
             第 {curRoundNum} 次修订
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          title="折叠右侧栏"
-          className="hidden lg:inline-block px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-400 cursor-pointer"
-        >
-          »
-        </button>
-      </div>
 
-      {/* Cloud Hot-Review Sliding Countdown Panel */}
-      {isShutdownPaused ? (
-        <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2 text-xs">
-          <div className="font-semibold text-amber-300">🔌 已选择先关机 · 暂停倒计时</div>
-          <p className="text-[11px] text-amber-200/80 leading-relaxed">
-            已通知 Agent 释放云端 GPU（0 CU/h 不烧卡）。你可以慢慢整理修订意见，全部填完点下方「提交本轮修订」后，在对话里告诉 Agent「继续」即可。
-          </p>
-        </div>
-      ) : reviewSession?.active ? (
-        <div className="rounded-xl bg-indigo-950/40 border border-indigo-500/50 p-3 space-y-2.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-indigo-200 font-semibold">
-              ⏱ {GATE_LABELS[reviewSession.gate] || '云端热机审查'}
-            </span>
-            <span className={`font-mono text-base font-bold ${liveRemainingSec <= 30 ? 'text-rose-400 animate-pulse' : 'text-emerald-300'}`}>
-              {formatClock(liveRemainingSec)}
-            </span>
+        {/* Cloud Hot-Review Sliding Countdown Panel */}
+        {isShutdownPaused ? (
+          <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2 text-xs">
+            <div className="font-semibold text-amber-300">🔌 已选择先关机 · 暂停倒计时</div>
+            <p className="text-[11px] text-amber-200/80 leading-relaxed">
+              已通知 Agent 释放云端 GPU（0 CU/h 不烧卡）。你可以慢慢整理修订意见，全部填完点下方「提交本轮修订」后，在对话里告诉 Agent「继续」即可。
+            </p>
           </div>
-          <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
-              style={{ width: `${Math.min(100, (liveRemainingSec / 300) * 100)}%` }}
-            />
-          </div>
-          <div className="text-[11px] text-slate-400 leading-relaxed">
-            新增任意修订项将自动续期 2 分钟；2 分钟内无新增或点击结束则由 Agent 自动接管。
-          </div>
+        ) : reviewSession?.active ? (
+          <div className="rounded-xl bg-indigo-950/40 border border-indigo-500/50 p-3 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-indigo-200 font-semibold">
+                ⏱ {GATE_LABELS[reviewSession.gate] || '云端热机审查'}
+              </span>
+              <span className={`font-mono text-base font-bold ${liveRemainingSec <= 30 ? 'text-rose-400 animate-pulse' : 'text-emerald-300'}`}>
+                {formatClock(liveRemainingSec)}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
+                style={{ width: `${Math.min(100, (liveRemainingSec / 300) * 100)}%` }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-400 leading-relaxed">
+              新增任意修订项将自动续期 2 分钟；2 分钟内无新增或点击结束则由 Agent 自动接管。
+            </div>
 
-          {/* +1~5 min Extend Control (default 2, max 5 min) */}
-          <div className="flex items-center gap-1.5">
-            <select
-              value={extendMins}
-              onChange={(e) => setExtendMins(Number(e.target.value))}
-              className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200"
-            >
-              {[1, 2, 3, 4, 5].map((m) => (
-                <option key={m} value={m}>+{m} 分钟</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => onExtendReview(extendMins)}
-              className="flex-1 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
-            >
-              延长等待（上限 5 分钟）
-            </button>
-          </div>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={extendMins}
+                onChange={(e) => setExtendMins(Number(e.target.value))}
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200"
+              >
+                {[1, 2, 3, 4, 5].map((m) => (
+                  <option key={m} value={m}>+{m} 分钟</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => onExtendReview(extendMins)}
+                className="flex-1 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+              >
+                延长等待（上限 5 分钟）
+              </button>
+            </div>
 
-          <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-            <button
-              type="button"
-              onClick={() => onReviewAction('shutdown_and_pause')}
-              className="py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-500/40 text-[11px] font-medium cursor-pointer"
-            >
-              🔌 先关机，慢慢改
-            </button>
-            <button
-              type="button"
-              onClick={() => onReviewAction(pendingItems.length > 0 ? 'submit_round' : 'finish_review')}
-              className="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
-            >
-              {pendingItems.length > 0 ? `🚀 提交本轮 (${pendingItems.length})` : '✅ 结束审查，下一步'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-300 font-medium">当前为本地离线修订（0 CU）</span>
-            <button
-              type="button"
-              onClick={onOpenScriptRevise}
-              className="px-2 py-0.5 rounded bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
-            >
-              ✏️ 改整片剧本
-            </button>
-          </div>
-          {pendingItems.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onReviewAction('submit_round')}
-              className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
-            >
-              🚀 提交第 {curRoundNum} 次修订 ({pendingItems.length} 项) 给 Agent
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Current Round Revision Items List */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-300">本轮修改列表（{curRound.items?.length || 0} 项）</span>
-          <span className="text-[11px] text-slate-500">
-            {curRound.status === 'submitted' ? '已提交待 Agent 处理' : '收集中'}
-          </span>
-        </div>
-
-        {(curRound.items || []).length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-[11px] text-slate-500">
-            暂无修改项。点击任意剧本、角色、BGM、关键帧或分镜上的「重新生成 / AI 修订」即可加入本轮修订。
+            <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => onReviewAction('shutdown_and_pause')}
+                className="py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-500/40 text-[11px] font-medium cursor-pointer"
+              >
+                🔌 先关机，慢慢改
+              </button>
+              <button
+                type="button"
+                onClick={() => onReviewAction(pendingItems.length > 0 ? 'submit_round' : 'finish_review')}
+                className="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                {pendingItems.length > 0 ? `🚀 提交本轮 (${pendingItems.length})` : '✅ 结束审查，下一步'}
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="space-y-2">
-            {curRound.items.map((item) => {
-              const isEditing = editingId === item.id;
-              return (
-                <div key={item.id} className="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="px-1.5 py-0.5 rounded bg-indigo-600/20 text-indigo-300 text-[10px] shrink-0">
-                        {TARGET_TYPE_BADGES[item.target_type] || item.target_type}
-                      </span>
-                      <strong className="text-slate-100 truncate">{item.target_label}</strong>
-                    </div>
-                    <span className={`text-[10px] shrink-0 ${item.status === 'resolved' ? 'text-emerald-400' : 'text-amber-300'}`}>
-                      {item.status === 'resolved' ? '✓ 已采纳' : '待处理'}
-                    </span>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="space-y-1.5 pt-1">
-                      <textarea
-                        rows={2}
-                        value={editComment}
-                        onChange={(e) => setEditComment(e.target.value)}
-                        placeholder="给 AI 的修订意见"
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-100"
-                      />
-                      <textarea
-                        rows={2}
-                        value={editPrompt}
-                        onChange={(e) => setEditPrompt(e.target.value)}
-                        placeholder="生成提示词（可选）"
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200 font-mono"
-                      />
-                      <div className="flex justify-end gap-1.5">
-                        <button type="button" onClick={() => setEditingId(null)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[11px] cursor-pointer">取消</button>
-                        <button type="button" onClick={() => saveEdit(item.id)} className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] cursor-pointer">保存</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      {item.comment && <div className="text-[11px] text-slate-200 leading-relaxed">意见：{item.comment}</div>}
-                      {item.prompt && (
-                        <div className="text-[11px] text-slate-400 bg-slate-950/70 rounded-lg p-1.5 line-clamp-3 font-mono">
-                          提示词：{item.prompt}
-                        </div>
-                      )}
-                      {item.provider_override && (
-                        <div className="text-[10px] text-sky-300">切换方案 → {item.provider_override}</div>
-                      )}
-                      {item.status !== 'resolved' && (
-                        <div className="flex justify-end gap-2 pt-0.5 text-[11px]">
-                          <button type="button" onClick={() => startEdit(item)} className="text-indigo-400 hover:underline cursor-pointer">编辑</button>
-                          <button type="button" onClick={() => onDeleteItem(item.id)} className="text-rose-400 hover:underline cursor-pointer">撤回</button>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })}
+          <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-300 font-medium">本地离线修订（0 CU）</span>
+              <button
+                type="button"
+                onClick={onOpenScriptRevise}
+                className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                  renderedShotCount > 0
+                    ? 'bg-amber-950/50 hover:bg-amber-900/60 text-amber-300 border-amber-500/40'
+                    : 'bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 border-indigo-500/30'
+                }`}
+              >
+                {renderedShotCount > 0 ? '⚠️ 重写整片剧本' : '✏️ AI 修订剧本'}
+              </button>
+            </div>
+            {pendingItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onReviewAction('submit_round')}
+                className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                🚀 提交第 {curRoundNum} 次修订 ({pendingItems.length} 项) 给 Agent
+              </button>
+            )}
           </div>
         )}
-      </div>
 
-      {/* Quick General Revision Input */}
-      <form onSubmit={handleQuickSubmit} className="space-y-1.5 border-t border-slate-800 pt-3">
-        <textarea
-          rows={2}
-          value={quickText}
-          onChange={(e) => setQuickText(e.target.value)}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') handleQuickSubmit(e);
-          }}
-          placeholder="快速补充一条通用/整片修订意见…（Ctrl+Enter 加入）"
-          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 resize-none"
-        />
-        <button type="submit" className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
-          + 加入第 {curRoundNum} 次修订
-        </button>
-      </form>
+        {/* Current Round Revision Items List */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-300">本轮修改列表（{curRound.items?.length || 0} 项）</span>
+            <span className="text-[11px] text-slate-500">
+              {curRound.status === 'submitted' ? '已提交待 Agent 处理' : '收集中'}
+            </span>
+          </div>
 
-      {/* Collapsible Historical Revision Rounds */}
-      {historyRounds.length > 0 && (
-        <div className="border-t border-slate-800 pt-2.5 space-y-2">
-          <button
-            type="button"
-            onClick={() => setShowHistory((v) => !v)}
-            className="w-full flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
-          >
-            <span>历史修订记录（共 {historyRounds.length} 轮）</span>
-            <span>{showHistory ? '▲' : '▼'}</span>
-          </button>
-          {showHistory && (
+          {(curRound.items || []).length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-[11px] text-slate-500">
+              暂无修改项。点击任意剧本、高光、角色、BGM、关键帧或分镜上的「重新生成 / AI 修订」即可加入本轮修订。
+            </div>
+          ) : (
             <div className="space-y-2">
-              {historyRounds.map((hr) => (
-                <div key={hr.round} className="rounded-xl bg-slate-950/60 border border-slate-800/80 p-2.5 space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between text-slate-300 font-medium">
-                    <span>第 {hr.round} 次修订</span>
-                    <span className="text-emerald-400">已完成 ({hr.items?.length || 0} 项)</span>
-                  </div>
-                  {(hr.items || []).map((it) => (
-                    <div key={it.id} className="text-slate-400 pl-2 border-l border-slate-700">
-                      <span className="text-slate-300">[{it.target_label}]</span> {it.comment || it.prompt}
+              {curRound.items.map((item) => {
+                const isEditing = editingId === item.id;
+                return (
+                  <div key={item.id} className="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-600/20 text-indigo-300 text-[10px] shrink-0">
+                          {TARGET_TYPE_BADGES[item.target_type] || item.target_type}
+                        </span>
+                        <strong className="text-slate-100 truncate">{item.target_label}</strong>
+                      </div>
+                      <span className={`text-[10px] shrink-0 ${item.status === 'resolved' ? 'text-emerald-400' : 'text-amber-300'}`}>
+                        {item.status === 'resolved' ? '✓ 已采纳' : '待处理'}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              ))}
+
+                    {isEditing ? (
+                      <div className="space-y-1.5 pt-1">
+                        <textarea
+                          rows={2}
+                          value={editComment}
+                          onChange={(e) => setEditComment(e.target.value)}
+                          placeholder="给 AI 的修订意见"
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-100"
+                        />
+                        <textarea
+                          rows={2}
+                          value={editPrompt}
+                          onChange={(e) => setEditPrompt(e.target.value)}
+                          placeholder="生成提示词（可选）"
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200 font-mono"
+                        />
+                        <div className="flex justify-end gap-1.5">
+                          <button type="button" onClick={() => setEditingId(null)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[11px] cursor-pointer">取消</button>
+                          <button type="button" onClick={() => saveEdit(item.id)} className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] cursor-pointer">保存</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {item.comment && <div className="text-[11px] text-slate-200 leading-relaxed">意见：{item.comment}</div>}
+                        {item.prompt && (
+                          <div className="text-[11px] text-slate-400 bg-slate-950/70 rounded-lg p-1.5 line-clamp-3 font-mono">
+                            提示词：{item.prompt}
+                          </div>
+                        )}
+                        {item.provider_override && (
+                          <div className="text-[10px] text-sky-300">切换方案 → {item.provider_override}</div>
+                        )}
+                        {item.status !== 'resolved' && (
+                          <div className="flex justify-end gap-2 pt-0.5 text-[11px]">
+                            <button type="button" onClick={() => startEdit(item)} className="text-indigo-400 hover:underline cursor-pointer">编辑</button>
+                            <button type="button" onClick={() => onDeleteItem(item.id)} className="text-rose-400 hover:underline cursor-pointer">撤回</button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
-      )}
+
+        {/* Quick General Revision Input */}
+        <form onSubmit={handleQuickSubmit} className="space-y-1.5 border-t border-slate-800 pt-3">
+          <textarea
+            rows={2}
+            value={quickText}
+            onChange={(e) => setQuickText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') handleQuickSubmit(e);
+            }}
+            placeholder="快速补充一条通用修订意见…（Ctrl+Enter 加入）"
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 resize-none"
+          />
+          <button type="submit" className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+            + 加入第 {curRoundNum} 次修订
+          </button>
+        </form>
+
+        {/* Collapsible Historical Revision Rounds */}
+        {historyRounds.length > 0 && (
+          <div className="border-t border-slate-800 pt-2.5 space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="w-full flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+            >
+              <span>历史修订记录（共 {historyRounds.length} 轮）</span>
+              <span>{showHistory ? '▲' : '▼'}</span>
+            </button>
+            {showHistory && (
+              <div className="space-y-2">
+                {historyRounds.map((hr) => (
+                  <div key={hr.round} className="rounded-xl bg-slate-950/60 border border-slate-800/80 p-2.5 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between text-slate-300 font-medium">
+                      <span>第 {hr.round} 次修订</span>
+                      <span className="text-emerald-400">已完成 ({hr.items?.length || 0} 项)</span>
+                    </div>
+                    {(hr.items || []).map((it) => (
+                      <div key={it.id} className="text-slate-400 pl-2 border-l border-slate-700">
+                        <span className="text-slate-300">[{it.target_label}]</span> {it.comment || it.prompt}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </aside>
   );
 }
