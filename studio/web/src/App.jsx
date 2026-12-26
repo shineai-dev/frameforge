@@ -34,7 +34,7 @@ function parseHashRoute() {
   const params = new URLSearchParams(queryPart || '');
   const m = pathPart.match(/^\/works\/([^/]+)$/);
   if (m) {
-    return { view: 'work', workId: decodeURIComponent(m[1]), tab: params.get('tab') || 'progress' };
+    return { view: 'work', workId: decodeURIComponent(m[1]), tab: params.get('tab') || 'design' };
   }
   if (pathPart === '/recipes') return { view: 'recipes' };
   if (pathPart === '/create') return { view: 'create' };
@@ -219,7 +219,7 @@ export default function App() {
       )}
 
       <main className={`flex-1 w-full mx-auto px-5 py-6 ${route.view === 'work' ? 'max-w-[1680px]' : 'max-w-7xl'}`}>
-        {route.view === 'works' && <WorksView works={works} onOpen={(id) => navigate(`#/works/${id}?tab=progress`)} onNew={() => navigate('#/create')} />}
+        {route.view === 'works' && <WorksView works={works} onOpen={(id) => navigate(`#/works/${id}?tab=design`)} onNew={() => navigate('#/create')} />}
         {route.view === 'work' && (
           <WorkDetailView
             detail={workDetail}
