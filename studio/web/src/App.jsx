@@ -1054,7 +1054,7 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
                 required={useRea}
                 value={reaDir}
                 onChange={(e) => setReaDir(e.target.value)}
-                placeholder="例如：C:\Users\...\rea_out\sample_fight"
+                placeholder="例如：/path/to/rea_out/sample_fight"
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100"
               />
             </div>
@@ -1063,7 +1063,7 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
               <input
                 value={sourceVideo}
                 onChange={(e) => setSourceVideo(e.target.value)}
-                placeholder="例如：C:\Users\...\sample.mp4"
+                placeholder="例如：/path/to/sample.mp4"
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100"
               />
             </div>
