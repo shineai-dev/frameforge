@@ -20,7 +20,8 @@
     "首帧即 t=0.0s 起点：动作必须严格从 keyframe_start.jpg 的人数、站位与表情往下演。",
     "3 人及以上同框镜头严禁单镜内写 [Shot 1]->[Shot 2] 内部硬切，改单一连续机位并显式声明全员始终同框。",
     "多角色同镜开口时，提示词必须按 cast_refs 顺序显式绑定 Audio 1 / Audio 2 / Audio 3。",
-    "每个 H3 分镜提示词结尾必须写明 non_diegetic_music: None，防止单镜自带冲突配乐。"
+    "每个 H3 分镜提示词结尾必须写明 non_diegetic_music: None，防止单镜自带冲突配乐。",
+    "连续镜头（非跨场景转场）必须自动设 keyframe_end_mode=next_start 复用下一镜首帧（不画多余尾帧），且当前镜 action_beats.end 与 prompt 结尾 1–1.5 秒必须显式写出过渡到下一镜开场构图与动作的演进过程。"
   ],
   "lessons": [
     "9:16 竖屏字幕必须按短边 min(width, height) 计算字号并显式插入 \\N 中文换行。",

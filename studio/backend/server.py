@@ -344,6 +344,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "has_final": (wdir / "output" / "final.mp4").is_file(),
         "has_clean": (wdir / "output" / "final_clean.mp4").is_file(),
         "has_compare": (wdir / "output" / "compare.mp4").is_file(),
+        "has_source_audio": False,
         "cast_images": {},
         "cast_voices": {},
         "bgm_files": {},
@@ -351,6 +352,13 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "shot_keyframes_end": {},
         "shot_videos": {},
     }
+    audio_cfg = sb.get("audio") or {}
+    if audio_cfg.get("mode") == "source_audio" and audio_cfg.get("source_file"):
+        sa = Path(audio_cfg["source_file"])
+        if not sa.is_absolute():
+            sa = wdir / sa
+        if sa.is_file():
+            assets["has_source_audio"] = True
     for c in sb.get("cast", []):
         cid = c["id"]
         if c.get("image_path") and (wdir / c["image_path"]).is_file():
@@ -559,6 +567,21 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "Forbidden path"}, 403)
                 return
             self._serve_file_with_range(target)
+            return
+
+        m_sa = re.match(r"^/api/works/([^/]+)/source-audio$", path)
+        if m_sa:
+            wid = m_sa.group(1)
+            wdir = get_work_dir(wid)
+            sb = _read_json(wdir / "storyboard.json") or {}
+            sf = (sb.get("audio") or {}).get("source_file") or ""
+            if not sf:
+                self._send_json({"error": "No source_audio configured"}, 404)
+                return
+            sa_path = Path(sf)
+            if not sa_path.is_absolute():
+                sa_path = wdir / sa_path
+            self._serve_file_with_range(sa_path.resolve())
             return
 
         m_exp = re.match(r"^/api/works/([^/]+)/export\.md$", path)
@@ -799,6 +822,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                 _write_json(wdir / "state.json", st)
                 BUS.publish("progress_updated", {"work_id": wid, "reset": {kind: item_id}})
                 self._send_json({"ok": True, "state": st})
+                return
+
+            m_ntf = re.match(r"^/api/works/([^/]+)/notify$", path)
+            if m_ntf:
+                wid = m_ntf.group(1)
+                BUS.publish("progress_updated", {"work_id": wid, "source": "cli_sync"})
+                self._send_json({"ok": True})
                 return
 
             m_prog = re.match(r"^/api/works/([^/]+)/progress$", path)

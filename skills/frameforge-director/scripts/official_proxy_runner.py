@@ -686,6 +686,17 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
         if sig != last_sig:
             state_path.write_text(json.dumps(local_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             build_studio_html(work_dir, default_tab="progress")
+            # Best-effort notify local FrameForge Studio daemon so connected browsers auto-refresh live
+            try:
+                ntf_req = urllib.request.Request(
+                    f"http://127.0.0.1:8765/api/works/{sb['work_id']}/notify",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                urllib.request.urlopen(ntf_req, timeout=1.0).read()
+            except Exception:
+                pass
             last_sig = sig
 
         if remote_st.get("done"):

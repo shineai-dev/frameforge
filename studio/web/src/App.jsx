@@ -61,6 +61,7 @@ function StatusPill({ status }) {
 export default function App() {
   const [route, setRoute] = useState(parseHashRoute);
   const [sseConnected, setSseConnected] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [config, setConfig] = useState(null);
   const [works, setWorks] = useState([]);
   const [recipes, setRecipes] = useState([]);
@@ -101,7 +102,12 @@ export default function App() {
     if (!wid) return;
     try {
       const data = await api(`/api/works/${encodeURIComponent(wid)}`);
-      setWorkDetail(data);
+      setWorkDetail((prev) => {
+        if (prev && prev.work_id === data.work_id && JSON.stringify(prev) === JSON.stringify(data)) {
+          return prev;
+        }
+        return data;
+      });
     } catch (err) {
       console.error(err);
     }
@@ -132,6 +138,22 @@ export default function App() {
     es.onerror = () => setSseConnected(false);
     return () => es.close();
   }, [loadGlobals, loadWork]);
+
+  // Smart silent background polling (5s while active/rendering, 15s when idle/done) so CLI sync updates always appear automatically
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+    const isActivePhase = workDetail?.state?.phase && workDetail.state.phase !== 'done';
+    const intervalMs = route.view === 'work' && isActivePhase ? 5000 : 12000;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      if (route.view === 'work' && route.workId) {
+        loadWork(route.workId);
+      } else if (route.view === 'works') {
+        loadGlobals();
+      }
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [autoRefresh, route.view, route.workId, workDetail?.state?.phase, loadWork, loadGlobals]);
 
   const storageMode = config?.storage?.mode || 'local';
 
@@ -170,6 +192,18 @@ export default function App() {
           <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
             存储: <strong className="text-indigo-400 uppercase">{storageMode}</strong>
           </span>
+          <button
+            type="button"
+            onClick={() => setAutoRefresh((v) => !v)}
+            title="开启后将静默自动拉取最新进度，不打断正在播放的视频"
+            className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
+              autoRefresh
+                ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
+                : 'bg-slate-900 border-slate-800 text-slate-500'
+            }`}
+          >
+            自动刷新: {autoRefresh ? '开' : '关'}
+          </button>
           <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
             <span className={`w-2 h-2 rounded-full ${sseConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
             {sseConnected ? '实时同步在线' : '重连中'}
@@ -761,7 +795,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                             ) : (
                               <div className="text-[11px] text-slate-500">
                                 {vp === 'bootstrap_first'
-                                  ? '此阶段无需预先录音，将在云端开机 Phase 0 自动棚录并拉回试听。'
+                                  ? '此阶段无需预先录音，将在云端开机阶段 2 自动棚录并拉回试听。'
                                   : vp === 'none'
                                     ? '已设为不锁定音色（由视频模型按镜头自由发挥）。'
                                     : `待按「${labelOf(VOICE_PROVIDER_LABELS, vp)}」方案生成并导入。`}
@@ -817,7 +851,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                             <audio controls className="w-full h-8" src={fileUrl(wid, assets.bgm_files[b.id])} />
                           ) : b.provider === 'colab_acestep' ? (
                             <div className="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/20 rounded-lg px-2.5 py-1.5">
-                              此阶段无需生成 BGM：将在云端生成视频开机阶段（Phase -1）并行自动生成并拉回试听。
+                              此阶段无需生成 BGM：将在云端生成视频开机阶段（阶段 1）并行自动生成并拉回试听。
                             </div>
                           ) : (
                             <div className="text-[11px] text-slate-500">待在开机前准备音频文件。</div>
@@ -923,7 +957,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                                 </span>
                               )}
                               <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-indigo-600/85 text-[10px] text-white">
-                                {isBridgedNext ? `尾帧锁（复用 ${nextShot.id} 首帧）` : '尾帧锁'}
+                                {isBridgedNext ? `🔒 自动同步 ${nextShot.id} 首帧（不可单独修改）` : '尾帧锁'}
                               </span>
                             </div>
                           )}
@@ -963,7 +997,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
 
               {(sb.bgm_segments || []).length > 0 && (
                 <section>
-                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Phase -1｜BGM 实时试听</h2>
+                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">阶段 1｜BGM 实时试听</h2>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {sb.bgm_segments.map((b) => (
                       <div key={b.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3 space-y-2">
@@ -995,7 +1029,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
 
           {(sb.cast || []).length > 0 && (
             <section>
-              <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Phase 0｜角色声纹锚点试听</h2>
+              <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">阶段 2｜角色声纹锚点试听</h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {sb.cast.map((c) => (
                   <div key={c.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3 space-y-2">
@@ -1025,7 +1059,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
           )}
 
           <section>
-            <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">Phase 1｜分镜渲染进度与实时预览</h2>
+            <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">阶段 3｜分镜渲染进度与实时预览</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {shots.map((s) => {
                 const sst = st?.shots?.[s.id] || {};

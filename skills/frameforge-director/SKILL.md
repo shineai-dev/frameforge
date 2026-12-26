@@ -127,9 +127,9 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 ## Gate 2B: Shot Keyframes & Continuity Review (0 CU)
 
 - **Three Shot-Continuity & Keyframe Patterns (Pick per shot as needed)**:
-  1. **Independent First + Last Frame (`fl2va` or `ref2va` + `keyframe_end`)**: For a standalone shot that needs a precise opening AND settled closing composition, generate BOTH `shots/<sid>/keyframe_start.jpg` and `shots/<sid>/keyframe_end.jpg`.
-  2. **Runtime Tail-Frame Extend (`h3_mode: "motion_extend"`)**: For strongly continuous same-scene shots, do **NOT** pre-draw `keyframe_start` for the next shot — `official_proxy_runner.py` automatically extracts the previous shot's actual last video frame at runtime and feeds it as the next shot's opening frame.
-  3. **Pre-drawn Next-Shot Bridge (0 extra images)**: For semi-continuous standalone shots where both opening frames are pre-drawn, set the earlier shot's `keyframe_end` to the next shot's `keyframe_start` (e.g., `shots/shot_03/keyframe_start.jpg`) so the earlier shot smoothly lands on the next shot's opening composition with zero extra image generation cost.
+  1. **Independent First + Last Frame (`fl2va` or `ref2va` + `keyframe_end_mode: "ai_generate"`)**: Only for standalone shots or full scene-change transitions that need a custom closing frame — generate BOTH `shots/<sid>/keyframe_start.jpg` and `shots/<sid>/keyframe_end.jpg`.
+  2. **Runtime Tail-Frame Extend (`h3_mode: "motion_extend"`, `keyframe_start_mode: "prev_tail"`)**: For strongly continuous same-scene shots, do **NOT** pre-draw `keyframe_start` for the next shot — `official_proxy_runner.py` automatically extracts the previous shot's actual last video frame at runtime and feeds it as the next shot's opening frame.
+  3. **Continuous-Shot Next-Start Bridge (MANDATORY default for continuous pre-drawn shots, 0 extra images)**: Whenever two adjacent shots are **continuous (non-scene-change, long-take split)** and both opening frames are pre-drawn, you **MUST** set the earlier shot's `keyframe_end_mode: "next_start"` and `keyframe_end: "shots/<next_sid>/keyframe_start.jpg"` (NEVER generate a separate redundant end frame!), **AND** you **MUST** explicitly describe in the earlier shot's `action_beats.end` and the final `1.0–1.5s` of its `prompt` how the characters and camera smoothly evolve into the **next shot's exact opening scene/pose/framing** (text + visual double lock).
 - **I2V Continuity & Multi-Character Rules (Prevent "Disappearing Characters" Bugs)**:
   1. **Keyframe = `t=0.0s`**: The shot prompt's `0.0s` action MUST start strictly from the exact character count, positions, and framing shown in `keyframe_start.jpg`. Never ask the model to act out events *before* the keyframe or abruptly drop characters.
   2. **No internal hard-cuts in multi-character (3+) shots**: When 3 or more characters share the frame, do NOT write `[Shot 1] -> [Shot 2]` internal angle cuts inside one shot (H3 frequently drops characters across internal cuts). Use a single continuous camera move (e.g., slow push-in or gentle follow) and explicitly state that all characters remain in frame throughout.
@@ -178,20 +178,20 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 ### Optional Local Parallel Subagent Editing
 - If multiple shots require complex `edit_prompt` post-editing, Remotion/HyperFrames motion graphics, or custom overlays, **present the shot task list and ask user consent first** before spawning parallel subagents (each isolated to `works/<work_id>/shots/shot_XX/`).
 
-### Phase -1 (Parallel BGM) → Phase 0 (Voice) → Gate 3.2 (2-Min Cloud Audio Hot-Review) → Phase 1 (Shots)
-*(If all BGM & voices were already prepared and approved in Gate 2A via `local_*` or `agent_audio`, skip directly to Phase 1 Video Shot Rendering with zero wait!)*
+### Stage 1 (Parallel BGM) → Stage 2 (Voice) → Gate 3.2 (2-Min Cloud Audio Hot-Review) → Stage 3 (Shots)
+*(If all BGM & voices were already prepared and approved in Gate 2A via `local_*` or `agent_audio`, skip directly to Stage 3 Video Shot Rendering with zero wait!)*
 
-Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provider == "colab_acestep"`) OR Phase 0 Voice Bootstrap (`cast[].voice_provider == "bootstrap_first"` with no local wav):
-1. **Overlap Phase -1 BGM with Step B1 H3 Model Download (0s extra wall time)**:
+Whenever a work needs **cloud-generated** Stage 1 AI BGM (`bgm_segments[].provider == "colab_acestep"`) OR Stage 2 Voice Bootstrap (`cast[].voice_provider == "bootstrap_first"` with no local wav):
+1. **Overlap Stage 1 BGM with Step B1 H3 Model Download (0s extra wall time)**:
    - After Step A clones `/content/ComfyUI`, run `upload --phase audio` right away.
    - If any `colab_acestep` BGM segment is needed, launch `/content/ff_work/run_bgm.py` in a short-lived subprocess **in parallel while Step B1 downloads the 37 GB MiniMax-H3 models** (network I/O overlaps GPU BGM generation; once `run_bgm.py` exits, Linux/CUDA reclaims 100% VRAM before ComfyUI loads MiniMax-H3!).
-2. **Run Phase 0 Voice Bootstrap (`--phase audio`)**:
-   - After Step B2 starts ComfyUI, launch `/content/ff_work/run_local.py` (with `phase="audio"`) and `sync` — downloads all generated `bgm/<seg_id>.wav` and `cast/<cid>_voice.wav` locally and refreshes `output/studio.html` (**Tab 3** now plays both Phase -1 BGM and Phase 0 Voices live!).
+2. **Run Stage 2 Voice Bootstrap (`--phase audio`)**:
+   - After Step B2 starts ComfyUI, launch `/content/ff_work/run_local.py` (with `phase="audio"`) and `sync` — downloads all generated `bgm/<seg_id>.wav` and `cast/<cid>_voice.wav` locally and refreshes Studio (**Tab 3** now plays both Stage 1 BGM and Stage 2 Voices live!).
 3. **Gate 3.2: Audio Hot-Review Window (Max 2-Min Auto-Continue)**:
-   - Notify the user that Phase -1 BGM and/or Phase 0 Voice anchors are ready to preview in **Tab 3**, and schedule a **2-minute auto-continue timer**:
-     `schedule(DurationSeconds: 120, TimerCondition: "any", Prompt: "Gate 3.2 2-minute audio hot-review timeout reached: automatically proceed to Phase 1 video shot rendering")`
-   - **If 2 minutes pass with no reply** → timer fires → **automatically proceed to Phase 1** (`upload --phase shots` → launch `run_local.py` → `sync`).
-   - **If user replies "继续 / 没问题"** → immediately proceed to Phase 1.
+   - Notify the user that Stage 1 BGM and/or Stage 2 Voice anchors are ready to preview in **Tab 3**, and schedule a **2-minute auto-continue timer**:
+     `schedule(DurationSeconds: 120, TimerCondition: "any", Prompt: "Gate 3.2 2-minute audio hot-review timeout reached: automatically proceed to Stage 3 video shot rendering")`
+   - **If 2 minutes pass with no reply** → timer fires → **automatically proceed to Stage 3** (`upload --phase shots` → launch `run_local.py` → `sync`).
+   - **If user replies "继续 / 没问题"** → immediately proceed to Stage 3.
    - **If user replies "再等 X 分钟"** → reschedule timer for X minutes.
    - **If user requests BGM or voice changes** → update `bgm_segments` description/mood or `cast.voice_prompt`/`voice_sample_line` → hot-reroll ONLY the target audio (`upload --phase audio --only-bgm <seg_id>` or `--only-voice <cid>` → launch `run_local.py` → `sync`) → refresh Tab 3 → **re-enter Gate 3.2** (another 2-min window).
 4. **Gate 3.3: Representative-Scene Single-Shot Gate (Default ON, Max 2-Min Hot-Review)**:
@@ -201,7 +201,7 @@ Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provi
      `schedule(DurationSeconds: 120, TimerCondition: "any", Prompt: "Gate 3.3 2-minute representative-shot preview timeout reached: automatically proceed to batch-render remaining shots")`
    - **If 2 minutes pass with no reply or user approves** → proceed to Step 5 (batch-rendering remaining shots; resume automatically skips the approved representative shot).
    - **If user flags issues** → adjust prompt/style/seed/keyframe on the warm L4, hot-reroll ONLY `<rep_shot>`, and re-enter Gate 3.3.
-5. **Phase 1 Remaining Video Shots (`--phase shots`)**:
+5. **Stage 3 Remaining Video Shots (`--phase shots`)**:
    - Run `upload --phase shots --config-only` (assets are already on Colab from Gate 3.3, so `--config-only` finishes in <2s instead of re-uploading 20+ MB of keyframes; omit `--config-only` only if new images/audio were added), launch `run_local.py`, and run `sync` to pull every completed shot live into Studio Tab 3 & the Multi-Track Timeline (where the user can immediately play all rendered shots back-to-back without waiting for FFmpeg).
 
 ---

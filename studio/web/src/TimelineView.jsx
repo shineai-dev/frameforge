@@ -69,9 +69,11 @@ export default function TimelineView({
   const [activeIdx, setActiveIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [localTime, setLocalTime] = useState(0);
+  const isSourceAudio = Boolean(storyboard?.audio?.mode === 'source_audio' && assets?.has_source_audio);
   const [showLiveSub, setShowLiveSub] = useState(true);
   const [bgmEnabled, setBgmEnabled] = useState(true);
-  const [bgmVol, setBgmVol] = useState(0.25);
+  const [bgmVol, setBgmVol] = useState(() => (isSourceAudio ? 0.85 : 0.25));
+  const [videoVol, setVideoVol] = useState(() => (isSourceAudio ? 0.35 : 1.0));
   const [zoom, setZoom] = useState(1.0); // px scale
 
   // Inspector selection: { kind: 'shot' | 'bgm' | 'seam', id, idx }
@@ -81,15 +83,47 @@ export default function TimelineView({
   const curSpan = shotSpans[activeIdx] || shotSpans[0] || null;
   const globalTime = curSpan ? curSpan.start + Math.max(0, localTime - curSpan.tIn) : 0;
 
-  // Find active BGM file for current global time
-  const activeBgmUrl = useMemo(() => {
-    if (!curSpan) return '';
+  // Find active BGM track (either full source_audio OR segmented bgm_segments)
+  const activeBgm = useMemo(() => {
+    if (isSourceAudio) {
+      return { url: `/api/works/${encodeURIComponent(workId)}/source-audio`, segStart: 0, isSource: true, label: '整曲原音轨' };
+    }
+    if (!curSpan) return null;
     const seg = bgmSegments.find((b) => (b.shots || []).includes(curSpan.shot.id));
     if (seg && assets?.bgm_files?.[seg.id]) {
-      return fileUrl(workId, assets.bgm_files[seg.id]);
+      const covered = shotSpans.filter((sp) => (seg.shots || []).includes(sp.shot.id));
+      const segStart = covered.length ? covered[0].start : 0;
+      return { url: fileUrl(workId, assets.bgm_files[seg.id]), segStart, isSource: false, label: seg.id };
     }
-    return '';
-  }, [curSpan, bgmSegments, assets, workId]);
+    return null;
+  }, [isSourceAudio, curSpan, bgmSegments, assets, workId, shotSpans]);
+  const activeBgmUrl = activeBgm?.url || '';
+
+  const syncBgmAudio = (targetGlobalSec, shouldPlay) => {
+    const a = bgmAudioRef.current;
+    if (!a || !activeBgmUrl) return;
+    a.volume = bgmEnabled ? bgmVol : 0;
+    const rawOffset = Math.max(0, targetGlobalSec - (activeBgm?.segStart || 0));
+    const applySeekAndPlay = () => {
+      try {
+        const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+        const target = dur > 0 ? (activeBgm?.isSource ? Math.min(rawOffset, Math.max(0, dur - 0.1)) : rawOffset % dur) : rawOffset;
+        if (Math.abs(a.currentTime - target) > 0.25) {
+          a.currentTime = target;
+        }
+      } catch { /* ignore */ }
+      if (shouldPlay && bgmEnabled) {
+        a.play().catch(() => {});
+      } else {
+        a.pause();
+      }
+    };
+    if (a.readyState >= 1) {
+      applySeekAndPlay();
+    } else {
+      a.addEventListener('loadedmetadata', applySeekAndPlay, { once: true });
+    }
+  };
 
   // Compute live CSS subtitle overlay text for current playback time
   const liveSubtitle = useMemo(() => {
@@ -124,12 +158,20 @@ export default function TimelineView({
     }
   }, [selected, storyboard]);
 
-  // Sync BGM volume
+  // Sync BGM & video volumes live
   useEffect(() => {
     if (bgmAudioRef.current) {
       bgmAudioRef.current.volume = bgmEnabled ? bgmVol : 0;
+      if (!bgmEnabled) bgmAudioRef.current.pause();
+      else if (isPlaying && activeBgmUrl) syncBgmAudio(globalTime, true);
     }
   }, [bgmEnabled, bgmVol]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.volume = videoVol;
+    }
+  }, [videoVol, activeIdx]);
 
   // Preload next playable shot video for near-zero gap switching
   const nextPlayableSpan = useMemo(() => {
@@ -158,14 +200,15 @@ export default function TimelineView({
     const v = videoRef.current;
     if (!v || !curSpan || !curSpan.videoUrl) return;
     const onLoaded = () => {
+      v.volume = videoVol;
       if (curSpan.tIn > 0) {
         try { v.currentTime = curSpan.tIn; } catch { /* ignore */ }
       }
       if (isPlaying) {
         v.play().catch(() => {});
-        if (bgmAudioRef.current && activeBgmUrl && bgmEnabled) {
-          bgmAudioRef.current.play().catch(() => {});
-        }
+        syncBgmAudio(curSpan.start, true);
+      } else {
+        syncBgmAudio(curSpan.start, false);
       }
     };
     v.addEventListener('loadedmetadata', onLoaded, { once: true });
@@ -188,10 +231,9 @@ export default function TimelineView({
       bgmAudioRef.current?.pause();
       setIsPlaying(false);
     } else {
+      if (v) v.volume = videoVol;
       v?.play().catch(() => {});
-      if (bgmAudioRef.current && activeBgmUrl && bgmEnabled) {
-        bgmAudioRef.current.play().catch(() => {});
-      }
+      syncBgmAudio(globalTime, true);
       setIsPlaying(true);
     }
   };
@@ -305,7 +347,7 @@ export default function TimelineView({
             {nextPlayableSpan && (
               <video ref={preloadRef} src={nextPlayableSpan.videoUrl} preload="auto" muted className="hidden" />
             )}
-            {activeBgmUrl && <audio ref={bgmAudioRef} src={activeBgmUrl} loop className="hidden" />}
+            {activeBgmUrl && <audio ref={bgmAudioRef} src={activeBgmUrl} loop={!activeBgm?.isSource} preload="auto" className="hidden" />}
           </div>
 
           {/* Transport Bar */}
@@ -333,20 +375,34 @@ export default function TimelineView({
                 下一镜 ⏭
               </button>
             </div>
-            <div className="flex items-center gap-3 text-xs text-slate-300 font-mono">
+            <div className="flex items-center gap-3 text-xs text-slate-300 font-mono flex-wrap">
               <span>{curSpan?.shot?.id || '—'}</span>
               <span>{globalTime.toFixed(1)}s / {totalDur.toFixed(1)}s</span>
-              {activeBgmUrl && bgmEnabled && (
+              <label className="flex items-center gap-1 font-sans text-[11px] text-slate-400">
+                <span>原声</span>
                 <input
                   type="range"
                   min="0"
                   max="1"
                   step="0.05"
-                  value={bgmVol}
-                  onChange={(e) => setBgmVol(Number(e.target.value))}
-                  title="预听 BGM 音量"
-                  className="w-16"
+                  value={videoVol}
+                  onChange={(e) => setVideoVol(Number(e.target.value))}
+                  className="w-14"
                 />
+              </label>
+              {activeBgmUrl && bgmEnabled && (
+                <label className="flex items-center gap-1 font-sans text-[11px] text-emerald-300">
+                  <span>BGM</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={bgmVol}
+                    onChange={(e) => setBgmVol(Number(e.target.value))}
+                    className="w-14"
+                  />
+                </label>
               )}
             </div>
           </div>
@@ -375,7 +431,7 @@ export default function TimelineView({
               ) : (
                 <div className="rounded-lg bg-slate-900 border border-slate-800 p-2.5 text-slate-400">
                   {editDraft.provider === 'colab_acestep'
-                    ? '此段 BGM 将在云端渲染阶段（Phase -1）自动生成。'
+                    ? '此段 BGM 将在云端渲染阶段（阶段 1）自动生成。'
                     : '尚未生成音频文件。'}
                 </div>
               )}

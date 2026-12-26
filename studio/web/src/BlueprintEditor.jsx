@@ -1207,8 +1207,8 @@ export default function BlueprintEditor({
                                   />
                                 )}
                                 {endMode === 'next_start' && nextShot && (
-                                  <div className="text-[11px] text-emerald-300/90">
-                                    已自动桥接 <code className="text-white">{nextShot.id}</code> 的首帧作为本镜尾帧锁（0 额外生图）。
+                                  <div className="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/25 rounded-lg px-2.5 py-1.5">
+                                    🔒 已自动锁定同步 <code className="text-white">{nextShot.id}</code> 首帧（不可单独修改尾帧，如需调整请修改 {nextShot.id} 首帧）。
                                   </div>
                                 )}
                                 {endMode === 'none' && (
@@ -1272,9 +1272,14 @@ export default function BlueprintEditor({
                               onChange={(e) => mutate((d) => {
                                 d.shots[idx].action_beats = { ...(d.shots[idx].action_beats || {}), end: e.target.value };
                               })}
-                              placeholder="闭嘴定格 / 动作落地，防硬切突兀"
+                              placeholder="闭嘴定格 / 动作落地，或过渡到下一镜开场姿态"
                               className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
                             />
+                            {shots[idx + 1] && (s.keyframe_end_mode === 'next_start' || (s.keyframe_end && s.keyframe_end.includes(`/${shots[idx + 1].id}/`))) && (
+                              <div className="text-[10px] text-indigo-300/90 mt-1">
+                                ↳ 连续衔接提示：结尾需自然演进至下一镜（{shots[idx + 1].id}：{shots[idx + 1].action_beats?.start || shots[idx + 1].title}）
+                              </div>
+                            )}
                           </div>
                         </div>
 
