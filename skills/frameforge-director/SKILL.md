@@ -60,8 +60,15 @@ When the user wants to remake or remix an existing video, ask them to choose bet
 ---
 
 ### Optional Studio Web UI + MCP Integration (`frameforge-studio` MCP)
-- If the cross-agent `frameforge-studio` MCP server (`studio/mcp/server.py`) is connected in the user's Agent (Antigravity, Claude Code, Cursor, Codex, etc.), prefer calling its tools (`studio_list_recipes`, `studio_create_work`, `studio_get_work`, `studio_update_storyboard`, `studio_report_progress`, `studio_get_pending_feedback`, `studio_reset_item`, `studio_storage_info`):
+- If the cross-agent `frameforge-studio` MCP server (`studio/mcp/server.py`) is connected in the user's Agent (Antigravity, Claude Code, Cursor, Codex, etc.), prefer calling its tools (`studio_list_recipes`, `studio_create_work`, `studio_get_work`, `studio_update_storyboard`, `studio_report_progress`, `studio_get_pending_feedback`, `studio_reset_item`, `studio_start_review`, `studio_check_review`, `studio_complete_revision_round`, `studio_end_review`, `studio_storage_info`):
   - **Server-side SSOT**: Submit `storyboard` to Studio via `studio_create_work` / `studio_update_storyboard`, and **always call `studio_get_work` before Gate 2 / Gate 3 execution** to pull any edits, provider switches, or `rea_dir` paths the user modified directly in the Web UI!
+  - **Smart Sliding 2-Min Cloud Hot-Review Protocol (Gate 3.2 / Gate 3.3 / Gate 3.5)**:
+    1. Whenever entering a cloud hot-review gate while GPU is warm, call `studio_start_review(work_id, gate, duration_sec=120)` and paste the returned clickable URL, then `schedule(DurationSeconds: 120, TimerCondition: "any", ...)` and stop calling tools.
+    2. When the timer fires (or user replies), call `studio_check_review(work_id)` and follow its `decision`:
+       - `wait_more`: user added new revision items or extended `+1~5 min` (auto-capped at 5 min) — schedule a follow-up timer for `remaining_sec` and wait.
+       - `shutdown_and_pause`: user clicked **"先关机，稍后慢慢改"** — **immediately release the Colab GPU (verify `0 CU/h`)**, notify the user GPU is safely shut down, and wait until the user finishes editing and tells you "继续".
+       - `execute_revisions`: apply **every** pending item in `pending_items[]` (revise prompts / regenerate assets on the warm GPU), then call `studio_complete_revision_round(work_id)` and re-enter `studio_start_review` for the next 2-min check.
+       - `proceed_next`: no pending revisions remain and countdown ended (or user clicked finish) — call `studio_end_review(work_id)` and immediately advance to the next gate (or release GPU into Gate 4).
   - Calling any `studio_*` tool automatically ensures the singleton local Core Backend Daemon (which hosts the built React Web UI) is running and returns a **clickable deep-link URL** (e.g. `http://127.0.0.1:8765/#/works/<work_id>?tab=progress`).
   - **Always paste that clickable URL directly in your reply to the user** so they can review live SSE progress, listen to BGM/voices, watch `compare.mp4`, or submit inline shot reroll feedback from their browser.
 - If `frameforge-studio` MCP is not installed, fall back seamlessly to local `preview.py` static `output/studio.html`.

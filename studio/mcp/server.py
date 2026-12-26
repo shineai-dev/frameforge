@@ -143,7 +143,47 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "studio_get_pending_feedback",
-        "description": "Read unresolved user review comments / shot reroll requests submitted in the Web Studio UI.",
+        "description": "Read unresolved user review comments / revision items submitted in the Web Studio UI.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {"work_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_start_review",
+        "description": "Start a cloud hot-review countdown window (default 120s, max 300s) in FrameForge Studio so the user sees a live timer, +1~5min extend button, shutdown-and-pause button, and revision queue.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id", "gate"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "gate": {"type": "string", "description": "e.g. gate_3_2_audio | gate_3_3_rep | gate_3_5_shots"},
+                "duration_sec": {"type": "integer", "default": 120},
+            },
+        },
+    },
+    {
+        "name": "studio_check_review",
+        "description": "Poll the current review session & revision round when timer fires. Returns decision: 'wait_more' (user added new items or extended, sleep remaining_sec), 'execute_revisions' (apply all pending_items), 'shutdown_and_pause' (user chose to shut down GPU now and edit slowly), or 'proceed_next' (no pending items & review ended/timed out).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {"work_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_complete_revision_round",
+        "description": "Mark all items in the current revision round as resolved/applied and advance to the next revision round.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {"work_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_end_review",
+        "description": "End the active review stage on FrameForge Studio before moving to the next pipeline gate.",
         "inputSchema": {
             "type": "object",
             "required": ["work_id"],
@@ -239,8 +279,36 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
     if name == "studio_get_pending_feedback":
         wid = args["work_id"]
         res = _http_json(url, "GET", f"/api/works/{wid}/feedback")
+        rev = _http_json(url, "GET", f"/api/works/{wid}/revisions")
         pending = [f for f in res.get("feedback", []) if f.get("status") != "resolved"]
-        return {"work_id": wid, "pending": pending, "total": len(res.get("feedback", []))}
+        rs = rev.get("review_session") or {}
+        return {
+            "work_id": wid,
+            "pending": pending,
+            "revision_round": rs.get("round", 1),
+            "revision_items": rs.get("pending_items", []),
+            "review_decision": rs.get("decision", "proceed_next"),
+            "total": len(pending) + len(rs.get("pending_items", [])),
+        }
+    if name == "studio_start_review":
+        wid = args["work_id"]
+        res = _http_json(url, "POST", f"/api/works/{wid}/review/start", {
+            "gate": args.get("gate", "hot_review"),
+            "duration_sec": args.get("duration_sec", 120),
+        })
+        res["studio_url"] = _deep_link(url, wid, "progress")
+        res["lan_url"] = _deep_link(lan_base, wid, "progress")
+        return res
+    if name == "studio_check_review":
+        wid = args["work_id"]
+        rev = _http_json(url, "GET", f"/api/works/{wid}/revisions")
+        return {"work_id": wid, **(rev.get("review_session") or {})}
+    if name == "studio_complete_revision_round":
+        wid = args["work_id"]
+        return _http_json(url, "POST", f"/api/works/{wid}/review/complete-round", {})
+    if name == "studio_end_review":
+        wid = args["work_id"]
+        return _http_json(url, "POST", f"/api/works/{wid}/review/end", {})
     if name == "studio_storage_info":
         if args.get("archive_work_id"):
             return _http_json(url, "POST", f"/api/works/{args['archive_work_id']}/archive", {})

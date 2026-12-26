@@ -21,7 +21,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -244,6 +244,91 @@ def _snapshot_rea_reference(wdir: Path, rea_dir_str: str) -> dict[str, Any]:
     return manifest
 
 
+def _load_revisions(wdir: Path) -> dict[str, Any]:
+    data = _read_json(wdir / "revisions.json")
+    if isinstance(data, dict) and isinstance(data.get("rounds"), list) and data["rounds"]:
+        return data
+    now = datetime.now(timezone.utc).isoformat()
+    return {
+        "current_round": 1,
+        "rounds": [
+            {
+                "round": 1,
+                "status": "collecting",
+                "items": [],
+                "created_at": now,
+            }
+        ],
+    }
+
+
+def _save_revisions(wdir: Path, data: dict[str, Any]) -> None:
+    _write_json(wdir / "revisions.json", data)
+
+
+def _current_round_obj(rev: dict[str, Any]) -> dict[str, Any]:
+    cur_num = int(rev.get("current_round") or 1)
+    for r in rev.get("rounds", []):
+        if int(r.get("round", 0)) == cur_num:
+            return r
+    obj = {
+        "round": cur_num,
+        "status": "collecting",
+        "items": [],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    rev.setdefault("rounds", []).append(obj)
+    return obj
+
+
+def _parse_iso_ts(val: str | None) -> float:
+    if not val:
+        return 0.0
+    try:
+        return datetime.fromisoformat(val.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _compute_review_state(wdir: Path) -> dict[str, Any]:
+    st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+    rs = dict(st.get("review_session") or {})
+    rev = _load_revisions(wdir)
+    cur_r = _current_round_obj(rev)
+    pending_items = [it for it in cur_r.get("items", []) if it.get("status") != "resolved"]
+
+    now_ts = time.time()
+    deadline_ts = _parse_iso_ts(rs.get("deadline_at"))
+    remaining_sec = max(0, int(round(deadline_ts - now_ts))) if (rs.get("active") and deadline_ts > 0) else 0
+    user_action = rs.get("user_action") or ""
+
+    if user_action == "shutdown_and_pause":
+        decision = "shutdown_and_pause"
+    elif user_action == "submit_round" and pending_items:
+        decision = "execute_revisions"
+    elif user_action == "finish_review" and not pending_items:
+        decision = "proceed_next"
+    elif pending_items:
+        decision = "wait_more" if (rs.get("active") and remaining_sec > 0) else "execute_revisions"
+    else:
+        decision = "wait_more" if (rs.get("active") and remaining_sec > 0) else "proceed_next"
+
+    return {
+        "active": bool(rs.get("active", False)),
+        "gate": rs.get("gate", ""),
+        "round": int(cur_r.get("round", 1)),
+        "round_status": cur_r.get("status", "collecting"),
+        "started_at": rs.get("started_at", ""),
+        "deadline_at": rs.get("deadline_at", ""),
+        "last_revision_at": rs.get("last_revision_at", ""),
+        "user_action": user_action,
+        "remaining_sec": remaining_sec,
+        "pending_count": len(pending_items),
+        "pending_items": pending_items,
+        "decision": decision,
+    }
+
+
 def get_work_detail(work_id: str) -> dict[str, Any] | None:
     wdir = get_work_dir(work_id)
     sb = _read_json(wdir / "storyboard.json")
@@ -309,6 +394,8 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "cu_report": cu,
         "postprocess": post,
         "feedback": fb,
+        "revisions": _load_revisions(wdir),
+        "review_session": _compute_review_state(wdir),
         "assets": assets,
         "reference": ref_info,
     }
@@ -492,6 +579,15 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.wfile.write(md_bytes)
             return
 
+        m_rev = re.match(r"^/api/works/([^/]+)/revisions$", path)
+        if m_rev:
+            wdir = get_work_dir(m_rev.group(1))
+            self._send_json({
+                "revisions": _load_revisions(wdir),
+                "review_session": _compute_review_state(wdir),
+            })
+            return
+
         m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)
         if m_fb:
             wdir = get_work_dir(m_fb.group(1))
@@ -549,6 +645,51 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "work_id": wid})
                 return
 
+            m_ri = re.match(r"^/api/works/([^/]+)/revisions/items/([^/]+)$", path)
+            if m_ri:
+                wid, item_id = m_ri.group(1), m_ri.group(2)
+                wdir = get_work_dir(wid)
+                rev = _load_revisions(wdir)
+                updated = None
+                for rnd in rev.get("rounds", []):
+                    for it in rnd.get("items", []):
+                        if it.get("id") == item_id:
+                            for fld in ("prompt", "comment", "provider_override", "status", "mode"):
+                                if fld in body:
+                                    it[fld] = body[fld]
+                            updated = it
+                            break
+                if not updated:
+                    self._send_json({"error": "Revision item not found"}, 404)
+                    return
+                _save_revisions(wdir, rev)
+                BUS.publish("revisions_updated", {"work_id": wid, "item_id": item_id})
+                self._send_json({"ok": True, "item": updated, "revisions": rev})
+                return
+
+            self._send_json({"error": "Not found"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = urllib.parse.unquote(parsed.path)
+        try:
+            m_ri = re.match(r"^/api/works/([^/]+)/revisions/items/([^/]+)$", path)
+            if m_ri:
+                wid, item_id = m_ri.group(1), m_ri.group(2)
+                wdir = get_work_dir(wid)
+                rev = _load_revisions(wdir)
+                cur_r = _current_round_obj(rev)
+                before = len(cur_r.get("items", []))
+                cur_r["items"] = [it for it in cur_r.get("items", []) if it.get("id") != item_id]
+                if len(cur_r["items"]) == before:
+                    self._send_json({"error": "Revision item not found in current round"}, 404)
+                    return
+                _save_revisions(wdir, rev)
+                BUS.publish("revisions_updated", {"work_id": wid, "deleted_id": item_id})
+                self._send_json({"ok": True, "revisions": rev, "review_session": _compute_review_state(wdir)})
+                return
             self._send_json({"error": "Not found"}, 404)
         except Exception as exc:
             self._send_json({"error": str(exc)}, 400)
@@ -682,6 +823,164 @@ class StudioHandler(BaseHTTPRequestHandler):
                 _write_json(wdir / "cu_report.json", body)
                 BUS.publish("progress_updated", {"work_id": wid, "cu_updated": True})
                 self._send_json({"ok": True})
+                return
+
+            m_ri_add = re.match(r"^/api/works/([^/]+)/revisions/items$", path)
+            if m_ri_add:
+                wid = m_ri_add.group(1)
+                wdir = get_work_dir(wid)
+                rev = _load_revisions(wdir)
+                cur_r = _current_round_obj(rev)
+                if cur_r.get("status") == "done":
+                    next_num = int(rev.get("current_round") or 1) + 1
+                    rev["current_round"] = next_num
+                    cur_r = _current_round_obj(rev)
+                now_dt = datetime.now(timezone.utc)
+                item = {
+                    "id": f"rev_{int(time.time() * 1000)}_{len(cur_r['items']) + 1}",
+                    "target_type": str(body.get("target_type") or "general"),
+                    "target_id": str(body.get("target_id") or "general"),
+                    "target_label": str(body.get("target_label") or body.get("target_id") or "整片剧本"),
+                    "mode": str(body.get("mode") or "regenerate"),
+                    "prompt": str(body.get("prompt") or "").strip(),
+                    "comment": str(body.get("comment") or "").strip(),
+                    "provider_override": str(body.get("provider_override") or "").strip(),
+                    "status": "pending",
+                    "created_at": now_dt.isoformat(),
+                }
+                cur_r.setdefault("items", []).append(item)
+                cur_r["status"] = "collecting"
+                _save_revisions(wdir, rev)
+
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                rs = st.get("review_session") or {}
+                if rs.get("active") and rs.get("user_action") != "shutdown_and_pause":
+                    rs["deadline_at"] = (now_dt + timedelta(seconds=120)).isoformat()
+                    rs["last_revision_at"] = now_dt.isoformat()
+                    if rs.get("user_action") == "finish_review":
+                        rs["user_action"] = ""
+                    st["review_session"] = rs
+                if body.get("mark_pending"):
+                    kind_map = {"shot_video": "shots", "cast_voice": "voices", "bgm": "bgm"}
+                    sk = kind_map.get(item["target_type"])
+                    if sk and item["target_id"]:
+                        st.setdefault(sk, {})[item["target_id"]] = {"status": "pending", "reset_at": now_dt.isoformat()}
+                _write_json(wdir / "state.json", st)
+                BUS.publish("revisions_updated", {"work_id": wid, "item": item})
+                self._send_json({"ok": True, "item": item, "revisions": rev, "review_session": _compute_review_state(wdir)}, 201)
+                return
+
+            m_rev_start = re.match(r"^/api/works/([^/]+)/review/start$", path)
+            if m_rev_start:
+                wid = m_rev_start.group(1)
+                wdir = get_work_dir(wid)
+                dur = max(30, min(300, int(body.get("duration_sec") or 120)))
+                now_dt = datetime.now(timezone.utc)
+                rev = _load_revisions(wdir)
+                cur_r = _current_round_obj(rev)
+                if cur_r.get("status") == "done":
+                    rev["current_round"] = int(rev.get("current_round") or 1) + 1
+                    cur_r = _current_round_obj(rev)
+                    _save_revisions(wdir, rev)
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                st["review_session"] = {
+                    "active": True,
+                    "gate": str(body.get("gate") or "hot_review"),
+                    "round": int(cur_r["round"]),
+                    "started_at": now_dt.isoformat(),
+                    "deadline_at": (now_dt + timedelta(seconds=dur)).isoformat(),
+                    "last_revision_at": "",
+                    "user_action": "",
+                }
+                _write_json(wdir / "state.json", st)
+                rs_out = _compute_review_state(wdir)
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out})
+                self._send_json({"ok": True, "review_session": rs_out})
+                return
+
+            m_rev_ext = re.match(r"^/api/works/([^/]+)/review/extend$", path)
+            if m_rev_ext:
+                wid = m_rev_ext.group(1)
+                wdir = get_work_dir(wid)
+                mins = max(1, min(5, int(body.get("minutes") or 2)))
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                rs = dict(st.get("review_session") or {})
+                now_ts = time.time()
+                base_ts = max(now_ts, _parse_iso_ts(rs.get("deadline_at")))
+                new_ts = min(now_ts + 300.0, base_ts + mins * 60.0)
+                rs["active"] = True
+                rs["user_action"] = ""
+                rs["deadline_at"] = datetime.fromtimestamp(new_ts, tz=timezone.utc).isoformat()
+                st["review_session"] = rs
+                _write_json(wdir / "state.json", st)
+                rs_out = _compute_review_state(wdir)
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out})
+                self._send_json({"ok": True, "review_session": rs_out})
+                return
+
+            m_rev_act = re.match(r"^/api/works/([^/]+)/review/action$", path)
+            if m_rev_act:
+                wid = m_rev_act.group(1)
+                wdir = get_work_dir(wid)
+                action = str(body.get("action") or "").strip()
+                if action not in ("submit_round", "finish_review", "shutdown_and_pause"):
+                    self._send_json({"error": "action must be submit_round | finish_review | shutdown_and_pause"}, 400)
+                    return
+                now_dt = datetime.now(timezone.utc)
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                rs = dict(st.get("review_session") or {})
+                rs["user_action"] = action
+                if action in ("submit_round", "finish_review"):
+                    rs["deadline_at"] = now_dt.isoformat()
+                elif action == "shutdown_and_pause":
+                    rs["active"] = False
+                    rs["deadline_at"] = ""
+                st["review_session"] = rs
+                _write_json(wdir / "state.json", st)
+                if action == "submit_round":
+                    rev = _load_revisions(wdir)
+                    cur_r = _current_round_obj(rev)
+                    cur_r["status"] = "submitted"
+                    cur_r["submitted_at"] = now_dt.isoformat()
+                    _save_revisions(wdir, rev)
+                rs_out = _compute_review_state(wdir)
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out})
+                self._send_json({"ok": True, "review_session": rs_out})
+                return
+
+            m_rev_done = re.match(r"^/api/works/([^/]+)/review/complete-round$", path)
+            if m_rev_done:
+                wid = m_rev_done.group(1)
+                wdir = get_work_dir(wid)
+                rev = _load_revisions(wdir)
+                cur_r = _current_round_obj(rev)
+                now_iso = datetime.now(timezone.utc).isoformat()
+                for it in cur_r.get("items", []):
+                    it["status"] = "resolved"
+                cur_r["status"] = "done"
+                cur_r["completed_at"] = now_iso
+                next_num = int(cur_r["round"]) + 1
+                rev["current_round"] = next_num
+                _current_round_obj(rev)
+                _save_revisions(wdir, rev)
+                BUS.publish("revisions_updated", {"work_id": wid, "completed_round": cur_r["round"]})
+                self._send_json({"ok": True, "revisions": rev, "review_session": _compute_review_state(wdir)})
+                return
+
+            m_rev_end = re.match(r"^/api/works/([^/]+)/review/end$", path)
+            if m_rev_end:
+                wid = m_rev_end.group(1)
+                wdir = get_work_dir(wid)
+                st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                rs = dict(st.get("review_session") or {})
+                rs["active"] = False
+                rs["deadline_at"] = ""
+                rs["user_action"] = "ended"
+                st["review_session"] = rs
+                _write_json(wdir / "state.json", st)
+                rs_out = _compute_review_state(wdir)
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out})
+                self._send_json({"ok": True, "review_session": rs_out})
                 return
 
             m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)

@@ -158,6 +158,78 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                     self.assertEqual(remake_detail["state"]["phase"], "awaiting_rea_import")
                     self.assertIn("Sample rea-video", remake_detail["reference"]["video_md_preview"])
 
+                    # Verify revision rounds, sliding 2-min review window, 5-min cap, and shutdown_and_pause
+                    rs0 = mcp_srv.handle_tool_call(
+                        "studio_start_review",
+                        {"work_id": "mcp-test-work", "gate": "gate_3_5_shots", "duration_sec": 120},
+                        base_url=base_url,
+                    )
+                    self.assertTrue(rs0["ok"])
+                    self.assertEqual(rs0["review_session"]["decision"], "wait_more")
+
+                    # User adds a revision item via HTTP -> auto-slides deadline & shows in studio_check_review
+                    req_add = urllib.request.Request(
+                        f"{base_url}/api/works/mcp-test-work/revisions/items",
+                        data=json.dumps({
+                            "target_type": "shot_video",
+                            "target_id": "shot_01",
+                            "target_label": "shot_01",
+                            "mode": "regenerate",
+                            "comment": "镜头拉远一点",
+                            "prompt": "Wide shot of the hero",
+                            "mark_pending": True,
+                        }).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req_add, timeout=5) as resp:
+                        self.assertEqual(resp.status, 201)
+
+                    # Extend by 5 minutes -> must cap total remaining at <= 300s
+                    req_ext = urllib.request.Request(
+                        f"{base_url}/api/works/mcp-test-work/review/extend",
+                        data=json.dumps({"minutes": 5}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req_ext, timeout=5) as resp:
+                        ext_data = json.loads(resp.read().decode("utf-8"))
+                        self.assertLessEqual(ext_data["review_session"]["remaining_sec"], 300)
+
+                    # User clicks submit_round -> studio_check_review immediately returns execute_revisions
+                    req_sub = urllib.request.Request(
+                        f"{base_url}/api/works/mcp-test-work/review/action",
+                        data=json.dumps({"action": "submit_round"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req_sub, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+
+                    chk = mcp_srv.handle_tool_call("studio_check_review", {"work_id": "mcp-test-work"}, base_url=base_url)
+                    self.assertEqual(chk["decision"], "execute_revisions")
+                    self.assertEqual(chk["pending_count"], 1)
+
+                    # Agent completes round 1 -> advances to round 2
+                    comp = mcp_srv.handle_tool_call("studio_complete_revision_round", {"work_id": "mcp-test-work"}, base_url=base_url)
+                    self.assertEqual(comp["revisions"]["current_round"], 2)
+
+                    # User clicks shutdown_and_pause -> decision becomes shutdown_and_pause with active=False
+                    req_sd = urllib.request.Request(
+                        f"{base_url}/api/works/mcp-test-work/review/action",
+                        data=json.dumps({"action": "shutdown_and_pause"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req_sd, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                    chk_sd = mcp_srv.handle_tool_call("studio_check_review", {"work_id": "mcp-test-work"}, base_url=base_url)
+                    self.assertEqual(chk_sd["decision"], "shutdown_and_pause")
+                    self.assertFalse(chk_sd["active"])
+
+                    end_res = mcp_srv.handle_tool_call("studio_end_review", {"work_id": "mcp-test-work"}, base_url=base_url)
+                    self.assertTrue(end_res["ok"])
+
                     # 3. Verify stdio JSON-RPC 2.0 handshake works cleanly
                     rpc_in = (
                         json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"

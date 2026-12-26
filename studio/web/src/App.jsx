@@ -1,5 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import BlueprintEditor from './BlueprintEditor';
+import LeftSidebar from './LeftSidebar';
+import RegenerateModal from './RegenerateModal';
+import RevisionSidebar from './RevisionSidebar';
 import TimelineView from './TimelineView';
 import {
   AUDIO_MODE_LABELS,
@@ -8,6 +11,7 @@ import {
   IMAGE_PROVIDER_LABELS,
   PHASE_LABELS,
   STATUS_LABELS,
+  VIDEO_PROVIDER_LABELS,
   VOICE_PROVIDER_LABELS,
   formatResolutionLabel,
   labelOf,
@@ -122,7 +126,7 @@ export default function App() {
       const cur = parseHashRoute();
       if (cur.view === 'work' && cur.workId) loadWork(cur.workId);
     };
-    ['progress_updated', 'storyboard_updated', 'work_created', 'recipe_updated', 'feedback_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
+    ['progress_updated', 'storyboard_updated', 'work_created', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
       es.addEventListener(ev, refresh);
     });
     es.onerror = () => setSseConnected(false);
@@ -179,7 +183,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-5 py-6">
+      <main className={`flex-1 w-full mx-auto px-5 py-6 ${route.view === 'work' ? 'max-w-[1680px]' : 'max-w-7xl'}`}>
         {route.view === 'works' && <WorksView works={works} onOpen={(id) => navigate(`#/works/${id}?tab=progress`)} onNew={() => navigate('#/create')} />}
         {route.view === 'work' && (
           <WorkDetailView
@@ -281,24 +285,152 @@ function WorksView({ works, onOpen, onNew }) {
 
 function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, showToast }) {
   const [viewMode, setViewMode] = useState('steps'); // 'steps' | 'timeline'
-  const [fbOpen, setFbOpen] = useState(false);
-  const [fbTarget, setFbTarget] = useState('general');
-  const [fbAction, setFbAction] = useState('reroll');
-  const [fbComment, setFbComment] = useState('');
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [regenModal, setRegenModal] = useState(null);
   const [subMode, setSubMode] = useState('bilingual');
   const [alignMode, setAlignMode] = useState('whisper');
 
   if (!detail) return <div className="text-slate-400 py-12 text-center">加载作品详情中…</div>;
 
-  const { work_id: wid, storyboard: sb, state: st, cu_report: cu, postprocess: post, feedback: fb, assets, reference } = detail;
+  const {
+    work_id: wid,
+    storyboard: sb,
+    state: st,
+    cu_report: cu,
+    postprocess: post,
+    feedback: fb,
+    revisions,
+    review_session: reviewSession,
+    assets,
+    reference,
+  } = detail;
   const shots = sb.shots || [];
   const doneCnt = Object.values(st?.shots || {}).filter((x) => x.status === 'done').length;
   const pct = shots.length ? Math.round((doneCnt / shots.length) * 100) : 0;
-  const pendingFbCnt = (fb || []).filter((x) => x.status !== 'resolved').length;
 
-  const openFeedbackFor = (target) => {
-    setFbTarget(target);
-    setFbOpen(true);
+  const addRevisionItem = async (payload) => {
+    await api(`/api/works/${encodeURIComponent(wid)}/revisions/items`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    showToast(`已加入第 ${revisions?.current_round || 1} 次修订队列！`);
+    onReload();
+  };
+
+  const updateRevisionItem = async (itemId, patch) => {
+    await api(`/api/works/${encodeURIComponent(wid)}/revisions/items/${encodeURIComponent(itemId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+    showToast('修订项已更新');
+    onReload();
+  };
+
+  const deleteRevisionItem = async (itemId) => {
+    await api(`/api/works/${encodeURIComponent(wid)}/revisions/items/${encodeURIComponent(itemId)}`, {
+      method: 'DELETE',
+    });
+    showToast('已撤回该条修订');
+    onReload();
+  };
+
+  const extendReview = async (minutes) => {
+    await api(`/api/works/${encodeURIComponent(wid)}/review/extend`, {
+      method: 'POST',
+      body: JSON.stringify({ minutes }),
+    });
+    showToast(`已延长等待 +${minutes} 分钟（上限 5 分钟）`);
+    onReload();
+  };
+
+  const handleReviewAction = async (action) => {
+    await api(`/api/works/${encodeURIComponent(wid)}/review/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+    if (action === 'shutdown_and_pause') {
+      showToast('已通知 Agent 先释放 GPU 关机，你可以慢慢修改，完成后点提交并在对话说「继续」');
+    } else if (action === 'submit_round') {
+      showToast('已提交本轮修订给 Agent！');
+    } else {
+      showToast('已确认修订结束，通知 Agent 进入下一步！');
+    }
+    onReload();
+  };
+
+  const openRegenFor = (cfg) => {
+    setRightCollapsed(false);
+    setRegenModal(cfg);
+  };
+
+  const openFeedbackFor = (targetId) => {
+    const shotHit = shots.find((x) => x.id === targetId);
+    if (shotHit) {
+      openRegenFor({
+        targetType: activeTab === 'storyboard' ? 'keyframe' : 'shot_video',
+        targetId: shotHit.id,
+        targetLabel: `${shotHit.id} · ${shotHit.title || ''}`,
+        currentPrompt: shotHit.prompt || '',
+        currentProvider: shotHit.video_provider || 'colab_h3',
+        providerOptions: VIDEO_PROVIDER_LABELS,
+      });
+      return;
+    }
+    const castHit = (sb.cast || []).find((x) => x.id === targetId);
+    if (castHit) {
+      openRegenFor({
+        targetType: 'cast_image',
+        targetId: castHit.id,
+        targetLabel: `角色定妆 · ${castHit.name}`,
+        currentPrompt: castHit.description || '',
+        currentProvider: castHit.image_provider || 'agent_image',
+        providerOptions: IMAGE_PROVIDER_LABELS,
+      });
+      return;
+    }
+    const bgmHit = (sb.bgm_segments || []).find((x) => x.id === targetId);
+    if (bgmHit) {
+      openRegenFor({
+        targetType: 'bgm',
+        targetId: bgmHit.id,
+        targetLabel: `背景音乐 · ${bgmHit.id}`,
+        currentPrompt: bgmHit.description || '',
+        currentProvider: bgmHit.provider || 'colab_acestep',
+        providerOptions: BGM_PROVIDER_LABELS,
+      });
+      return;
+    }
+    openRegenFor({
+      targetType: 'script',
+      targetId: 'script',
+      targetLabel: '整片剧本与总方案',
+      currentPrompt: sb.logline || '',
+      defaultMode: 'ai_revise',
+    });
+  };
+
+  const scrollToEl = (elId) => {
+    setTimeout(() => {
+      if (elId === 'top') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        document.getElementById(elId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+  };
+
+  const navigateShot = (sid) => {
+    if (viewMode === 'steps') {
+      if (activeTab !== 'storyboard' && activeTab !== 'progress') onTab('progress');
+      scrollToEl(`shot-card-${sid}`);
+    }
+  };
+
+  const navigateSection = (tab, elId) => {
+    setViewMode('steps');
+    onTab(tab);
+    scrollToEl(elId);
   };
 
   const saveStoryboard = async (nextSb) => {
@@ -329,18 +461,6 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
     showToast(`已切换角色「${nextSb.cast[castIdx].name}」定音方案为：${labelOf(VOICE_PROVIDER_LABELS, nextProvider)}`);
   };
 
-  const submitFeedback = async (e) => {
-    e.preventDefault();
-    if (!fbComment.trim()) return;
-    await api(`/api/works/${encodeURIComponent(wid)}/feedback`, {
-      method: 'POST',
-      body: JSON.stringify({ target: fbTarget, action: fbAction, comment: fbComment }),
-    });
-    setFbComment('');
-    showToast('审片批注已写入队列，Agent 通过 MCP 即可读取执行！');
-    onReload();
-  };
-
   const triggerPostprocess = async () => {
     await api(`/api/works/${encodeURIComponent(wid)}/postprocess`, {
       method: 'POST',
@@ -359,7 +479,24 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col lg:flex-row gap-5 items-start">
+      {/* LEFT SIDEBAR: Production Outline & Asset Tree (Plan A) */}
+      <LeftSidebar
+        storyboard={sb}
+        state={st}
+        assets={assets}
+        cuReport={cu}
+        revisions={revisions}
+        activeTab={activeTab}
+        viewMode={viewMode}
+        onNavigateShot={navigateShot}
+        onNavigateSection={navigateSection}
+        collapsed={leftCollapsed}
+        onToggleCollapse={() => setLeftCollapsed((v) => !v)}
+      />
+
+      {/* CENTER MAIN WORKSPACE */}
+      <div className="flex-1 min-w-0 w-full space-y-5">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <button onClick={onBack} className="text-xs text-indigo-400 hover:text-indigo-300 mb-1 cursor-pointer">← 返回项目库</button>
@@ -376,6 +513,19 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => openRegenFor({
+              targetType: 'script',
+              targetId: 'script',
+              targetLabel: '整片剧本与总方案',
+              currentPrompt: sb.logline || '',
+              defaultMode: 'ai_revise',
+            })}
+            className="px-3 py-1.5 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-xs text-indigo-200 border border-indigo-500/40 cursor-pointer"
+          >
+            ✏️ AI 修订整片剧本
+          </button>
           {/* Dual View Switcher: Step-by-Step vs NLE Multi-Track Timeline */}
           <div className="flex items-center rounded-xl bg-slate-900 border border-slate-700 p-0.5 text-xs">
             <button
@@ -476,7 +626,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                       const hasVoice = Boolean(assets.cast_voices[c.id]);
                       const vp = c.voice_provider || 'bootstrap_first';
                       return (
-                        <div key={c.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 flex flex-col justify-between">
+                        <div key={c.id} id={`cast-${c.id}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 flex flex-col justify-between">
                           <div className="space-y-2.5">
                             <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
                               {assets.cast_images[c.id] ? (
@@ -489,10 +639,17 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                               <div className="font-semibold text-sm text-white">{c.name}</div>
                               <button
                                 type="button"
-                                onClick={() => openFeedbackFor(c.id)}
-                                className="px-2 py-0.5 rounded bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                                onClick={() => openRegenFor({
+                                  targetType: 'cast_image',
+                                  targetId: c.id,
+                                  targetLabel: `角色定妆 · ${c.name}`,
+                                  currentPrompt: c.description || '',
+                                  currentProvider: c.image_provider || 'agent_image',
+                                  providerOptions: IMAGE_PROVIDER_LABELS,
+                                })}
+                                className="px-2 py-0.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
                               >
-                                批注角色
+                                🔄 重新生成定妆
                               </button>
                             </div>
                             <p className="text-xs text-slate-400 line-clamp-2">{c.description || '暂无外貌描述'}</p>
@@ -517,16 +674,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                               <div className="text-[11px] text-slate-400">音色要求：{c.voice_prompt}</div>
                             )}
                             {hasVoice ? (
-                              <div className="space-y-1.5">
-                                <audio controls className="w-full h-8" src={fileUrl(wid, assets.cast_voices[c.id])} />
-                                <button
-                                  type="button"
-                                  onClick={() => resetItem('voices', c.id)}
-                                  className="text-[11px] text-amber-300 hover:underline cursor-pointer"
-                                >
-                                  重新生成此角色声音
-                                </button>
-                              </div>
+                              <audio controls className="w-full h-8" src={fileUrl(wid, assets.cast_voices[c.id])} />
                             ) : (
                               <div className="text-[11px] text-slate-500">
                                 {vp === 'bootstrap_first'
@@ -536,6 +684,20 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                                     : `待按「${labelOf(VOICE_PROVIDER_LABELS, vp)}」方案生成并导入。`}
                               </div>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => openRegenFor({
+                                targetType: 'cast_voice',
+                                targetId: c.id,
+                                targetLabel: `角色定音 · ${c.name}`,
+                                currentPrompt: c.voice_prompt || '',
+                                currentProvider: vp,
+                                providerOptions: VOICE_PROVIDER_LABELS,
+                              })}
+                              className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 border border-slate-700 cursor-pointer"
+                            >
+                              🔄 重新生成 / 修订此角色声音
+                            </button>
                           </div>
                         </div>
                       );
@@ -545,7 +707,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
               )}
 
               {/* Step 2B: BGM Pre-flight Status (Explicitly states when BGM is cloud-stage or none!) */}
-              <section>
+              <section id="bgm-section">
                 <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-emerald-500 pl-2.5 mb-3">
                   Step 2B｜背景音乐（BGM）定调与阶段状态
                 </h2>
@@ -577,6 +739,20 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                           ) : (
                             <div className="text-[11px] text-slate-500">待在开机前准备音频文件。</div>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => openRegenFor({
+                              targetType: 'bgm',
+                              targetId: b.id,
+                              targetLabel: `背景音乐 · ${b.id}`,
+                              currentPrompt: b.description || '',
+                              currentProvider: b.provider || 'colab_acestep',
+                              providerOptions: BGM_PROVIDER_LABELS,
+                            })}
+                            className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 border border-slate-700 cursor-pointer"
+                          >
+                            🔄 重新生成 / 修订此段 BGM
+                          </button>
                         </div>
                       );
                     })}
@@ -607,7 +783,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                           ? '独立首尾帧（2 张图）'
                           : null;
                     return (
-                      <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
+                      <div key={s.id} id={`shot-card-${s.id}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between text-sm gap-2">
                           <span className="font-semibold text-white truncate">
                             {s.id} · {s.title}{s.representative ? ' ⭐' : ''}
@@ -616,10 +792,17 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                             <span className="text-xs text-slate-400">{s.duration_sec}秒 · {labelOf(H3_MODE_LABELS, s.h3_mode || 'ref2va')}</span>
                             <button
                               type="button"
-                              onClick={() => openFeedbackFor(s.id)}
+                              onClick={() => openRegenFor({
+                                targetType: 'keyframe',
+                                targetId: s.id,
+                                targetLabel: `关键帧 · ${s.id} (${s.title || ''})`,
+                                currentPrompt: s.prompt || '',
+                                currentProvider: s.image_provider || 'agent_image',
+                                providerOptions: IMAGE_PROVIDER_LABELS,
+                              })}
                               className="px-2 py-0.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
                             >
-                              批注
+                              🔄 重新生成关键帧
                             </button>
                           </div>
                         </div>
@@ -705,6 +888,20 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                         </div>
                         <div className="text-[11px] text-slate-400">{(b.mood || []).join(', ')} {b.description}</div>
                         {assets.bgm_files[b.id] && <audio controls className="w-full h-8" src={fileUrl(wid, assets.bgm_files[b.id])} />}
+                        <button
+                          type="button"
+                          onClick={() => openRegenFor({
+                            targetType: 'bgm',
+                            targetId: b.id,
+                            targetLabel: `背景音乐 · ${b.id}`,
+                            currentPrompt: b.description || '',
+                            currentProvider: b.provider || 'colab_acestep',
+                            providerOptions: BGM_PROVIDER_LABELS,
+                          })}
+                          className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 border border-slate-700 cursor-pointer"
+                        >
+                          🔄 重新生成 BGM
+                        </button>
                   </div>
                 ))}
               </div>
@@ -722,6 +919,20 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                       <StatusPill status={st?.voices?.[c.id]?.status || (assets.cast_voices[c.id] ? 'done' : 'pending')} />
                     </div>
                     {assets.cast_voices[c.id] && <audio controls className="w-full h-8" src={fileUrl(wid, assets.cast_voices[c.id])} />}
+                    <button
+                      type="button"
+                      onClick={() => openRegenFor({
+                        targetType: 'cast_voice',
+                        targetId: c.id,
+                        targetLabel: `角色定音 · ${c.name}`,
+                        currentPrompt: c.voice_prompt || '',
+                        currentProvider: c.voice_provider || 'bootstrap_first',
+                        providerOptions: VOICE_PROVIDER_LABELS,
+                      })}
+                      className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 border border-slate-700 cursor-pointer"
+                    >
+                      🔄 重新生成声音
+                    </button>
                   </div>
                 ))}
               </div>
@@ -734,7 +945,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
               {shots.map((s) => {
                 const sst = st?.shots?.[s.id] || {};
                 return (
-                  <div key={s.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
+                  <div key={s.id} id={`shot-card-${s.id}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <strong className="text-sm text-white truncate">{s.id} · {s.title}</strong>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -742,10 +953,17 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                         <StatusPill status={sst.status || (assets.shot_videos[s.id] ? 'done' : 'pending')} />
                         <button
                           type="button"
-                          onClick={() => openFeedbackFor(s.id)}
+                          onClick={() => openRegenFor({
+                            targetType: 'shot_video',
+                            targetId: s.id,
+                            targetLabel: `分镜视频 · ${s.id} (${s.title || ''})`,
+                            currentPrompt: s.prompt || '',
+                            currentProvider: s.video_provider || 'colab_h3',
+                            providerOptions: VIDEO_PROVIDER_LABELS,
+                          })}
                           className="px-2 py-0.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
                         >
-                          批注
+                          🔄 重新生成
                         </button>
                       </div>
                     </div>
@@ -830,82 +1048,42 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
       )}
         </>
       )}
-
-      {/* Floating Feedback Drawer (accessible from any scroll position & any tab) */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3">
-        {fbOpen && (
-          <div className="w-[400px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[#131722]/95 backdrop-blur-md border border-indigo-500/50 shadow-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-indigo-300">审片批注 / 热重抽指令</h2>
-              <button
-                type="button"
-                onClick={() => setFbOpen(false)}
-                className="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded hover:bg-slate-800 cursor-pointer"
-              >
-                收起 ✕
-              </button>
-            </div>
-            <form onSubmit={submitFeedback} className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <select value={fbTarget} onChange={(e) => setFbTarget(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
-                  <option value="general">整片 / 通用</option>
-                  {shots.map((s) => <option key={s.id} value={s.id}>{s.id} ({s.title})</option>)}
-                  {(sb.cast || []).map((c) => <option key={c.id} value={c.id}>角色/声音: {c.name}</option>)}
-                  {(sb.bgm_segments || []).map((b) => <option key={b.id} value={b.id}>BGM: {b.id}</option>)}
-                </select>
-                <select value={fbAction} onChange={(e) => setFbAction(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
-                  <option value="reroll">热重抽</option>
-                  <option value="revise">修改提示词</option>
-                  <option value="approve">确认通过</option>
-                  <option value="extend_wait">再多等 5 分钟</option>
-                </select>
-              </div>
-              <textarea
-                rows={3}
-                value={fbComment}
-                onChange={(e) => setFbComment(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitFeedback(e);
-                }}
-                placeholder="例如：shot_03 仰头笑声再夸张一点，或者保留三人同框不要切镜…（Ctrl+Enter 快捷提交）"
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 resize-none"
-              />
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Agent 通过 MCP 自动读取队列</span>
-                <button type="submit" className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer">
-                  提交给 Agent
-                </button>
-              </div>
-            </form>
-            {(fb || []).length > 0 && (
-              <div className="border-t border-slate-800 pt-2.5 space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-                {fb.slice().reverse().map((item) => (
-                  <div key={item.id} className="text-xs flex items-start justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1.5">
-                    <span className="break-words">
-                      <code className="text-indigo-300 mr-1.5">[{item.target}/{item.action}]</code>
-                      {item.comment}
-                    </span>
-                    <StatusPill status={item.status === 'resolved' ? 'done' : 'pending'} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setFbOpen((v) => !v)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xl shadow-indigo-950/60 border border-indigo-400/40 cursor-pointer transition"
-        >
-          <span>💬 {fbOpen ? '收起批注面板' : '审片批注 / 热重抽'}</span>
-          {pendingFbCnt > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-bold leading-none">
-              {pendingFbCnt}
-            </span>
-          )}
-        </button>
       </div>
+
+      {/* RIGHT SIDEBAR: Revision Rounds + Cloud Hot-Review Sliding Countdown */}
+      <RevisionSidebar
+        revisions={revisions}
+        reviewSession={reviewSession}
+        onAddQuickNote={(comment) => addRevisionItem({
+          target_type: 'general',
+          target_id: 'general',
+          target_label: '整片 / 通用意见',
+          mode: 'ai_revise',
+          comment,
+          prompt: '',
+          mark_pending: false,
+        })}
+        onUpdateItem={updateRevisionItem}
+        onDeleteItem={deleteRevisionItem}
+        onExtendReview={extendReview}
+        onReviewAction={handleReviewAction}
+        onOpenScriptRevise={() => openRegenFor({
+          targetType: 'script',
+          targetId: 'script',
+          targetLabel: '整片剧本与总方案',
+          currentPrompt: sb.logline || '',
+          defaultMode: 'ai_revise',
+        })}
+        collapsed={rightCollapsed}
+        onToggleCollapse={() => setRightCollapsed((v) => !v)}
+      />
+
+      {/* Universal Regenerate / AI Revise Prompt Modal */}
+      <RegenerateModal
+        config={regenModal}
+        onClose={() => setRegenModal(null)}
+        onConfirm={addRevisionItem}
+      />
     </div>
   );
 }
