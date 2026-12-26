@@ -5,6 +5,7 @@ import RegenerateModal from './RegenerateModal';
 import RevisionSidebar from './RevisionSidebar';
 import TimelineView from './TimelineView';
 import {
+  AUDIO_GUIDE_MODE_LABELS,
   AUDIO_MODE_LABELS,
   BGM_PROVIDER_LABELS,
   H3_MODE_LABELS,
@@ -578,6 +579,24 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
     showToast('已触发本地 FFmpeg 重新压制，完成后自动刷新');
   };
 
+  const triggerSliceAudioGuides = async (forceAll = false) => {
+    try {
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/slice-audio-guides`, {
+        method: 'POST',
+        body: JSON.stringify({ force_all: forceAll }),
+      });
+      const cnt = (res.sliced || []).length;
+      showToast(
+        cnt > 0
+          ? `已完成 ${cnt} 镜音频驱动切片（24kHz WAV），可在分镜卡片直接试听`
+          : '当前没有启用音频驱动的分镜（可先选择分镜模式或点击「全片一键拆分」）'
+      );
+      onReload();
+    } catch (err) {
+      showToast(`拆分音频失败：${err.message}`);
+    }
+  };
+
   const triggerArchive = async () => {
     try {
       const res = await api(`/api/works/${encodeURIComponent(wid)}/archive`, { method: 'POST', body: '{}' });
@@ -727,6 +746,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
               recipes={recipes}
               onResetItem={resetItem}
               onOpenRegen={openRegenFor}
+              onSliceAudioGuides={triggerSliceAudioGuides}
             />
           )}
 
@@ -877,11 +897,22 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                 )}
               </section>
 
-              {/* Step 2C: Shot Keyframes (Start + Optional End Frame!) */}
+              {/* Step 2C: Shot Keyframes (Start + Optional End Frame + Optional Audio Guide!) */}
               <section>
-                <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">
-                  Step 2C｜逐镜关键帧审图（支持首帧 + 可选收势/转场尾帧）
-                </h2>
+                <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5">
+                    Step 2C｜逐镜关键帧审图（支持首帧 + 可选收势/转场尾帧 + MV 音频驱动）
+                  </h2>
+                  {(sb.audio?.mode === 'source_audio' || assets.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && (
+                    <button
+                      type="button"
+                      onClick={() => triggerSliceAudioGuides(false)}
+                      className="px-3 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/45 text-fuchsia-200 border border-fuchsia-500/40 text-xs cursor-pointer"
+                    >
+                      ✂️ 一键拆分原音频到各镜（0 算力）
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {shots.map((s, sIdx) => {
                     const nextShot = shots[sIdx + 1];
@@ -963,6 +994,25 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                           )}
                         </div>
                         <div className="text-xs text-slate-400">台词：{s.dialogue || '（无）'}</div>
+                        {(assets.shot_audio_guides?.[s.id] || (s.audio_guide_mode && s.audio_guide_mode !== 'none')) && (
+                          <div className="rounded-xl bg-fuchsia-950/20 border border-fuchsia-500/30 p-2.5 space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-fuchsia-200 font-medium">
+                                🎤 {labelOf(AUDIO_GUIDE_MODE_LABELS, s.audio_guide_mode || 'local_file')}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {assets.shot_audio_guides?.[s.id] ? '已就绪 · 开机直喂 H3 对口型' : '待点上方「一键拆分」'}
+                              </span>
+                            </div>
+                            {assets.shot_audio_guides?.[s.id] && (
+                              <audio
+                                controls
+                                className="w-full h-8"
+                                src={`/api/works/${encodeURIComponent(wid)}/shot-audio-guide/${encodeURIComponent(s.id)}`}
+                              />
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

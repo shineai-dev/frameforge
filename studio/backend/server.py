@@ -46,6 +46,7 @@ from storage import (
     save_config,
 )
 from video_md import render_video_md, validate_storyboard
+from video_remake import slice_audio_guides
 
 
 class EventBus:
@@ -350,6 +351,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "bgm_files": {},
         "shot_keyframes": {},
         "shot_keyframes_end": {},
+        "shot_audio_guides": {},
         "shot_videos": {},
     }
     audio_cfg = sb.get("audio") or {}
@@ -378,6 +380,10 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
             assets["shot_keyframes"][sid] = s["keyframe_start"]
         if s.get("keyframe_end") and (wdir / s["keyframe_end"]).is_file():
             assets["shot_keyframes_end"][sid] = s["keyframe_end"]
+        ag_raw = s.get("audio_guide") or f"shots/{sid}/audio_guide.wav"
+        ag_p = Path(ag_raw) if Path(ag_raw).is_absolute() else (wdir / ag_raw)
+        if ag_p.is_file():
+            assets["shot_audio_guides"][sid] = ag_raw
         if (wdir / "shots" / sid / "final.mp4").is_file():
             assets["shot_videos"][sid] = f"shots/{sid}/final.mp4"
         elif (wdir / "shots" / sid / "raw.mp4").is_file():
@@ -582,6 +588,19 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not sa_path.is_absolute():
                 sa_path = wdir / sa_path
             self._serve_file_with_range(sa_path.resolve())
+            return
+
+        m_sag = re.match(r"^/api/works/([^/]+)/shot-audio-guide/([^/]+)$", path)
+        if m_sag:
+            wid, sid = m_sag.group(1), m_sag.group(2)
+            wdir = get_work_dir(wid)
+            sb = _read_json(wdir / "storyboard.json") or {}
+            shot = next((s for s in sb.get("shots", []) if s.get("id") == sid), None)
+            ag_raw = (shot or {}).get("audio_guide") or f"shots/{sid}/audio_guide.wav"
+            ag_path = Path(ag_raw)
+            if not ag_path.is_absolute():
+                ag_path = wdir / ag_path
+            self._serve_file_with_range(ag_path.resolve())
             return
 
         m_exp = re.match(r"^/api/works/([^/]+)/export\.md$", path)
@@ -829,6 +848,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wid = m_ntf.group(1)
                 BUS.publish("progress_updated", {"work_id": wid, "source": "cli_sync"})
                 self._send_json({"ok": True})
+                return
+
+            m_sag_post = re.match(r"^/api/works/([^/]+)/slice-audio-guides$", path)
+            if m_sag_post:
+                wid = m_sag_post.group(1)
+                wdir = get_work_dir(wid)
+                audio_override = Path(body["audio_path"]) if body.get("audio_path") else None
+                res = slice_audio_guides(wdir, audio_path=audio_override, force_all=bool(body.get("force_all")))
+                BUS.publish("storyboard_updated", {"work_id": wid, "audio_guides_sliced": len(res.get("sliced") or [])})
+                self._send_json(res)
                 return
 
             m_prog = re.match(r"^/api/works/([^/]+)/progress$", path)

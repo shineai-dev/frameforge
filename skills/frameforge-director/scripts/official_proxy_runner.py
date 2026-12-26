@@ -172,7 +172,7 @@ def save():
     STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 save()
 
-def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None):
+def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None, audio_guide=None):
     mode = shot.get("h3_mode", "ref2va")
     wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
     if override_seed is not None and (not only_shots or shot["id"] in only_shots):
@@ -205,6 +205,20 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         if last_frame:
             wf["95"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
             wf["7"]["inputs"]["last_frame"] = ["95", 0]
+        if audio_guide:
+            wf["97"] = {"class_type": "LoadAudio", "inputs": {"audio": audio_guide}}
+            wf["98"] = {
+                "class_type": "MiniMaxH3AddGuide",
+                "inputs": {
+                    "positive": ["7", 0],
+                    "latent": ["7", 1],
+                    "audio_vae": ["4", 0],
+                    "audio": ["97", 0],
+                    "frame_idx": 0,
+                },
+                "_meta": {"title": "MiniMaxH3AddGuide (Audio Guide)"},
+            }
+            wf["54"]["inputs"]["positive"] = ["98", 0]
         return wf, seed
 
     wf["7"]["inputs"]["prompt"] = shot["prompt"]
@@ -229,13 +243,29 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         wf["90"] = {"class_type": "LoadVideo", "inputs": {"file": drive_video}}
         wf["91"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["90", 0]}}
         wf["7"]["inputs"]["ref_videos.ref_video_0"] = ["91", 0]
+    pos_ref = ["7", 0]
+    if audio_guide:
+        # Stack MiniMaxH3AddGuide(frame_idx=0, audio=...) for MV lip-sync & beat-sync
+        wf["97"] = {"class_type": "LoadAudio", "inputs": {"audio": audio_guide}}
+        wf["98"] = {
+            "class_type": "MiniMaxH3AddGuide",
+            "inputs": {
+                "positive": pos_ref,
+                "latent": ["7", 1],
+                "audio_vae": ["4", 0],
+                "audio": ["97", 0],
+                "frame_idx": 0,
+            },
+            "_meta": {"title": "MiniMaxH3AddGuide (Audio Guide)"},
+        }
+        pos_ref = ["98", 0]
     if last_frame:
-        # Stack MiniMaxH3AddGuide(frame_idx=-1) on top of ref2va to lock end-frame while preserving cast+voice locks!
+        # Stack MiniMaxH3AddGuide(frame_idx=-1) on top of ref2va (and optional audio_guide) to lock end-frame!
         wf["95"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
         wf["96"] = {
             "class_type": "MiniMaxH3AddGuide",
             "inputs": {
-                "positive": ["7", 0],
+                "positive": pos_ref,
                 "latent": ["7", 1],
                 "vae": ["3", 0],
                 "image": ["95", 0],
@@ -243,7 +273,9 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
             },
             "_meta": {"title": "MiniMaxH3AddGuide (End Frame Lock)"},
         }
-        wf["54"]["inputs"]["positive"] = ["96", 0]
+        pos_ref = ["96", 0]
+    if pos_ref != ["7", 0]:
+        wf["54"]["inputs"]["positive"] = pos_ref
     return wf, seed
 
 cast_map = {c["id"]: c for c in sb.get("cast", [])}
@@ -414,8 +446,15 @@ try:
 
         ref_audios = [f"{cid}_voice.wav" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}_voice.wav").is_file()]
         kf_end_name = f"{sid}_kf_end.jpg" if (COMFY_IN / f"{sid}_kf_end.jpg").is_file() else None
-        wf, seed = build_wf(shot, primary, refs, ref_audios, drive_video=drive_name, last_frame=kf_end_name)
-        state["shots"][sid] = {"status": "running", "mode": mode, "seed": seed, "ref_audios": ref_audios}
+        audio_guide_name = f"{sid}_audio_guide.wav" if (COMFY_IN / f"{sid}_audio_guide.wav").is_file() else None
+        wf, seed = build_wf(
+            shot, primary, refs, ref_audios,
+            drive_video=drive_name, last_frame=kf_end_name, audio_guide=audio_guide_name,
+        )
+        state["shots"][sid] = {
+            "status": "running", "mode": mode, "seed": seed,
+            "ref_audios": ref_audios, "audio_guide": audio_guide_name,
+        }
         save()
 
         t0 = time.time()
@@ -558,6 +597,13 @@ def upload_job(
                     drp = f"content/ComfyUI/input/{sid}_drive.mp4"
                     proxy_upload_bytes(base, token, drp, dp.read_bytes())
                     uploaded.append(drp)
+            if shot.get("audio_guide"):
+                ag_raw = Path(shot["audio_guide"])
+                agp = ag_raw if ag_raw.is_absolute() else (work_dir / ag_raw)
+                if agp.is_file():
+                    agrp = f"content/ComfyUI/input/{sid}_audio_guide.wav"
+                    proxy_upload_bytes(base, token, agrp, agp.read_bytes())
+                    uploaded.append(agrp)
             # For single-shot reroll on motion_extend, upload previous shot's tail frame if available locally
             if only_shots and sid in only_shots and shot.get("h3_mode") == "motion_extend" and idx > 0:
                 prev_sid = sb["shots"][idx - 1]["id"]

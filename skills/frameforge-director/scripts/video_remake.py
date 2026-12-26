@@ -317,6 +317,115 @@ def import_rea_to_storyboard(
     return sb_path
 
 
+def _resolve_work_path(work_dir: Path, rel_or_abs: str | None) -> Path | None:
+    if not rel_or_abs:
+        return None
+    p = Path(rel_or_abs)
+    return p if p.is_absolute() else (work_dir / p)
+
+
+def slice_audio_guides(
+    work_dir: Path,
+    audio_path: Path | None = None,
+    force_all: bool = False,
+) -> dict[str, Any]:
+    """Slice full song / vocal stem into per-shot 24kHz WAV audio guides for H3 lip-sync & beat-sync.
+
+    Writes `shots/<sid>/audio_guide.wav` and updates `shots[].audio_guide` in storyboard.json.
+    """
+    sb_path = work_dir / "storyboard.json"
+    if not sb_path.is_file():
+        raise FileNotFoundError(f"storyboard.json not found in {work_dir}")
+    sb = json.loads(sb_path.read_text(encoding="utf-8"))
+
+    audio_cfg = sb.get("audio") or {}
+    default_audio = audio_path if audio_path else _resolve_work_path(work_dir, audio_cfg.get("source_file"))
+    if default_audio and not default_audio.is_file():
+        default_audio = None
+
+    vocals_candidates = [
+        work_dir / "stems" / "vocals.wav",
+        work_dir / "audio" / "vocals.wav",
+    ]
+    vocals_audio = next((p for p in vocals_candidates if p.is_file()), None)
+
+    sliced: list[dict[str, Any]] = []
+    skipped: list[str] = []
+    cursor = 0.0
+
+    for shot in sb.get("shots", []):
+        sid = shot["id"]
+        dur = float(shot.get("target_duration_sec") or shot.get("duration_sec", 5.0))
+        start_sec = round(cursor, 3)
+        end_sec = round(cursor + dur, 3)
+        cursor = end_sec
+
+        mode = shot.get("audio_guide_mode") or "none"
+        if mode == "none" and not force_all:
+            skipped.append(sid)
+            continue
+
+        if mode == "local_file" and not force_all:
+            local_p = _resolve_work_path(work_dir, shot.get("audio_guide"))
+            if local_p and local_p.is_file():
+                sliced.append({"shot_id": sid, "mode": "local_file", "path": shot.get("audio_guide"), "start_sec": start_sec, "end_sec": end_sec})
+            else:
+                skipped.append(sid)
+            continue
+
+        if mode == "slice_vocals" and vocals_audio:
+            src = vocals_audio
+            used_mode = "slice_vocals"
+        elif default_audio:
+            src = default_audio
+            used_mode = "slice_source_audio" if mode in ("none", "slice_source_audio") else mode
+        elif vocals_audio:
+            src = vocals_audio
+            used_mode = "slice_vocals"
+        else:
+            raise FileNotFoundError(
+                "No source audio found. Set audio.source_file in storyboard.json, place stems/vocals.wav, or pass --audio."
+            )
+
+        out_wav = work_dir / "shots" / sid / "audio_guide.wav"
+        out_wav.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                "ffmpeg", "-y",
+                "-ss", f"{start_sec:.3f}",
+                "-t", f"{dur:.3f}",
+                "-i", str(src),
+                "-vn", "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le",
+                str(out_wav),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        rel_out = f"shots/{sid}/audio_guide.wav"
+        shot["audio_guide"] = rel_out
+        if force_all and (shot.get("audio_guide_mode") in (None, "", "none")):
+            shot["audio_guide_mode"] = used_mode
+        sliced.append({
+            "shot_id": sid,
+            "mode": shot.get("audio_guide_mode", used_mode),
+            "source": src.name,
+            "path": rel_out,
+            "start_sec": start_sec,
+            "end_sec": end_sec,
+            "duration_sec": round(dur, 3),
+        })
+
+    sb_path.write_text(json.dumps(sb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[OK] Sliced {len(sliced)} audio_guide clips (skipped {len(skipped)}) -> {work_dir}")
+    return {
+        "ok": True,
+        "sliced": sliced,
+        "skipped": skipped,
+        "source_audio": str(default_audio) if default_audio else "",
+        "vocals_audio": str(vocals_audio) if vocals_audio else "",
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="FrameForge video remake slicer & rea-video importer")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -343,6 +452,11 @@ def main() -> int:
     p_imp.add_argument("--prefer-sec", type=float, default=7.0)
     p_imp.add_argument("--max-sec", type=float, default=9.0)
 
+    p_ag = sub.add_parser("slice-audio-guides", help="Slice song/vocals into per-shot 24kHz WAV audio guides for H3 lip-sync")
+    p_ag.add_argument("--work", required=True, help="Target works/<work_id> directory")
+    p_ag.add_argument("--audio", default=None, help="Optional override audio file path")
+    p_ag.add_argument("--all", action="store_true", help="Slice for all shots even if audio_guide_mode is none")
+
     args = ap.parse_args()
     if args.cmd == "slice-drive":
         slice_drive_clips(
@@ -368,6 +482,13 @@ def main() -> int:
             min_sec=args.min_sec,
             prefer_sec=args.prefer_sec,
             max_sec=args.max_sec,
+        )
+        return 0
+    if args.cmd == "slice-audio-guides":
+        slice_audio_guides(
+            Path(args.work),
+            audio_path=Path(args.audio) if args.audio else None,
+            force_all=bool(args.all),
         )
         return 0
     return 1

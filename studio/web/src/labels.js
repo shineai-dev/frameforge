@@ -46,6 +46,13 @@ export const KEYFRAME_END_MODE_LABELS = {
   local_file: '📁 指定本地尾帧图片',
 };
 
+export const AUDIO_GUIDE_MODE_LABELS = {
+  none: '不启用音频驱动（默认）',
+  slice_vocals: '🎤 按镜切分人声干声（MV 对口型推荐）',
+  slice_source_audio: '🎵 按镜切分全局原声歌曲（节拍/演唱同步）',
+  local_file: '📁 指定本镜本地音频文件',
+};
+
 export const VOICE_PROVIDER_LABELS = {
   bootstrap_first: '云端开机棚录自动锁音',
   agent_audio: '借用当前 Agent 音频工具',

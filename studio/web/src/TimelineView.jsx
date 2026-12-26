@@ -692,7 +692,7 @@ export default function TimelineView({
                         )}
                         <div className="relative z-10 flex items-center justify-between gap-1 text-[10px]">
                           <span className="font-mono font-bold text-white truncate">
-                            {sp.shot.id}{sp.shot.representative ? ' ⭐' : ''}
+                            {sp.shot.id}{sp.shot.representative ? ' ⭐' : ''}{(sp.shot.audio_guide || (sp.shot.audio_guide_mode && sp.shot.audio_guide_mode !== 'none')) ? ' 🎤' : ''}
                           </span>
                           <span className="px-1 rounded bg-black/70 text-slate-200 shrink-0">{sp.dur.toFixed(1)}s</span>
                         </div>

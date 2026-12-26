@@ -378,6 +378,133 @@ class TestM4Regression(unittest.TestCase):
             self.assertAlmostEqual(called[0][2], 10.0)
             self.assertEqual(called[0][3], 2)
 
+    def test_audio_guide_add_guide_chaining_and_upload(self) -> None:
+        from unittest.mock import patch
+        import official_proxy_runner as opr
+
+        tpl_src = opr.REMOTE_RUNNER_TEMPLATE
+        wf_ref_tpl = json.loads((SKILL_DIR / "references" / "h3_ref2va.json").read_text(encoding="utf-8"))
+        wf_ext_tpl = json.loads((SKILL_DIR / "references" / "h3_motion_extend.json").read_text(encoding="utf-8"))
+        fn_src = tpl_src[tpl_src.index("def build_wf("):tpl_src.index("\ncast_map =")]
+        ns = {
+            "copy": __import__("copy"),
+            "random": __import__("random"),
+            "wf_ref_tpl": wf_ref_tpl,
+            "wf_ext_tpl": wf_ext_tpl,
+            "override_seed": 77,
+            "only_shots": [],
+            "sb": {"work_id": "test-mv"},
+        }
+        exec(fn_src, ns)  # noqa: S102
+
+        # 1) audio_guide alone on ref2va
+        shot = {"id": "shot_01", "h3_mode": "ref2va", "duration_sec": 6, "prompt": "singer lip-sync"}
+        wf1, _ = ns["build_wf"](shot, "shot_01_kf.jpg", [], [], audio_guide="shot_01_audio_guide.wav")
+        self.assertEqual(wf1["97"]["class_type"], "LoadAudio")
+        self.assertEqual(wf1["97"]["inputs"]["audio"], "shot_01_audio_guide.wav")
+        self.assertEqual(wf1["98"]["class_type"], "MiniMaxH3AddGuide")
+        self.assertEqual(wf1["98"]["inputs"]["positive"], ["7", 0])
+        self.assertEqual(wf1["98"]["inputs"]["latent"], ["7", 1])
+        self.assertEqual(wf1["98"]["inputs"]["audio_vae"], ["4", 0])
+        self.assertEqual(wf1["98"]["inputs"]["audio"], ["97", 0])
+        self.assertEqual(wf1["98"]["inputs"]["frame_idx"], 0)
+        self.assertEqual(wf1["54"]["inputs"]["positive"], ["98", 0])
+        self.assertNotIn("96", wf1)
+
+        # 2) audio_guide + last_frame chained (7 -> 98 -> 96 -> 54)
+        wf2, _ = ns["build_wf"](
+            shot, "shot_01_kf.jpg", [], [], last_frame="shot_01_kf_end.jpg", audio_guide="shot_01_audio_guide.wav"
+        )
+        self.assertEqual(wf2["98"]["inputs"]["positive"], ["7", 0])
+        self.assertEqual(wf2["96"]["inputs"]["positive"], ["98", 0])
+        self.assertEqual(wf2["96"]["inputs"]["frame_idx"], -1)
+        self.assertEqual(wf2["54"]["inputs"]["positive"], ["96", 0])
+
+        # 3) fl2va + audio_guide
+        shot_fl = {"id": "shot_02", "h3_mode": "fl2va", "duration_sec": 6, "prompt": "fl2va singer"}
+        wf3, _ = ns["build_wf"](
+            shot_fl, "shot_02_kf.jpg", [], [], last_frame="shot_02_kf_end.jpg", audio_guide="shot_02_audio_guide.wav"
+        )
+        self.assertEqual(wf3["7"]["class_type"], "MiniMaxH3ImageToVideo")
+        self.assertEqual(wf3["98"]["inputs"]["audio"], ["97", 0])
+        self.assertEqual(wf3["54"]["inputs"]["positive"], ["98", 0])
+
+        # 4) upload_job uploads {sid}_audio_guide.wav unless config_only=True
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "mv_work"
+            (work / "shots" / "shot_01").mkdir(parents=True)
+            (work / "shots" / "shot_01" / "keyframe_start.jpg").write_bytes(b"kf")
+            (work / "shots" / "shot_01" / "audio_guide.wav").write_bytes(b"RIFF0000WAVE")
+            sb = {
+                "version": "1.0",
+                "work_id": "mv-work",
+                "title": "MV Upload Test",
+                "resolution": {"width": 1280, "height": 720, "fps": 24},
+                "audio": {"mode": "source_audio"},
+                "cast": [],
+                "shots": [{
+                    "id": "shot_01",
+                    "duration_sec": 6,
+                    "video_provider": "colab_h3",
+                    "keyframe_start": "shots/shot_01/keyframe_start.jpg",
+                    "audio_guide_mode": "slice_vocals",
+                    "audio_guide": "shots/shot_01/audio_guide.wav",
+                    "prompt": "sing",
+                }],
+            }
+            self.assertEqual(validate_storyboard(sb), [])
+            (work / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+            with patch.object(opr, "proxy_put_json", return_value={}), patch.object(opr, "proxy_upload_bytes", return_value={}):
+                res_full = opr.upload_job(work, "https://example.test", "tok", phase="shots", config_only=False)
+                res_cfg = opr.upload_job(work, "https://example.test", "tok", phase="shots", config_only=True)
+            self.assertIn("content/ComfyUI/input/shot_01_audio_guide.wav", res_full["uploaded"])
+            self.assertNotIn("content/ComfyUI/input/shot_01_audio_guide.wav", res_cfg["uploaded"])
+
+    def test_slice_audio_guides_splits_24k_wav_and_updates_storyboard(self) -> None:
+        import wave
+        import video_remake as vr
+
+        def write_silent_wav(path: Path, seconds: int = 8, sr: int = 24000) -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with wave.open(str(path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(b"\x00\x00" * (sr * seconds))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "mv_slice"
+            work.mkdir(parents=True)
+            write_silent_wav(work / "song.wav", seconds=12)
+            write_silent_wav(work / "stems" / "vocals.wav", seconds=12)
+            sb = {
+                "version": "1.0",
+                "work_id": "mv-slice",
+                "title": "MV Slice Test",
+                "resolution": {"width": 1280, "height": 720, "fps": 24},
+                "audio": {"mode": "source_audio", "source_file": "song.wav"},
+                "cast": [],
+                "shots": [
+                    {"id": "shot_01", "duration_sec": 3, "video_provider": "colab_h3", "audio_guide_mode": "none", "prompt": "intro"},
+                    {"id": "shot_02", "duration_sec": 4, "video_provider": "colab_h3", "audio_guide_mode": "slice_vocals", "prompt": "sing"},
+                    {"id": "shot_03", "duration_sec": 3, "video_provider": "colab_h3", "audio_guide_mode": "slice_source_audio", "prompt": "dance"},
+                ],
+            }
+            (work / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+
+            res = vr.slice_audio_guides(work)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["skipped"], ["shot_01"])
+            self.assertEqual([x["shot_id"] for x in res["sliced"]], ["shot_02", "shot_03"])
+            self.assertEqual(res["sliced"][0]["source"], "vocals.wav")
+            self.assertEqual(res["sliced"][1]["source"], "song.wav")
+            self.assertTrue((work / "shots" / "shot_02" / "audio_guide.wav").is_file())
+            self.assertTrue((work / "shots" / "shot_03" / "audio_guide.wav").is_file())
+            updated = json.loads((work / "storyboard.json").read_text(encoding="utf-8"))
+            self.assertEqual(validate_storyboard(updated), [])
+            self.assertEqual(updated["shots"][1]["audio_guide"], "shots/shot_02/audio_guide.wav")
+            self.assertEqual(updated["shots"][2]["audio_guide"], "shots/shot_03/audio_guide.wav")
+
 
 if __name__ == "__main__":
     unittest.main()

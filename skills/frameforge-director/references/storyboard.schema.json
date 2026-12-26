@@ -209,6 +209,16 @@
             "type": "string",
             "description": "Relative path to silent driving reference clip (e.g. drive/seg_01.mp4) when h3_mode is video_drive."
           },
+          "audio_guide": {
+            "type": "string",
+            "description": "Optional per-shot audio guide clip (e.g. shots/shot_03/audio_guide.wav) fed into MiniMaxH3AddGuide(frame_idx=0) for MV lip-sync & beat-sync."
+          },
+          "audio_guide_mode": {
+            "type": "string",
+            "enum": ["none", "slice_vocals", "slice_source_audio", "local_file"],
+            "default": "none",
+            "description": "none=不启用音频驱动; slice_vocals=优先从人声干声(stems/vocals.wav)按镜切分; slice_source_audio=从全局原声歌曲(audio.source_file)按镜切分; local_file=本地指定本镜音频文件"
+          },
           "target_duration_sec": {
             "type": "number",
             "minimum": 0.5,
