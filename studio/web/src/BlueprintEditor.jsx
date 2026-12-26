@@ -494,25 +494,38 @@ export default function BlueprintEditor({
             </label>
 
             {(audio.mode === 'source_audio' || assets?.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && onSliceAudioGuides && (
-              <div className="flex items-center justify-between gap-3 flex-wrap text-xs bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl px-3.5 py-2.5">
-                <div className="text-slate-200">
-                  <strong className="text-fuchsia-300">🎤 MV 音频驱动对口型（Audio Guide）</strong>：将全局原声歌曲或人声干声按各镜时长自动切分为 24kHz WAV，喂入 MiniMax-H3 原生音频引导实现精准对口型与卡点（本地 0 算力）。
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onSliceAudioGuides(false)}
-                    className="px-3 py-1.5 rounded-lg bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-100 border border-fuchsia-500/40 font-medium cursor-pointer"
-                  >
-                    ✂️ 按已启用镜拆分音频
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSliceAudioGuides(true)}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
-                  >
-                    全片一键拆分
-                  </button>
+              <div className="space-y-2 text-xs bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl px-3.5 py-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="space-y-1 text-slate-200 flex-1 min-w-[260px]">
+                    <div>
+                      <strong className="text-fuchsia-300">🎤 MV 音频驱动对口型（Audio Guide · 本地 0 算力）</strong>
+                    </div>
+                    <div className="text-[11px] text-slate-300 leading-relaxed">
+                      按分镜时长把原曲 / 人声干声切为 24kHz WAV 喂给 MiniMax-H3 对口型或卡点。无论启用哪几镜，最终合成成片时都会自动铺上完整高清原曲：
+                    </div>
+                    <ul className="text-[11px] text-slate-400 space-y-0.5 pl-3 list-disc">
+                      <li><strong className="text-fuchsia-200">仅拆分已开启的镜头</strong>：只切你在下方分镜里开启了音频驱动的镜头，未开启的空镜/背影镜不受音乐干扰、自由发挥。</li>
+                      <li><strong className="text-slate-200">全部开启并一键拆分</strong>：自动把全片所有分镜都打开音频驱动并切完，适合从头唱到尾或全片跳舞卡点的 MV。</li>
+                    </ul>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                    <button
+                      type="button"
+                      title="只切分在分镜卡片里手动开启了「音频驱动」的镜头，未开启的空镜会跳过"
+                      onClick={() => onSliceAudioGuides(false)}
+                      className="px-3 py-1.5 rounded-lg bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-100 border border-fuchsia-500/40 font-medium cursor-pointer"
+                    >
+                      ✂️ 仅拆分已开启的镜头
+                    </button>
+                    <button
+                      type="button"
+                      title="自动为全片所有分镜开启音频驱动并切分 24kHz WAV"
+                      onClick={() => onSliceAudioGuides(true)}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                    >
+                      ⚡ 全部开启并一键拆分
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1105,6 +1118,68 @@ export default function BlueprintEditor({
                           </div>
                         </div>
 
+                        {/* Optional MV Audio Guide (Placed BEFORE First/Last Frame controls!) */}
+                        {(() => {
+                          const agMode = s.audio_guide_mode || (s.audio_guide ? 'local_file' : 'none');
+                          const hasAgFile = Boolean(assets?.shot_audio_guides?.[s.id]);
+                          const setAgMode = (m) => {
+                            mutate((d) => {
+                              const cur = d.shots[idx];
+                              cur.audio_guide_mode = m;
+                              if (m === 'none') {
+                                delete cur.audio_guide;
+                              } else if (m === 'slice_vocals' || m === 'slice_source_audio') {
+                                cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
+                              } else if (m === 'local_file' && !cur.audio_guide) {
+                                cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
+                              }
+                            });
+                          };
+                          return (
+                            <div className="bg-fuchsia-950/15 border border-fuchsia-500/25 rounded-xl p-3 space-y-2">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <label className="text-fuchsia-200 font-medium">🎤 音频驱动对口型 / 节拍同步（MV 扩展，可选）</label>
+                                {hasAgFile && (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                    切片已就绪
+                                  </span>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-center">
+                                <select
+                                  value={agMode}
+                                  onChange={(e) => setAgMode(e.target.value)}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                >
+                                  {Object.entries(AUDIO_GUIDE_MODE_LABELS).map(([k, v]) => (
+                                    <option key={k} value={k}>{v}</option>
+                                  ))}
+                                </select>
+                                {agMode === 'local_file' && (
+                                  <input
+                                    value={s.audio_guide || ''}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].audio_guide = e.target.value; })}
+                                    placeholder="填写本镜音频路径，如 shots/shot_01/audio_guide.wav"
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                                  />
+                                )}
+                                {agMode !== 'none' && agMode !== 'local_file' && (
+                                  <div className="text-[11px] text-slate-400">
+                                    保存后点上方「✂️ 仅拆分已开启的镜头」即可自动生成本镜 24kHz WAV。
+                                  </div>
+                                )}
+                              </div>
+                              {hasAgFile && (
+                                <audio
+                                  controls
+                                  className="w-full h-8"
+                                  src={`/api/works/${encodeURIComponent(workId)}/shot-audio-guide/${encodeURIComponent(s.id)}`}
+                                />
+                              )}
+                            </div>
+                          );
+                        })()}
+
                         {/* First & Last Frame Source Selectors (AI Generate / Prev Tail / Next Start / Local File) */}
                         {(() => {
                           const nextShot = shots[idx + 1];
@@ -1248,68 +1323,6 @@ export default function BlueprintEditor({
                                   </div>
                                 )}
                               </div>
-                            </div>
-                          );
-                        })()}
-
-                        {/* Optional MV Audio Guide (Lip-Sync / Beat-Sync via MiniMaxH3AddGuide) */}
-                        {(() => {
-                          const agMode = s.audio_guide_mode || (s.audio_guide ? 'local_file' : 'none');
-                          const hasAgFile = Boolean(assets?.shot_audio_guides?.[s.id]);
-                          const setAgMode = (m) => {
-                            mutate((d) => {
-                              const cur = d.shots[idx];
-                              cur.audio_guide_mode = m;
-                              if (m === 'none') {
-                                delete cur.audio_guide;
-                              } else if (m === 'slice_vocals' || m === 'slice_source_audio') {
-                                cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
-                              } else if (m === 'local_file' && !cur.audio_guide) {
-                                cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
-                              }
-                            });
-                          };
-                          return (
-                            <div className="bg-fuchsia-950/15 border border-fuchsia-500/25 rounded-xl p-3 space-y-2">
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <label className="text-fuchsia-200 font-medium">🎤 音频驱动对口型 / 节拍同步（MV 扩展，可选）</label>
-                                {hasAgFile && (
-                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                    切片已就绪
-                                  </span>
-                                )}
-                              </div>
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-center">
-                                <select
-                                  value={agMode}
-                                  onChange={(e) => setAgMode(e.target.value)}
-                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                                >
-                                  {Object.entries(AUDIO_GUIDE_MODE_LABELS).map(([k, v]) => (
-                                    <option key={k} value={k}>{v}</option>
-                                  ))}
-                                </select>
-                                {agMode === 'local_file' && (
-                                  <input
-                                    value={s.audio_guide || ''}
-                                    onChange={(e) => mutate((d) => { d.shots[idx].audio_guide = e.target.value; })}
-                                    placeholder="填写本镜音频路径，如 shots/shot_01/audio_guide.wav"
-                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
-                                  />
-                                )}
-                                {agMode !== 'none' && agMode !== 'local_file' && (
-                                  <div className="text-[11px] text-slate-400">
-                                    保存后点上方「✂️ 按已启用镜拆分音频」即可自动生成本镜 24kHz WAV。
-                                  </div>
-                                )}
-                              </div>
-                              {hasAgFile && (
-                                <audio
-                                  controls
-                                  className="w-full h-8"
-                                  src={`/api/works/${encodeURIComponent(workId)}/shot-audio-guide/${encodeURIComponent(s.id)}`}
-                                />
-                              )}
                             </div>
                           );
                         })()}

@@ -904,13 +904,24 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                     Step 2C｜逐镜关键帧审图（支持首帧 + 可选收势/转场尾帧 + MV 音频驱动）
                   </h2>
                   {(sb.audio?.mode === 'source_audio' || assets.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && (
-                    <button
-                      type="button"
-                      onClick={() => triggerSliceAudioGuides(false)}
-                      className="px-3 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/45 text-fuchsia-200 border border-fuchsia-500/40 text-xs cursor-pointer"
-                    >
-                      ✂️ 一键拆分原音频到各镜（0 算力）
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        title="只切分已开启音频驱动的镜头，未开启的空镜会跳过"
+                        onClick={() => triggerSliceAudioGuides(false)}
+                        className="px-3 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/45 text-fuchsia-200 border border-fuchsia-500/40 text-xs cursor-pointer"
+                      >
+                        ✂️ 仅拆分已开启的镜头
+                      </button>
+                      <button
+                        type="button"
+                        title="自动为全片所有分镜开启音频驱动并切分 24kHz WAV"
+                        onClick={() => triggerSliceAudioGuides(true)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs cursor-pointer"
+                      >
+                        ⚡ 全部开启并拆分
+                      </button>
+                    </div>
                   )}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -963,6 +974,25 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                             </span>
                           </div>
                         )}
+                        {(assets.shot_audio_guides?.[s.id] || (s.audio_guide_mode && s.audio_guide_mode !== 'none')) && (
+                          <div className="rounded-xl bg-fuchsia-950/20 border border-fuchsia-500/30 p-2.5 space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-fuchsia-200 font-medium">
+                                🎤 {labelOf(AUDIO_GUIDE_MODE_LABELS, s.audio_guide_mode || 'local_file')}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {assets.shot_audio_guides?.[s.id] ? '已就绪 · 开机直喂 H3 对口型' : '待点上方「拆分」按钮'}
+                              </span>
+                            </div>
+                            {assets.shot_audio_guides?.[s.id] && (
+                              <audio
+                                controls
+                                className="w-full h-8"
+                                src={`/api/works/${encodeURIComponent(wid)}/shot-audio-guide/${encodeURIComponent(s.id)}`}
+                              />
+                            )}
+                          </div>
+                        )}
                         <div className={`grid gap-2 ${hasEndSlot ? 'grid-cols-2' : 'grid-cols-1'}`}>
                           <div className="h-60 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
                             {assets.shot_keyframes[s.id] ? (
@@ -994,25 +1024,6 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                           )}
                         </div>
                         <div className="text-xs text-slate-400">台词：{s.dialogue || '（无）'}</div>
-                        {(assets.shot_audio_guides?.[s.id] || (s.audio_guide_mode && s.audio_guide_mode !== 'none')) && (
-                          <div className="rounded-xl bg-fuchsia-950/20 border border-fuchsia-500/30 p-2.5 space-y-1.5 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-fuchsia-200 font-medium">
-                                🎤 {labelOf(AUDIO_GUIDE_MODE_LABELS, s.audio_guide_mode || 'local_file')}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                {assets.shot_audio_guides?.[s.id] ? '已就绪 · 开机直喂 H3 对口型' : '待点上方「一键拆分」'}
-                              </span>
-                            </div>
-                            {assets.shot_audio_guides?.[s.id] && (
-                              <audio
-                                controls
-                                className="w-full h-8"
-                                src={`/api/works/${encodeURIComponent(wid)}/shot-audio-guide/${encodeURIComponent(s.id)}`}
-                              />
-                            )}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
