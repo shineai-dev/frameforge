@@ -504,7 +504,7 @@ export default function BlueprintEditor({
                       按分镜时长把原曲 / 人声干声切为 24kHz WAV 喂给 MiniMax-H3 对口型或卡点。无论启用哪几镜，最终合成成片时都会自动铺上完整高清原曲：
                     </div>
                     <ul className="text-[11px] text-slate-400 space-y-0.5 pl-3 list-disc">
-                      <li><strong className="text-fuchsia-200">仅拆分已开启的镜头</strong>：只切你在下方分镜里开启了音频驱动的镜头，未开启的空镜/背影镜不受音乐干扰、自由发挥。</li>
+                      <li><strong className="text-fuchsia-200">仅拆分已开启的镜头</strong>：只切你在下方分镜里开启了音频驱动的镜头，未开启的空镜/背影镜不受音乐干扰、自由发挥；最后视频合成时仍会把整段音乐完整合并起来。</li>
                       <li><strong className="text-slate-200">全部开启并一键拆分</strong>：自动把全片所有分镜都打开音频驱动并切完，适合从头唱到尾或全片跳舞卡点的 MV。</li>
                     </ul>
                   </div>
