@@ -69,7 +69,12 @@ When the user wants to remake or remix an existing video, ask them to choose bet
        - `shutdown_and_pause`: user clicked **"先关机，稍后慢慢改"** — **immediately release the Colab GPU (verify `0 CU/h`)**, notify the user GPU is safely shut down, and wait until the user finishes editing and tells you "继续".
        - `execute_revisions`: apply **every** pending item in `pending_items[]` (revise prompts / regenerate assets on the warm GPU), then call `studio_complete_revision_round(work_id)` and re-enter `studio_start_review` for the next 2-min check.
        - `proceed_next`: no pending revisions remain and countdown ended (or user clicked finish) — call `studio_end_review(work_id)` and immediately advance to the next gate (or release GPU into Gate 4).
-  - Calling any `studio_*` tool automatically ensures the singleton local Core Backend Daemon (which hosts the built React Web UI) is running and returns a **clickable deep-link URL** (e.g. `http://127.0.0.1:8765/#/works/<work_id>?tab=progress`).
+  - Calling any `studio_*` tool automatically ensures the singleton local Core Backend Daemon (which hosts the built React Web UI) is running and returns a **clickable deep-link URL** (e.g. `http://127.0.0.1:8765/#/works/<work_id>?tab=design`).
+  - **Gate ↔ Studio UI Unified Naming** (always use the Studio UI's Chinese Tab & `[01]`–`[06]` section names when talking to the user instead of internal `Phase 0` / `Step 2A` jargon):
+    - **Gate 1** ↔ **Tab ① 设计与总方案**（`01` 制片技术配置 / `02` 故事梗概与视觉画风 / `03` 节奏曲线与高光时刻 / `04` 角色定妆与定音方案 / `05` 配乐分段规划 / `06` 导演级分镜明细）
+    - **Gate 2A & 2B** ↔ **Tab ② 定妆、定音与关键帧**（`01` 角色定妆与定音 / `02` 背景音乐定调 / `03` 逐镜关键帧与音频驱动）
+    - **Gate 3 (Stage 1 / 2 / 3)** ↔ **Tab ③ 渲染进度**（`01` 背景音乐实时试听 / `02` 角色声纹锚点试听 / `03` 分镜视频实时预览）
+    - **Gate 4** ↔ **Tab ④ 成片交付与账单**
   - **Always paste that clickable URL directly in your reply to the user** so they can review live SSE progress, listen to BGM/voices, watch `compare.mp4`, or submit inline shot reroll feedback from their browser.
 - If `frameforge-studio` MCP is not installed, fall back seamlessly to local `preview.py` static `output/studio.html`.
 
@@ -87,10 +92,10 @@ Before writing `storyboard.json` or generating any images, identify ambiguities 
    - `subtitle_align`: `whisper` (本地离线 `faster-whisper` `small` 模型已缓存于 `assets/models/whisper`，自动按真实开口毫秒对齐, recommended) / `script` (按剧本时间轴)
 6. **Segmented / Global BGM Strategy (`bgm_segments[].provider`)**: Dynamically check what audio/music MCPs or skills the current agent has available, and let the user choose:
    - `agent_audio` (借用当前 Agent 环境里已可用的音频生成 MCP/Skill — **0 CU**，可在 Gate 2A 提前生成并试听；仅当检测到当前会话具备音频生成能力时列出给用户选择)
-   - `colab_acestep` (云端 L4 Phase -1 用 ACE-Step 1.5 生成，与 H3 模型下载并行)
+   - `colab_acestep` (云端 L4 Stage 1 用 ACE-Step 1.5 生成，与 H3 模型下载并行)
    - `local_catalog` / `local_file` (本地曲库匹配或自备音频)
    - none (纯原生配音与环境音效)
-7. **Character Voice Strategy (`voice_provider`)**: `bootstrap_first` (Phase 0 棚录英文/中文样句并提前拉回 Tab 3 试听，务必为每个角色填写匹配对白语言的 `voice_sample_line`, recommended) / `agent_audio` (借用当前 Agent 已可用的语音/TTS MCP/Skill 在 Gate 2A 零 CU 预生成) / `local_file` / `local_tts`
+7. **Character Voice Strategy (`voice_provider`)**: `bootstrap_first` (Stage 2 棚录英文/中文样句并提前拉回 Tab ③ 试听，务必为每个角色填写匹配对白语言的 `voice_sample_line`, recommended) / `agent_audio` (借用当前 Agent 已可用的语音/TTS MCP/Skill 在 Gate 2A 零 CU 预生成) / `local_file` / `local_tts`
 8. **Key Story Climax / Reference Assets**: If known characters are involved, verify references or ask if user has official portraits
 
 After user confirms:
@@ -105,10 +110,10 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 
 | Layer | Local Source | Current Agent Capability (`agent_*`, 0 CU) | Built-in Engines (User Chooses) |
 | :--- | :--- | :--- | :--- |
-| **1. Character Voice / TTS** (`cast[].voice_provider`) | `local_file` | `agent_audio` (any TTS/voice MCP or skill available to the current agent) | `bootstrap_first` (Colab L4 Phase 0 studio) / `local_tts` / `none` |
+| **1. Character Voice / TTS** (`cast[].voice_provider`) | `local_file` | `agent_audio` (any TTS/voice MCP or skill available to the current agent) | `bootstrap_first` (Colab L4 Stage 2 studio) / `local_tts` / `none` |
 | **2. Cast Portraits** (`cast[].image_provider`) | `local_file` | `agent_image` (any image-generation tool/subagent/MCP available to the current agent) | `colab_image` |
 | **3. Keyframes / Transition Frames** (`shots[].image_provider`) | `local_file` | `agent_image` (any image-generation tool/subagent/MCP available to the current agent) | `colab_image` / `none` (`motion_extend` / `video_drive`) |
-| **4. Global / Segmented BGM** (`bgm_segments[].provider`) | `local_file` / `local_catalog` | `agent_audio` (any music/audio-generation MCP or skill available to the current agent) | `colab_acestep` (L4 Phase -1 ACE-Step 1.5) / `source_audio` / none |
+| **4. Global / Segmented BGM** (`bgm_segments[].provider`) | `local_file` / `local_catalog` | `agent_audio` (any music/audio-generation MCP or skill available to the current agent) | `colab_acestep` (L4 Stage 1 ACE-Step 1.5) / `source_audio` / none |
 | **5. Video Generation** (`shots[].video_provider`) | `local_clip` / `image_kenburns` | `agent_video` (any video-generation MCP or skill available to the current agent) | `colab_h3` (`ref2va`/`motion_extend`/`video_drive`) / `hyperframes` / `remotion` / `blender_3d` |
 
 ---
@@ -158,7 +163,7 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
    ```bash
    python <SKILL_DIR>/scripts/colab_cli_driver.py keepalive --session ff-job --interval 240 --pid-file works/<work_id>/keepalive.pid
    ```
-4. Bootstrap L4 in 3 fast steps via `colab exec -s ff-job` (using `H3_L4_MODELS` from `<SKILL_DIR>/scripts/remote_bootstrap.py`), then upload assets & `run_local.py` via `colab upload -s ff-job`, start `/content/ff_work/run_local.py`, and pull completed Phase 0 voices (`cast/<id>_voice.wav`) & shots (`shots/shot_XX/raw.mp4`) via `colab download -s ff-job`, refreshing `output/studio.html` (Tab 3).
+4. Bootstrap L4 in 3 fast steps via `colab exec -s ff-job` (using `H3_L4_MODELS` from `<SKILL_DIR>/scripts/remote_bootstrap.py`), then upload assets & `run_local.py` via `colab upload -s ff-job`, start `/content/ff_work/run_local.py`, and pull completed Stage 2 voices (`cast/<id>_voice.wav`) & Stage 3 shots (`shots/shot_XX/raw.mp4`) via `colab download -s ff-job`, refreshing `output/studio.html` (Tab ③).
 
 ### Backend B: Dual-MCP (`colab` MCP + `agy-colab-panel-sniper`, Official Proxy Direct)
 1. Call `agy-colab-panel-sniper` -> `colab_panel_overview` to record `start_cu`.
@@ -219,7 +224,7 @@ Whenever a work needs **cloud-generated** Stage 1 AI BGM (`bgm_segments[].provid
    - **If the user confirms all shots look good** → immediately release L4 and proceed to **Gate 4**.
    - **If the user asks for more review time** (e.g. "再等 5 分钟") → schedule a new timer for the requested duration and keep waiting.
    - **If the user flags specific shots with feedback** (e.g. `shot_06` 切人了) → update `storyboard.json` prompt/seed (and keyframe if needed) → run **warm hot-reroll** on the SAME live L4 runtime (**0s bootstrap, 0s model reload**):
-     - Dual-MCP: `upload --only shot_XX --config-only` (or omit `--config-only` if keyframe/audio changed; resets remote `state.json`, skips Phase 0 & untouched shots) → launch `run_local.py` → `sync`
+     - Dual-MCP: `upload --only shot_XX --config-only` (or omit `--config-only` if keyframe/audio changed; resets remote `state.json`, skips Stage 2 voices & untouched shots) → launch `run_local.py` → `sync`
      - `colab-cli`: `colab upload` updated `storyboard.json` & `job_config.json` → `colab exec` `run_local.py` → `colab download` updated `raw.mp4`
      - Refresh Tab 3 and **re-enter Gate 3.5** with a fresh 5-minute hot-review timer!
    - **If 5 minutes pass with no user reply** → the safety timer fires automatically → **immediately release L4** (preventing idle CU burn) and proceed to **Gate 4**.

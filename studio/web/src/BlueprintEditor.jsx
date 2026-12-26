@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import SectionHeader from './SectionHeader';
 import {
   AUDIO_GUIDE_MODE_LABELS,
   AUDIO_MODE_LABELS,
@@ -198,124 +199,138 @@ export default function BlueprintEditor({
         </div>
       </div>
 
-      {/* ==================== SIMPLE VIEW (Point 6: Clean & Beginner-Friendly) ==================== */}
+      {/* ==================== SIMPLE VIEW (Unified Plan B + [01] Badges) ==================== */}
       {complexity === 'simple' ? (
-        <div className="space-y-4">
-          {/* Compact Technical Config Card */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs">
-            <div className="font-semibold text-white">核心制片配置（改完在右侧顶部点「保存全部修改」）</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-slate-400 mb-1">画幅与分辨率</label>
-                <select
-                  value={matchedPreset ? matchedPreset.id : 'custom'}
-                  onChange={(e) => {
-                    const hit = RESOLUTION_PRESETS.find((p) => p.id === e.target.value);
-                    if (hit) mutate((d) => { d.resolution = { ...(d.resolution || { fps: 24 }), width: hit.width, height: hit.height }; });
-                  }}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                >
-                  {RESOLUTION_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                  {!matchedPreset && <option value="custom">自定义 ({res.width}×{res.height})</option>}
-                </select>
+        <div className="space-y-5">
+          {/* [01] Compact Technical Config */}
+          <section className="space-y-2.5">
+            <SectionHeader badge="01" title="核心制片配置" subtitle="改完在右侧顶部点「保存全部修改」" className="" />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1">画幅与分辨率</label>
+                  <select
+                    value={matchedPreset ? matchedPreset.id : 'custom'}
+                    onChange={(e) => {
+                      const hit = RESOLUTION_PRESETS.find((p) => p.id === e.target.value);
+                      if (hit) mutate((d) => { d.resolution = { ...(d.resolution || { fps: 24 }), width: hit.width, height: hit.height }; });
+                    }}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                  >
+                    {RESOLUTION_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    {!matchedPreset && <option value="custom">自定义 ({res.width}×{res.height})</option>}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">音频模式</label>
+                  <select
+                    value={audio.mode || 'native_h3'}
+                    onChange={(e) => mutate((d) => { d.audio = { ...audio, mode: e.target.value }; })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                  >
+                    {Object.entries(AUDIO_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">字幕方案</label>
+                  <select
+                    value={audio.subtitle_mode || (audio.subtitles === false ? 'none' : 'bilingual')}
+                    onChange={(e) => mutate((d) => {
+                      const val = e.target.value;
+                      d.audio = { ...audio, subtitle_mode: val, subtitles: val !== 'none' };
+                    })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                  >
+                    {Object.entries(SUBTITLE_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 pt-4 text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={repGate}
+                    onChange={(e) => mutate((d) => {
+                      d.render_options = { ...(d.render_options || {}), representative_gate: e.target.checked };
+                    })}
+                  />
+                  <span>先出 1 镜试看再批跑</span>
+                </label>
               </div>
-              <div>
-                <label className="block text-slate-400 mb-1">音频模式</label>
-                <select
-                  value={audio.mode || 'native_h3'}
-                  onChange={(e) => mutate((d) => { d.audio = { ...audio, mode: e.target.value }; })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                >
-                  {Object.entries(AUDIO_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-slate-400 mb-1">字幕方案</label>
-                <select
-                  value={audio.subtitle_mode || (audio.subtitles === false ? 'none' : 'bilingual')}
-                  onChange={(e) => mutate((d) => {
-                    const val = e.target.value;
-                    d.audio = { ...audio, subtitle_mode: val, subtitles: val !== 'none' };
-                  })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                >
-                  {Object.entries(SUBTITLE_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-              </div>
-              <label className="flex items-center gap-2 pt-4 text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={repGate}
-                  onChange={(e) => mutate((d) => {
-                    d.render_options = { ...(d.render_options || {}), representative_gate: e.target.checked };
-                  })}
-                />
-                <span>先出 1 镜试看再批跑</span>
-              </label>
             </div>
           </section>
 
-          {/* Compact Story & Style Summary */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-white">故事梗概与画风</span>
-              <button
-                type="button"
-                onClick={() => onOpenRegen({
-                  targetType: 'script',
-                  targetId: 'story_style',
-                  targetLabel: '故事梗概与画风',
-                  currentPrompt: `梗概：${draft.logline || ''}\n画风：${draft.style || ''}`,
-                  defaultMode: 'ai_revise',
-                })}
-                className="px-2 py-0.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 cursor-pointer"
-              >
-                ✨ AI 修订
-              </button>
+          {/* [02] Compact Story & Style Summary */}
+          <section className="space-y-2.5">
+            <SectionHeader
+              badge="02"
+              title="故事梗概与画风"
+              subtitle="剧情主线与视觉基调"
+              className=""
+              actions={
+                <button
+                  type="button"
+                  onClick={() => onOpenRegen({
+                    targetType: 'script',
+                    targetId: 'story_style',
+                    targetLabel: '故事梗概与画风',
+                    currentPrompt: `梗概：${draft.logline || ''}\n画风：${draft.style || ''}`,
+                    defaultMode: 'ai_revise',
+                  })}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
+                >
+                  ✨ AI 修订
+                </button>
+              }
+            />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2 text-xs">
+              <div className="text-slate-200 leading-relaxed"><strong className="text-slate-400">梗概：</strong>{draft.logline || '—'}</div>
+              <div className="text-slate-300 leading-relaxed"><strong className="text-slate-400">画风：</strong>{draft.style || '—'}</div>
+              {rhythm.pacing && (
+                <div className="text-slate-300"><strong className="text-slate-400">节奏：</strong>{rhythm.pacing}</div>
+              )}
             </div>
-            <div className="text-slate-200 leading-relaxed"><strong className="text-slate-400">梗概：</strong>{draft.logline || '—'}</div>
-            <div className="text-slate-300 leading-relaxed"><strong className="text-slate-400">画风：</strong>{draft.style || '—'}</div>
-            {rhythm.pacing && (
-              <div className="text-slate-300"><strong className="text-slate-400">节奏：</strong>{rhythm.pacing}</div>
-            )}
           </section>
 
-          {/* Compact Cast & BGM Strip */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2">
-              <div className="font-semibold text-white">角色列表（{cast.length} 位）</div>
-              <div className="flex flex-wrap gap-1.5">
-                {cast.length === 0 ? (
-                  <span className="text-slate-500">暂无角色</span>
+          {/* [03] Compact Cast & BGM Strip */}
+          <section className="space-y-2.5">
+            <SectionHeader badge="03" title="角色与配乐概览" subtitle={`${cast.length} 位角色 · ${bgmSegments.length} 段配乐`} className="" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2">
+                <div className="font-semibold text-white">角色列表（{cast.length} 位）</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {cast.length === 0 ? (
+                    <span className="text-slate-500">暂无角色</span>
+                  ) : (
+                    cast.map((c) => (
+                      <span key={c.id} className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-200">
+                        {c.name} · <span className="text-sky-300">{labelOf(VOICE_PROVIDER_LABELS, c.voice_provider)}</span>
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2">
+                <div className="font-semibold text-white">配乐规划（{bgmSegments.length} 段）</div>
+                {bgmSegments.length === 0 ? (
+                  <div className="text-slate-400">
+                    {audio.mode === 'source_audio' ? '保留参考片原音轨' : '无额外配乐（仅原生人声与音效）'}
+                  </div>
                 ) : (
-                  cast.map((c) => (
-                    <span key={c.id} className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-200">
-                      {c.name} · <span className="text-sky-300">{labelOf(VOICE_PROVIDER_LABELS, c.voice_provider)}</span>
-                    </span>
-                  ))
+                  <div className="flex flex-wrap gap-1.5">
+                    {bgmSegments.map((b) => (
+                      <span key={b.id} className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-emerald-300">
+                        {b.id} · {labelOf(BGM_PROVIDER_LABELS, b.provider)}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2">
-              <div className="font-semibold text-white">配乐规划（{bgmSegments.length} 段）</div>
-              {bgmSegments.length === 0 ? (
-                <div className="text-slate-400">
-                  {audio.mode === 'source_audio' ? '保留参考片原音轨' : '无额外配乐（仅原生人声与音效）'}
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {bgmSegments.map((b) => (
-                    <span key={b.id} className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-emerald-300">
-                      {b.id} · {labelOf(BGM_PROVIDER_LABELS, b.provider)}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          </section>
 
-          {/* Simple Shot Breakdown Table */}
-          <div className="rounded-2xl bg-[#131722] border border-slate-800 overflow-x-auto">
+          {/* [04] Simple Shot Breakdown Table */}
+          <section className="space-y-2.5">
+            <SectionHeader badge="04" title="分镜总览" subtitle={`共 ${shots.length} 镜`} className="" />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-900/90 text-slate-400">
                 <tr>
@@ -355,15 +370,17 @@ export default function BlueprintEditor({
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          </section>
         </div>
       ) : (
-        /* ==================== PRO DIRECTOR VIEW (Split Modules + Dual Add/AI Revise!) ==================== */
+        /* ==================== PRO DIRECTOR VIEW (Unified Plan B: Headers Outside Cards + [01] Badges) ==================== */
         <>
-          {/* MODULE 1: Technical Production Configuration ONLY (Point 3!) */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-white border-l-2 border-indigo-500 pl-2.5">一、制片技术配置（画幅、音画与渲染策略）</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+          {/* [01] Technical Production Configuration */}
+          <section className="space-y-3">
+            <SectionHeader badge="01" title="制片技术配置" subtitle="画幅、音画与渲染策略" className="" />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
               <div>
                 <label className="block text-slate-400 mb-1">作品标题</label>
                 <input
@@ -529,66 +546,79 @@ export default function BlueprintEditor({
                 </div>
               </div>
             )}
-          </section>
-
-          {/* MODULE 2: Story & Visual Style (Independent peer card! Point 3!) */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="text-sm font-semibold text-white border-l-2 border-indigo-500 pl-2.5">二、故事梗概与视觉画风定义</h2>
-              <button
-                type="button"
-                onClick={() => onOpenRegen({
-                  targetType: 'script',
-                  targetId: 'story_style',
-                  targetLabel: '故事梗概与视觉画风',
-                  currentPrompt: `梗概：${draft.logline || ''}\n画风：${draft.style || ''}`,
-                  defaultMode: 'ai_revise',
-                  placeholder: '例如：画风改成更硬核的暗黑赛博朋克，故事节奏更偏反转喜剧…',
-                })}
-                className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
-              >
-                ✨ 让 AI 修订梗概/画风
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1">故事梗概</label>
-                <textarea
-                  rows={3}
-                  value={draft.logline || ''}
-                  onChange={(e) => mutate((d) => { d.logline = e.target.value; })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 leading-relaxed"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-400 mb-1">视觉画风定义</label>
-                <textarea
-                  rows={3}
-                  value={draft.style || ''}
-                  onChange={(e) => mutate((d) => { d.style = e.target.value; })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 leading-relaxed"
-                />
-              </div>
             </div>
           </section>
 
-          {/* Optional: rea-video Reference & Traceability */}
+          {/* [02] Story & Visual Style */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="02"
+              title="故事梗概与视觉画风"
+              subtitle="剧情主线与画面基调"
+              className=""
+              actions={
+                <button
+                  type="button"
+                  onClick={() => onOpenRegen({
+                    targetType: 'script',
+                    targetId: 'story_style',
+                    targetLabel: '故事梗概与视觉画风',
+                    currentPrompt: `梗概：${draft.logline || ''}\n画风：${draft.style || ''}`,
+                    defaultMode: 'ai_revise',
+                    placeholder: '例如：画风改成更硬核的暗黑赛博朋克，故事节奏更偏反转喜剧…',
+                  })}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
+                >
+                  ✨ 让 AI 修订梗概/画风
+                </button>
+              }
+            />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+                <div>
+                  <label className="block text-slate-400 mb-1">故事梗概</label>
+                  <textarea
+                    rows={3}
+                    value={draft.logline || ''}
+                    onChange={(e) => mutate((d) => { d.logline = e.target.value; })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 leading-relaxed"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">视觉画风定义</label>
+                  <textarea
+                    rows={3}
+                    value={draft.style || ''}
+                    onChange={(e) => mutate((d) => { d.style = e.target.value; })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 leading-relaxed"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Optional [REF]: rea-video Reference & Traceability */}
           {(draft.remake?.rea_dir || reference) && (
-            <section id="rea-reference" className="rounded-2xl bg-[#131722] border border-violet-500/40 p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="text-sm font-semibold text-violet-300 border-l-2 border-violet-500 pl-2.5">
-                  参考片 / rea-video 溯源与原片对照（检查模仿还原度）
-                </h2>
-                {reference?.video_md_preview && (
-                  <button
-                    type="button"
-                    onClick={() => setShowRefMd((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-violet-600/20 hover:bg-violet-600/35 text-violet-200 border border-violet-500/30 text-xs cursor-pointer"
-                  >
-                    {showRefMd ? '收起原始拆解摘要' : '查看原始 rea-video 拆解摘要'}
-                  </button>
-                )}
-              </div>
+            <section id="rea-reference" className="space-y-3">
+              <SectionHeader
+                badge="REF"
+                tone="violet"
+                title="参考片与 rea-video 溯源"
+                subtitle="原片帧对照与改编说明"
+                className=""
+                actions={
+                  reference?.video_md_preview && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRefMd((v) => !v)}
+                      className="px-2.5 py-1 rounded-lg bg-violet-600/20 hover:bg-violet-600/35 text-violet-200 border border-violet-500/30 text-xs cursor-pointer"
+                    >
+                      {showRefMd ? '收起原始拆解摘要' : '查看原始 rea-video 拆解摘要'}
+                    </button>
+                  )
+                }
+              />
+              <div className="rounded-2xl bg-[#131722] border border-violet-500/40 p-5 space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div>
                   <label className="block text-slate-400 mb-1">原始 rea-video 输出目录</label>
@@ -626,33 +656,40 @@ export default function BlueprintEditor({
                   {reference.video_md_preview}
                 </pre>
               )}
+              </div>
             </section>
           )}
 
-          {/* MODULE 3: Rhythm & Moments (Peer card + Manual Hard Add vs AI Revise! Point 4!) */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="text-sm font-semibold text-white border-l-2 border-indigo-500 pl-2.5">三、节奏曲线与高光时刻（Moments）</h2>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenRegen({
-                    targetType: 'rhythm',
-                    targetId: 'rhythm_moments',
-                    targetLabel: '节奏曲线与高光锚点',
-                    currentPrompt: JSON.stringify({ rhythm, moments }, null, 2),
-                    defaultMode: 'ai_revise',
-                    placeholder: '例如：在第 3 镜高潮前加一个 0.5 秒的静默反差停顿，并在结尾加一个金句高光锚点…',
-                  })}
-                  className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
-                >
-                  ✨ 让 AI 修订高光/节奏
-                </button>
-                <button type="button" onClick={addMoment} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
-                  + 手动添加高光锚点
-                </button>
-              </div>
-            </div>
+          {/* [03] Rhythm & Moments */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="03"
+              title="节奏曲线与高光时刻"
+              subtitle="镜头时长分布与情绪锚点"
+              className=""
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenRegen({
+                      targetType: 'rhythm',
+                      targetId: 'rhythm_moments',
+                      targetLabel: '节奏曲线与高光锚点',
+                      currentPrompt: JSON.stringify({ rhythm, moments }, null, 2),
+                      defaultMode: 'ai_revise',
+                      placeholder: '例如：在第 3 镜高潮前加一个 0.5 秒的静默反差停顿，并在结尾加一个金句高光锚点…',
+                    })}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
+                  >
+                    ✨ 让 AI 修订高光/节奏
+                  </button>
+                  <button type="button" onClick={addMoment} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    + 手动添加高光锚点
+                  </button>
+                </>
+              }
+            />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div className="md:col-span-2">
                 <label className="block text-slate-400 mb-1">整体节奏规划</label>
@@ -713,32 +750,39 @@ export default function BlueprintEditor({
                 ))}
               </div>
             )}
+            </div>
           </section>
 
-          {/* MODULE 4: Cast & Voice Strategy Table */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="text-sm font-semibold text-white border-l-2 border-indigo-500 pl-2.5">四、角色定妆与定音方案</h2>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenRegen({
-                    targetType: 'cast_image',
-                    targetId: 'cast_all',
-                    targetLabel: '角色设定与阵容',
-                    currentPrompt: JSON.stringify(cast, null, 2),
-                    defaultMode: 'ai_revise',
-                    placeholder: '例如：新增一个搞笑配角，或把主角服装改成更醒目的红色外套…',
-                  })}
-                  className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
-                >
-                  ✨ 让 AI 修订角色
-                </button>
-                <button type="button" onClick={addCast} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
-                  + 手动新增角色
-                </button>
-              </div>
-            </div>
+          {/* [04] Cast & Voice Strategy */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="04"
+              title="角色定妆与定音方案"
+              subtitle="外貌设定与声线绑定"
+              className=""
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenRegen({
+                      targetType: 'cast_image',
+                      targetId: 'cast_all',
+                      targetLabel: '角色设定与阵容',
+                      currentPrompt: JSON.stringify(cast, null, 2),
+                      defaultMode: 'ai_revise',
+                      placeholder: '例如：新增一个搞笑配角，或把主角服装改成更醒目的红色外套…',
+                    })}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
+                  >
+                    ✨ 让 AI 修订角色
+                  </button>
+                  <button type="button" onClick={addCast} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    + 手动新增角色
+                  </button>
+                </>
+              }
+            />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-3">
             {cast.length === 0 ? (
               <div className="text-xs text-slate-500 py-3">暂无角色定义，可点击右上角手动新增或让 AI 补全。</div>
             ) : (
@@ -803,32 +847,39 @@ export default function BlueprintEditor({
                 ))}
               </div>
             )}
+            </div>
           </section>
 
-          {/* MODULE 5: Segmented BGM Plan */}
-          <section className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="text-sm font-semibold text-white border-l-2 border-indigo-500 pl-2.5">五、配乐（BGM）分段规划</h2>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenRegen({
-                    targetType: 'bgm',
-                    targetId: 'bgm_all',
-                    targetLabel: '整体配乐规划',
-                    currentPrompt: JSON.stringify(bgmSegments, null, 2),
-                    defaultMode: 'ai_revise',
-                    placeholder: '例如：前半段用紧张悬疑电子乐，后半段反转时切欢快圣诞爵士乐…',
-                  })}
-                  className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
-                >
-                  ✨ 让 AI 修订配乐
-                </button>
-                <button type="button" onClick={addBgm} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
-                  + 手动新增配乐段
-                </button>
-              </div>
-            </div>
+          {/* [05] Segmented BGM Plan */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="05"
+              title="配乐分段规划"
+              subtitle="全局或分段 BGM 策略"
+              className=""
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenRegen({
+                      targetType: 'bgm',
+                      targetId: 'bgm_all',
+                      targetLabel: '整体配乐规划',
+                      currentPrompt: JSON.stringify(bgmSegments, null, 2),
+                      defaultMode: 'ai_revise',
+                      placeholder: '例如：前半段用紧张悬疑电子乐，后半段反转时切欢快圣诞爵士乐…',
+                    })}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
+                  >
+                    ✨ 让 AI 修订配乐
+                  </button>
+                  <button type="button" onClick={addBgm} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    + 手动新增配乐段
+                  </button>
+                </>
+              }
+            />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-3">
             {bgmSegments.length === 0 ? (
               <div className="text-xs text-slate-400 bg-slate-900/60 border border-slate-800 rounded-xl px-3.5 py-2.5">
                 当前未配置额外背景音乐（仅使用视频原生人声与环境音效，或在上方选择「保留参考片原音轨」）。
@@ -889,34 +940,38 @@ export default function BlueprintEditor({
                 ))}
               </div>
             )}
+            </div>
           </section>
 
-          {/* MODULE 6: Director-Grade Detailed Shot Cards */}
+          {/* [06] Director-Grade Detailed Shot Cards */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="text-sm font-semibold text-white border-l-2 border-indigo-500 pl-2.5">
-                六、导演级分镜明细（共 {shots.length} 镜）
-              </h2>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenRegen({
-                    targetType: 'script',
-                    targetId: 'shots_plan',
-                    targetLabel: '分镜编排结构',
-                    currentPrompt: shots.map((s) => `${s.id} (${s.duration_sec}s): ${s.title}`).join('\n'),
-                    defaultMode: 'ai_revise',
-                    placeholder: '例如：把第 3 镜拆成两个镜头，或者在最后加一个 5 秒的反转彩蛋镜…',
-                  })}
-                  className="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
-                >
-                  ✨ 让 AI 调整分镜
-                </button>
-                <button type="button" onClick={addShot} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
-                  + 手动新增分镜
-                </button>
-              </div>
-            </div>
+            <SectionHeader
+              badge="06"
+              title="导演级分镜明细"
+              subtitle={`共 ${shots.length} 镜`}
+              className=""
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenRegen({
+                      targetType: 'script',
+                      targetId: 'shots_plan',
+                      targetLabel: '分镜编排结构',
+                      currentPrompt: shots.map((s) => `${s.id} (${s.duration_sec}s): ${s.title}`).join('\n'),
+                      defaultMode: 'ai_revise',
+                      placeholder: '例如：把第 3 镜拆成两个镜头，或者在最后加一个 5 秒的反转彩蛋镜…',
+                    })}
+                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-xs text-indigo-300 border border-indigo-500/30 cursor-pointer"
+                  >
+                    ✨ 让 AI 调整分镜
+                  </button>
+                  <button type="button" onClick={addShot} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    + 手动新增分镜
+                  </button>
+                </>
+              }
+            />
 
             <div className="space-y-3">
               {shots.map((s, idx) => {

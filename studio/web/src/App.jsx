@@ -3,6 +3,7 @@ import BlueprintEditor from './BlueprintEditor';
 import LeftSidebar from './LeftSidebar';
 import RegenerateModal from './RegenerateModal';
 import RevisionSidebar from './RevisionSidebar';
+import SectionHeader from './SectionHeader';
 import TimelineView from './TimelineView';
 import {
   AUDIO_GUIDE_MODE_LABELS,
@@ -755,9 +756,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
             <div className="space-y-6">
               {(sb.cast || []).length > 0 && (
                 <section>
-                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">
-                    Step 2A｜角色定妆与定音方案（随时可切换声音方案或试听）
-                  </h2>
+                  <SectionHeader badge="01" title="角色定妆与定音" subtitle="随时可切换声音方案或试听" />
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {sb.cast.map((c, cIdx) => {
                       const hasVoice = Boolean(assets.cast_voices[c.id]);
@@ -843,11 +842,9 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                 </section>
               )}
 
-              {/* Step 2B: BGM Pre-flight Status (Explicitly states when BGM is cloud-stage or none!) */}
+              {/* [02] BGM Pre-flight Status */}
               <section id="bgm-section">
-                <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-emerald-500 pl-2.5 mb-3">
-                  Step 2B｜背景音乐（BGM）定调与阶段状态
-                </h2>
+                <SectionHeader badge="02" tone="emerald" title="背景音乐定调" subtitle="查看 BGM 预生成或云端渲染状态" />
                 {sb.audio?.mode === 'source_audio' ? (
                   <div className="rounded-xl bg-[#131722] border border-slate-800 p-4 text-xs text-slate-300">
                     当前为「保留参考片原音轨」模式，此阶段无需额外生成 BGM（后期将自动混入原片背景音乐与模型音效）。
@@ -897,33 +894,35 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                 )}
               </section>
 
-              {/* Step 2C: Shot Keyframes (Start + Optional End Frame + Optional Audio Guide!) */}
+              {/* [03] Shot Keyframes & Audio Guide */}
               <section>
-                <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5">
-                    Step 2C｜逐镜关键帧审图（支持首帧 + 可选收势/转场尾帧 + MV 音频驱动）
-                  </h2>
-                  {(sb.audio?.mode === 'source_audio' || assets.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        title="只切分已开启音频驱动的镜头，未开启的空镜会跳过"
-                        onClick={() => triggerSliceAudioGuides(false)}
-                        className="px-3 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/45 text-fuchsia-200 border border-fuchsia-500/40 text-xs cursor-pointer"
-                      >
-                        ✂️ 仅拆分已开启的镜头
-                      </button>
-                      <button
-                        type="button"
-                        title="自动为全片所有分镜开启音频驱动并切分 24kHz WAV"
-                        onClick={() => triggerSliceAudioGuides(true)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs cursor-pointer"
-                      >
-                        ⚡ 全部开启并拆分
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <SectionHeader
+                  badge="03"
+                  title="逐镜关键帧与音频驱动"
+                  subtitle="审阅首帧、可选尾帧锁与 MV 切片"
+                  actions={
+                    (sb.audio?.mode === 'source_audio' || assets.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && (
+                      <>
+                        <button
+                          type="button"
+                          title="只切分已开启音频驱动的镜头，未开启的空镜会跳过"
+                          onClick={() => triggerSliceAudioGuides(false)}
+                          className="px-3 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/45 text-fuchsia-200 border border-fuchsia-500/40 text-xs cursor-pointer"
+                        >
+                          ✂️ 仅拆分已开启的镜头
+                        </button>
+                        <button
+                          type="button"
+                          title="自动为全片所有分镜开启音频驱动并切分 24kHz WAV"
+                          onClick={() => triggerSliceAudioGuides(true)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs cursor-pointer"
+                        >
+                          ⚡ 全部开启并拆分
+                        </button>
+                      </>
+                    )
+                  }
+                />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {shots.map((s, sIdx) => {
                     const nextShot = shots[sIdx + 1];
@@ -1058,7 +1057,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
 
               {(sb.bgm_segments || []).length > 0 && (
                 <section>
-                  <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">阶段 1｜BGM 实时试听</h2>
+                  <SectionHeader badge="01" tone="emerald" title="背景音乐实时试听" subtitle="BGM 生成进度与试听" />
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {sb.bgm_segments.map((b) => (
                       <div key={b.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3 space-y-2">
@@ -1090,7 +1089,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
 
           {(sb.cast || []).length > 0 && (
             <section>
-              <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">阶段 2｜角色声纹锚点试听</h2>
+              <SectionHeader badge="02" title="角色声纹锚点试听" subtitle="棚录锁音实时回传" />
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {sb.cast.map((c) => (
                   <div key={c.id} className="rounded-xl bg-[#131722] border border-slate-800 p-3 space-y-2">
@@ -1120,7 +1119,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
           )}
 
           <section>
-            <h2 className="text-sm font-semibold text-slate-300 border-l-2 border-indigo-500 pl-2.5 mb-3">阶段 3｜分镜渲染进度与实时预览</h2>
+            <SectionHeader badge="03" title="分镜视频实时预览" subtitle="逐镜渲染进度与单镜重抽" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {shots.map((s) => {
                 const sst = st?.shots?.[s.id] || {};
