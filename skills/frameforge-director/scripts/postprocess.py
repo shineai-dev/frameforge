@@ -153,12 +153,18 @@ def build_subtitle_cues(
     shot_clips: dict[str, Path] | None = None,
     align_mode: str = "script",
     whisper_model: str = "small",
+    source_audio_path: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Build absolute-timed subtitle cues from shot-level timed arrays or single-string subtitles."""
+    """Build absolute-timed subtitle cues from shot-level timed arrays or single-string subtitles.
+
+    When align_mode == 'whisper' and source_audio_path is provided (audio.mode == 'source_audio', e.g. MV),
+    aligns all cues in a single pass against the full source audio track rather than silent/SFX-only shot clips.
+    """
     if mode == "none":
         return []
     shot_map = {s["id"]: s for s in shots}
     use_whisper = align_mode == "whisper" and whisper_available()
+    use_full_source_whisper = bool(use_whisper and source_audio_path and source_audio_path.is_file())
     cues: list[dict[str, Any]] = []
     for item in timeline:
         sid = item["id"]
@@ -199,7 +205,7 @@ def build_subtitle_cues(
                     top, bottom = "", lines[0]
                 shot_cues.append({"start": t0, "end": t1, "top": top, "bottom": bottom, "style": "Default"})
 
-        if use_whisper and shot_cues and shot_clips and sid in shot_clips:
+        if use_whisper and not use_full_source_whisper and shot_cues and shot_clips and sid in shot_clips:
             shot_cues = align_shot_cues(
                 shot_clips[sid],
                 shot_start=t0,
@@ -208,6 +214,16 @@ def build_subtitle_cues(
                 model_size=whisper_model,
             )
         cues.extend(shot_cues)
+
+    if use_full_source_whisper and cues and source_audio_path:
+        total_dur = max(float(item["end_sec"]) for item in timeline) if timeline else 0.1
+        cues = align_shot_cues(
+            source_audio_path,
+            shot_start=0.0,
+            shot_dur=max(0.1, total_dur),
+            shot_cues=cues,
+            model_size=whisper_model,
+        )
     return cues
 
 
@@ -686,6 +702,14 @@ def postprocess_work(
     sub_mode = resolve_subtitle_mode(sb, subtitle_mode_override)
     align_mode = align_override or audio_cfg.get("subtitle_align", "script")
     w_model = whisper_model_override or audio_cfg.get("whisper_model", "small")
+    source_audio_path: Path | None = None
+    if audio_cfg.get("mode") == "source_audio" and audio_cfg.get("source_file"):
+        cand_src = Path(audio_cfg["source_file"])
+        if not cand_src.is_absolute():
+            cand_src = work_dir / cand_src
+        if cand_src.is_file():
+            source_audio_path = cand_src
+
     cues = build_subtitle_cues(
         timeline,
         sb["shots"],
@@ -693,6 +717,7 @@ def postprocess_work(
         shot_clips=shot_clips,
         align_mode=align_mode,
         whisper_model=w_model,
+        source_audio_path=source_audio_path,
     )
 
     final_mp4 = out_dir / "final.mp4"

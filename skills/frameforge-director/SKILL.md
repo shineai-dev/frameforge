@@ -119,6 +119,7 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 - Generate or ingest cast portraits into `works/<work_id>/cast/<id>.jpg`.
 - **Pre-boot Voice (`local_file` / `local_tts` / `agent_audio`)**: place or generate audio samples in `works/<work_id>/cast/<id>_voice.wav`.
 - **Pre-boot BGM (`local_file` / `local_catalog` / `agent_audio`)**: resolve or invoke the user's chosen local audio MCP/Skill available in the current agent session to save `works/<work_id>/bgm/<seg_id>.wav` (or `.mp3`) at **0 CU**.
+- **Commercial Image-Gen Copyright Timeout Pitfall (`agent_image`)**: When invoking external commercial image-generation MCPs/tools, prompts containing well-known copyrighted IP names may trigger silent UI policy blocks and stall until a ~3-minute timeout. On the first timeout, immediately inspect for copyrighted IP keywords and offer the user two choices: (a) switch to an original inspired/redesigned visual variant, or (b) switch to built-in `colab_image`. For large batches (10+ keyframes), prefer resumable CLI batch execution over sequential UI calls.
 - Refresh `output/studio.html` (`--tab storyboard`, and Tab 3 if BGM/voice audio was pre-generated) and **get explicit user approval of cast portraits, pre-boot voices, and pre-boot BGM BEFORE moving to Gate 2B / booting Colab L4**.
 
 ---
@@ -201,7 +202,7 @@ Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provi
    - **If 2 minutes pass with no reply or user approves** → proceed to Step 5 (batch-rendering remaining shots; resume automatically skips the approved representative shot).
    - **If user flags issues** → adjust prompt/style/seed/keyframe on the warm L4, hot-reroll ONLY `<rep_shot>`, and re-enter Gate 3.3.
 5. **Phase 1 Remaining Video Shots (`--phase shots`)**:
-   - Run `upload --phase shots` (reusing all approved `bgm/*.wav`, `cast/*_voice.wav`, and the approved representative shot), launch `run_local.py`, and run `sync` to pull every completed shot live into Studio Tab 3 & the Multi-Track Timeline (where the user can immediately play all rendered shots back-to-back without waiting for FFmpeg).
+   - Run `upload --phase shots --config-only` (assets are already on Colab from Gate 3.3, so `--config-only` finishes in <2s instead of re-uploading 20+ MB of keyframes; omit `--config-only` only if new images/audio were added), launch `run_local.py`, and run `sync` to pull every completed shot live into Studio Tab 3 & the Multi-Track Timeline (where the user can immediately play all rendered shots back-to-back without waiting for FFmpeg).
 
 ---
 
@@ -214,7 +215,7 @@ Whenever a work needs **cloud-generated** Phase -1 AI BGM (`bgm_segments[].provi
    - **If the user confirms all shots look good** → immediately release L4 and proceed to **Gate 4**.
    - **If the user asks for more review time** (e.g. "再等 5 分钟") → schedule a new timer for the requested duration and keep waiting.
    - **If the user flags specific shots with feedback** (e.g. `shot_06` 切人了) → update `storyboard.json` prompt/seed (and keyframe if needed) → run **warm hot-reroll** on the SAME live L4 runtime (**0s bootstrap, 0s model reload**):
-     - Dual-MCP: `upload --only shot_XX` (resets remote `state.json`, skips Phase 0 & untouched shots) → launch `run_local.py` → `sync`
+     - Dual-MCP: `upload --only shot_XX --config-only` (or omit `--config-only` if keyframe/audio changed; resets remote `state.json`, skips Phase 0 & untouched shots) → launch `run_local.py` → `sync`
      - `colab-cli`: `colab upload` updated `storyboard.json` & `job_config.json` → `colab exec` `run_local.py` → `colab download` updated `raw.mp4`
      - Refresh Tab 3 and **re-enter Gate 3.5** with a fresh 5-minute hot-review timer!
    - **If 5 minutes pass with no user reply** → the safety timer fires automatically → **immediately release L4** (preventing idle CU burn) and proceed to **Gate 4**.

@@ -139,7 +139,7 @@ except Exception as e:
 '''.lstrip()
 
 REMOTE_RUNNER_TEMPLATE = r'''
-import copy, json, random, shutil, subprocess, sys, time, urllib.request
+import copy, json, random, shutil, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 WORK = Path("/content/ff_work")
@@ -236,6 +236,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
             "class_type": "MiniMaxH3AddGuide",
             "inputs": {
                 "positive": ["7", 0],
+                "latent": ["7", 1],
                 "vae": ["3", 0],
                 "image": ["95", 0],
                 "frame_idx": -1,
@@ -253,7 +254,11 @@ def run_comfy_prompt(wf):
         data=json.dumps({"prompt": wf}).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
-    pid = json.loads(urllib.request.urlopen(req, timeout=60).read())["prompt_id"]
+    try:
+        pid = json.loads(urllib.request.urlopen(req, timeout=60).read())["prompt_id"]
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise RuntimeError(f"ComfyUI HTTP {e.code} on /prompt: {err_body[:2000]}") from e
     while True:
         time.sleep(6)
         h = json.loads(urllib.request.urlopen(f"http://127.0.0.1:8188/history/{pid}", timeout=30).read())
@@ -490,6 +495,7 @@ def upload_job(
     phase: str = "all",
     only_bgm: list[str] | None = None,
     only_voices: list[str] | None = None,
+    config_only: bool = False,
 ) -> dict[str, Any]:
     sb_path = work_dir / "storyboard.json"
     sb = json.loads(sb_path.read_text(encoding="utf-8"))
@@ -507,64 +513,65 @@ def upload_job(
     only_v_set = set(only_voices or [])
     only_b_set = set(only_bgm or [])
 
-    for seg in sb.get("bgm_segments", []):
-        sid = seg["id"]
-        if seg.get("provider") == "colab_acestep" and sid not in only_b_set and not force:
-            bp = work_dir / "bgm" / f"{sid}.wav"
-            if bp.is_file():
-                brp = f"content/ff_work/bgm/{sid}.wav"
-                proxy_upload_bytes(base, token, brp, bp.read_bytes())
-                uploaded.append(brp)
+    if not config_only:
+        for seg in sb.get("bgm_segments", []):
+            sid = seg["id"]
+            if seg.get("provider") == "colab_acestep" and sid not in only_b_set and not force:
+                bp = work_dir / "bgm" / f"{sid}.wav"
+                if bp.is_file():
+                    brp = f"content/ff_work/bgm/{sid}.wav"
+                    proxy_upload_bytes(base, token, brp, bp.read_bytes())
+                    uploaded.append(brp)
 
-    for c in sb.get("cast", []):
-        if c.get("image_path"):
-            lp = work_dir / c["image_path"]
-            if lp.is_file():
-                rp = f"content/ComfyUI/input/{c['id']}.jpg"
-                proxy_upload_bytes(base, token, rp, lp.read_bytes())
-                uploaded.append(rp)
-        # Upload pre-existing cast voice anchor (skip if hot-rerolling this voice)
-        vrel = c.get("voice_path") or f"cast/{c['id']}_voice.wav"
-        vp = work_dir / vrel
-        if c.get("voice_provider", "bootstrap_first") != "none" and c["id"] not in only_v_set and vp.is_file():
-            vrp = f"content/ComfyUI/input/{c['id']}_voice.wav"
-            proxy_upload_bytes(base, token, vrp, vp.read_bytes())
-            uploaded.append(vrp)
+        for c in sb.get("cast", []):
+            if c.get("image_path"):
+                lp = work_dir / c["image_path"]
+                if lp.is_file():
+                    rp = f"content/ComfyUI/input/{c['id']}.jpg"
+                    proxy_upload_bytes(base, token, rp, lp.read_bytes())
+                    uploaded.append(rp)
+            # Upload pre-existing cast voice anchor (skip if hot-rerolling this voice)
+            vrel = c.get("voice_path") or f"cast/{c['id']}_voice.wav"
+            vp = work_dir / vrel
+            if c.get("voice_provider", "bootstrap_first") != "none" and c["id"] not in only_v_set and vp.is_file():
+                vrp = f"content/ComfyUI/input/{c['id']}_voice.wav"
+                proxy_upload_bytes(base, token, vrp, vp.read_bytes())
+                uploaded.append(vrp)
 
-    for idx, shot in enumerate(sb["shots"]):
-        sid = shot["id"]
-        if shot.get("keyframe_start"):
-            lp = work_dir / shot["keyframe_start"]
-            if lp.is_file():
-                rp = f"content/ComfyUI/input/{sid}_kf.jpg"
-                proxy_upload_bytes(base, token, rp, lp.read_bytes())
-                uploaded.append(rp)
-        if shot.get("keyframe_end"):
-            lep = work_dir / shot["keyframe_end"]
-            if lep.is_file():
-                rp_end = f"content/ComfyUI/input/{sid}_kf_end.jpg"
-                proxy_upload_bytes(base, token, rp_end, lep.read_bytes())
-                uploaded.append(rp_end)
-        if shot.get("drive_video"):
-            dp = work_dir / shot["drive_video"]
-            if dp.is_file():
-                drp = f"content/ComfyUI/input/{sid}_drive.mp4"
-                proxy_upload_bytes(base, token, drp, dp.read_bytes())
-                uploaded.append(drp)
-        # For single-shot reroll on motion_extend, upload previous shot's tail frame if available locally
-        if only_shots and sid in only_shots and shot.get("h3_mode") == "motion_extend" and idx > 0:
-            prev_sid = sb["shots"][idx - 1]["id"]
-            prev_mp4 = work_dir / "shots" / prev_sid / "raw.mp4"
-            if prev_mp4.is_file():
-                tail_local = work_dir / "shots" / sid / "prev_tail.jpg"
-                tail_local.parent.mkdir(parents=True, exist_ok=True)
-                subprocess.run(
-                    ["ffmpeg", "-y", "-sseof", "-0.15", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(tail_local)],
-                    check=True, capture_output=True,
-                )
-                rp = f"content/ComfyUI/input/{sid}_prev_tail.jpg"
-                proxy_upload_bytes(base, token, rp, tail_local.read_bytes())
-                uploaded.append(rp)
+        for idx, shot in enumerate(sb["shots"]):
+            sid = shot["id"]
+            if shot.get("keyframe_start"):
+                lp = work_dir / shot["keyframe_start"]
+                if lp.is_file():
+                    rp = f"content/ComfyUI/input/{sid}_kf.jpg"
+                    proxy_upload_bytes(base, token, rp, lp.read_bytes())
+                    uploaded.append(rp)
+            if shot.get("keyframe_end"):
+                lep = work_dir / shot["keyframe_end"]
+                if lep.is_file():
+                    rp_end = f"content/ComfyUI/input/{sid}_kf_end.jpg"
+                    proxy_upload_bytes(base, token, rp_end, lep.read_bytes())
+                    uploaded.append(rp_end)
+            if shot.get("drive_video"):
+                dp = work_dir / shot["drive_video"]
+                if dp.is_file():
+                    drp = f"content/ComfyUI/input/{sid}_drive.mp4"
+                    proxy_upload_bytes(base, token, drp, dp.read_bytes())
+                    uploaded.append(drp)
+            # For single-shot reroll on motion_extend, upload previous shot's tail frame if available locally
+            if only_shots and sid in only_shots and shot.get("h3_mode") == "motion_extend" and idx > 0:
+                prev_sid = sb["shots"][idx - 1]["id"]
+                prev_mp4 = work_dir / "shots" / prev_sid / "raw.mp4"
+                if prev_mp4.is_file():
+                    tail_local = work_dir / "shots" / sid / "prev_tail.jpg"
+                    tail_local.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-sseof", "-0.15", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(tail_local)],
+                        check=True, capture_output=True,
+                    )
+                    rp = f"content/ComfyUI/input/{sid}_prev_tail.jpg"
+                    proxy_upload_bytes(base, token, rp, tail_local.read_bytes())
+                    uploaded.append(rp)
 
     skips = compute_resume_skips(work_dir, sb, force=force or bool(only_shots))
     job_cfg = {
@@ -591,7 +598,7 @@ def upload_job(
 
     print(
         f"[OK] Uploaded {len(uploaded)} files to Colab runtime "
-        f"(phase={phase}, skip_resume={skips}, only={only_shots or []}, only_bgm={only_bgm or []}, only_voices={only_voices or []})"
+        f"(phase={phase}, config_only={config_only}, skip_resume={skips}, only={only_shots or []}, only_bgm={only_bgm or []}, only_voices={only_voices or []})"
     )
     return {"uploaded": uploaded, "job_config": job_cfg}
 
@@ -706,6 +713,11 @@ def main() -> int:
     p_up.add_argument("--only-voice", nargs="*", default=None)
     p_up.add_argument("--force", action="store_true")
     p_up.add_argument("--seed", type=int, default=None)
+    p_up.add_argument(
+        "--config-only",
+        action="store_true",
+        help="Skip re-uploading images/voices/BGM/drive videos already on Colab; only upload storyboard, workflows, job_config, and runner scripts (<2s).",
+    )
 
     p_sync = sub.add_parser("sync", help="Poll remote state.json, download shots, and refresh studio.html")
     p_sync.add_argument("--work", required=True)
@@ -725,6 +737,7 @@ def main() -> int:
             phase=args.phase,
             only_bgm=args.only_bgm,
             only_voices=args.only_voice,
+            config_only=args.config_only,
         )
         return 0
     if args.cmd == "sync":

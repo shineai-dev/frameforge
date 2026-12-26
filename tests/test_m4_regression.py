@@ -265,6 +265,119 @@ class TestM4Regression(unittest.TestCase):
         self.assertEqual(wf["ra1"]["inputs"]["audio"], "niulai_voice.wav")
         self.assertEqual(wf["7"]["inputs"]["ref_audios.ref_audio_1"], ["ra1", 0])
 
+    def test_remote_runner_add_guide_latent_and_http400_logging(self) -> None:
+        import official_proxy_runner as opr
+
+        # Extract build_wf from REMOTE_RUNNER_TEMPLATE and execute it with real templates
+        tpl_src = opr.REMOTE_RUNNER_TEMPLATE
+        self.assertIn("except urllib.error.HTTPError as e:", tpl_src)
+        self.assertIn("ComfyUI HTTP {e.code} on /prompt", tpl_src)
+
+        wf_ref_tpl = json.loads((SKILL_DIR / "references" / "h3_ref2va.json").read_text(encoding="utf-8"))
+        wf_ext_tpl = json.loads((SKILL_DIR / "references" / "h3_motion_extend.json").read_text(encoding="utf-8"))
+        start_marker = "def build_wf("
+        end_marker = "\ncast_map ="
+        fn_src = tpl_src[tpl_src.index(start_marker):tpl_src.index(end_marker)]
+        ns = {
+            "copy": __import__("copy"),
+            "random": __import__("random"),
+            "wf_ref_tpl": wf_ref_tpl,
+            "wf_ext_tpl": wf_ext_tpl,
+            "override_seed": 42,
+            "only_shots": [],
+            "sb": {"work_id": "test-add-guide"},
+        }
+        exec(fn_src, ns)  # noqa: S102
+        shot = {"id": "shot_07", "h3_mode": "ref2va", "duration_sec": 6, "prompt": "end lock test"}
+        wf, seed = ns["build_wf"](shot, "shot_07_kf.jpg", ["hero.jpg"], ["hero_voice.wav"], last_frame="shot_07_kf_end.jpg")
+        self.assertEqual(seed, 42)
+        self.assertIn("96", wf)
+        self.assertEqual(wf["96"]["class_type"], "MiniMaxH3AddGuide")
+        g_in = wf["96"]["inputs"]
+        self.assertEqual(g_in["positive"], ["7", 0])
+        self.assertEqual(g_in["latent"], ["7", 1])
+        self.assertEqual(g_in["vae"], ["3", 0])
+        self.assertEqual(g_in["image"], ["95", 0])
+        self.assertEqual(g_in["frame_idx"], -1)
+        self.assertEqual(wf["54"]["inputs"]["positive"], ["96", 0])
+
+    def test_upload_job_config_only_skips_media_assets(self) -> None:
+        from unittest.mock import patch
+        import official_proxy_runner as opr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "cfg_only_work"
+            (work / "cast").mkdir(parents=True)
+            (work / "shots" / "shot_01").mkdir(parents=True)
+            (work / "cast" / "hero.jpg").write_bytes(b"img")
+            (work / "shots" / "shot_01" / "keyframe_start.jpg").write_bytes(b"kf")
+            (work / "shots" / "shot_01" / "keyframe_end.jpg").write_bytes(b"kfe")
+            sb = {
+                "version": "1.0",
+                "work_id": "cfg-only-work",
+                "title": "Config Only Test",
+                "resolution": {"width": 1280, "height": 720, "fps": 24},
+                "audio": {"mode": "native_h3"},
+                "cast": [{"id": "hero", "name": "Hero", "image_path": "cast/hero.jpg"}],
+                "shots": [{
+                    "id": "shot_01",
+                    "duration_sec": 6,
+                    "video_provider": "colab_h3",
+                    "keyframe_start": "shots/shot_01/keyframe_start.jpg",
+                    "keyframe_end": "shots/shot_01/keyframe_end.jpg",
+                    "prompt": "test",
+                }],
+            }
+            (work / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+
+            with patch.object(opr, "proxy_put_json", return_value={}), patch.object(opr, "proxy_upload_bytes", return_value={}) as up_mock:
+                res = opr.upload_job(work, "https://example.test", "tok", phase="shots", config_only=True)
+            paths = res["uploaded"]
+            self.assertEqual(len(paths), 7)
+            self.assertEqual(up_mock.call_count, 7)
+            self.assertTrue(all(p.startswith("content/ff_work/") for p in paths))
+
+    def test_source_audio_full_track_whisper_alignment(self) -> None:
+        from unittest.mock import patch
+        import postprocess as pp
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src_song = Path(tmp) / "song.wav"
+            src_song.write_bytes(b"RIFF0000WAVE")
+            shot1_clip = Path(tmp) / "shot_01.mp4"
+            shot1_clip.write_bytes(b"mp4")
+            timeline = [
+                {"id": "shot_01", "start_sec": 0.0, "end_sec": 5.0},
+                {"id": "shot_02", "start_sec": 5.0, "end_sec": 10.0},
+            ]
+            shots = [
+                {"id": "shot_01", "subtitles": [{"start": 0.5, "end": 4.0, "zh": "第一句歌词"}]},
+                {"id": "shot_02", "subtitles": [{"start": 0.5, "end": 4.0, "zh": "第二句歌词"}]},
+            ]
+            called = []
+
+            def fake_align(media_path, shot_start, shot_dur, shot_cues, model_size="small"):
+                called.append((media_path, shot_start, shot_dur, len(shot_cues), model_size))
+                return shot_cues
+
+            with patch.object(pp, "whisper_available", return_value=True), patch.object(pp, "align_shot_cues", side_effect=fake_align):
+                cues = pp.build_subtitle_cues(
+                    timeline,
+                    shots,
+                    mode="single",
+                    shot_clips={"shot_01": shot1_clip},
+                    align_mode="whisper",
+                    whisper_model="small",
+                    source_audio_path=src_song,
+                )
+            self.assertEqual(len(cues), 2)
+            # Must invoke Whisper ONCE against the full source_audio_path (0.0 -> 10.0s), NOT per-shot clips!
+            self.assertEqual(len(called), 1)
+            self.assertEqual(called[0][0], src_song)
+            self.assertAlmostEqual(called[0][1], 0.0)
+            self.assertAlmostEqual(called[0][2], 10.0)
+            self.assertEqual(called[0][3], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
