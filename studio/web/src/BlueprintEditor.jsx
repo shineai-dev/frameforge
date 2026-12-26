@@ -508,12 +508,12 @@ export default function BlueprintEditor({
                       <li><strong className="text-slate-200">全部开启并一键拆分</strong>：自动把全片所有分镜都打开音频驱动并切完，适合从头唱到尾或全片跳舞卡点的 MV。</li>
                     </ul>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                  <div className="flex flex-col gap-2 shrink-0 pt-0.5">
                     <button
                       type="button"
                       title="只切分在分镜卡片里手动开启了「音频驱动」的镜头，未开启的空镜会跳过"
                       onClick={() => onSliceAudioGuides(false)}
-                      className="px-3 py-1.5 rounded-lg bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-100 border border-fuchsia-500/40 font-medium cursor-pointer"
+                      className="w-full px-3 py-1.5 rounded-lg bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-100 border border-fuchsia-500/40 font-medium cursor-pointer text-center whitespace-nowrap"
                     >
                       ✂️ 仅拆分已开启的镜头
                     </button>
@@ -521,7 +521,7 @@ export default function BlueprintEditor({
                       type="button"
                       title="自动为全片所有分镜开启音频驱动并切分 24kHz WAV"
                       onClick={() => onSliceAudioGuides(true)}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                      className="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer text-center whitespace-nowrap"
                     >
                       ⚡ 全部开启并一键拆分
                     </button>
