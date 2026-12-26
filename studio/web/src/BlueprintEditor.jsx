@@ -4,6 +4,8 @@ import {
   BGM_PROVIDER_LABELS,
   H3_MODE_LABELS,
   IMAGE_PROVIDER_LABELS,
+  KEYFRAME_END_MODE_LABELS,
+  KEYFRAME_START_MODE_LABELS,
   RESOLUTION_PRESETS,
   SUBTITLE_ALIGN_LABELS,
   SUBTITLE_MODE_LABELS,
@@ -1072,53 +1074,152 @@ export default function BlueprintEditor({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-slate-900/60 border border-slate-800/80 rounded-xl p-2.5">
-                          <div className="md:col-span-4">
-                            <label className="block text-slate-400 mb-1">首帧路径（keyframe_start）</label>
-                            <input
-                              value={s.keyframe_start || ''}
-                              onChange={(e) => mutate((d) => { d.shots[idx].keyframe_start = e.target.value; })}
-                              placeholder={s.h3_mode === 'motion_extend' ? '动态接力模式（自动抽上一镜真实尾帧）' : `shots/${s.id}/keyframe_start.jpg`}
-                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
-                            />
-                          </div>
-                          <div className="md:col-span-5">
-                            <label className="block text-slate-400 mb-1">尾帧锁路径（keyframe_end · 可选独立尾帧或桥接下一镜首帧）</label>
-                            <input
-                              value={s.keyframe_end || ''}
-                              onChange={(e) => mutate((d) => {
-                                const v = e.target.value.trim();
-                                if (v) d.shots[idx].keyframe_end = v;
-                                else delete d.shots[idx].keyframe_end;
-                              })}
-                              placeholder="留空则不锁尾帧；填写后自动启用首尾帧锁"
-                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
-                            />
-                          </div>
-                          <div className="md:col-span-3 flex items-center justify-end gap-1.5 pb-0.5">
-                            {idx < shots.length - 1 && (
-                              <button
-                                type="button"
-                                onClick={() => mutate((d) => {
-                                  const nextShot = d.shots[idx + 1];
-                                  d.shots[idx].keyframe_end = nextShot.keyframe_start || `shots/${nextShot.id}/keyframe_start.jpg`;
-                                })}
-                                className="px-2.5 py-1.5 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-[11px] cursor-pointer"
-                              >
-                                用下一镜首帧作尾帧
-                              </button>
-                            )}
-                            {s.keyframe_end && (
-                              <button
-                                type="button"
-                                onClick={() => mutate((d) => { delete d.shots[idx].keyframe_end; })}
-                                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] cursor-pointer"
-                              >
-                                清空
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                        {/* First & Last Frame Source Selectors (AI Generate / Prev Tail / Next Start / Local File) */}
+                        {(() => {
+                          const nextShot = shots[idx + 1];
+                          const inferStartMode = () => {
+                            if (s.keyframe_start_mode) return s.keyframe_start_mode;
+                            if (s.h3_mode === 'motion_extend') return 'prev_tail';
+                            if (s.h3_mode === 'video_drive' && !s.keyframe_start) return 'none';
+                            if (s.image_provider === 'local_file') return 'local_file';
+                            return 'ai_generate';
+                          };
+                          const inferEndMode = () => {
+                            if (s.keyframe_end_mode) return s.keyframe_end_mode;
+                            if (!s.keyframe_end) return 'none';
+                            if (nextShot && (s.keyframe_end === nextShot.keyframe_start || s.keyframe_end.includes(`/${nextShot.id}/`))) {
+                              return 'next_start';
+                            }
+                            if (s.keyframe_end.startsWith(`shots/${s.id}/`)) return 'ai_generate';
+                            return 'local_file';
+                          };
+                          const startMode = inferStartMode();
+                          const endMode = inferEndMode();
+
+                          const setStartMode = (m) => {
+                            mutate((d) => {
+                              const cur = d.shots[idx];
+                              cur.keyframe_start_mode = m;
+                              if (m === 'ai_generate') {
+                                cur.keyframe_start = `shots/${cur.id}/keyframe_start.jpg`;
+                                if (cur.h3_mode === 'motion_extend') cur.h3_mode = 'ref2va';
+                                if (cur.image_provider === 'local_file' || cur.image_provider === 'none') cur.image_provider = 'agent_image';
+                              } else if (m === 'prev_tail') {
+                                cur.h3_mode = 'motion_extend';
+                                cur.image_provider = 'none';
+                                delete cur.keyframe_start;
+                              } else if (m === 'local_file') {
+                                cur.image_provider = 'local_file';
+                                if (!cur.keyframe_start) cur.keyframe_start = `shots/${cur.id}/keyframe_start.jpg`;
+                                if (cur.h3_mode === 'motion_extend') cur.h3_mode = 'ref2va';
+                              } else {
+                                cur.image_provider = 'none';
+                                delete cur.keyframe_start;
+                              }
+                            });
+                          };
+
+                          const setEndMode = (m) => {
+                            mutate((d) => {
+                              const cur = d.shots[idx];
+                              cur.keyframe_end_mode = m;
+                              if (m === 'none') {
+                                delete cur.keyframe_end;
+                                delete cur.keyframe_end_prompt;
+                              } else if (m === 'ai_generate') {
+                                cur.keyframe_end = `shots/${cur.id}/keyframe_end.jpg`;
+                              } else if (m === 'next_start' && d.shots[idx + 1]) {
+                                const ns = d.shots[idx + 1];
+                                cur.keyframe_end = ns.keyframe_start || `shots/${ns.id}/keyframe_start.jpg`;
+                              } else if (m === 'local_file') {
+                                if (!cur.keyframe_end) cur.keyframe_end = `shots/${cur.id}/keyframe_end.jpg`;
+                              }
+                            });
+                          };
+
+                          return (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-900/60 border border-slate-800/80 rounded-xl p-3">
+                              {/* Start Frame Control */}
+                              <div className="space-y-2">
+                                <label className="block text-slate-300 font-medium">首帧方案（开场画面）</label>
+                                <select
+                                  value={startMode}
+                                  onChange={(e) => setStartMode(e.target.value)}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                >
+                                  {Object.entries(KEYFRAME_START_MODE_LABELS)
+                                    .filter(([k]) => !(idx === 0 && k === 'prev_tail'))
+                                    .map(([k, v]) => (
+                                      <option key={k} value={k}>{v}</option>
+                                    ))}
+                                </select>
+                                {startMode === 'ai_generate' && (
+                                  <input
+                                    value={s.keyframe_start_prompt || ''}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].keyframe_start_prompt = e.target.value; })}
+                                    placeholder="首帧生图提示词（可选，留空由 AI 结合本镜起势自动生成）"
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                                  />
+                                )}
+                                {startMode === 'local_file' && (
+                                  <input
+                                    value={s.keyframe_start || ''}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].keyframe_start = e.target.value; })}
+                                    placeholder="填写本地首帧图片路径，如 shots/shot_01/keyframe_start.jpg"
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                                  />
+                                )}
+                                {startMode === 'prev_tail' && (
+                                  <div className="text-[11px] text-indigo-300/90">
+                                    渲染时将自动抽取上一镜生成视频的最后一帧作为本镜首帧，无需预画。
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* End Frame Control */}
+                              <div className="space-y-2">
+                                <label className="block text-slate-300 font-medium">尾帧锁方案（收尾 / 衔接控制）</label>
+                                <select
+                                  value={endMode}
+                                  onChange={(e) => setEndMode(e.target.value)}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                >
+                                  {Object.entries(KEYFRAME_END_MODE_LABELS)
+                                    .filter(([k]) => !(idx >= shots.length - 1 && k === 'next_start'))
+                                    .map(([k, v]) => (
+                                      <option key={k} value={k}>{v}</option>
+                                    ))}
+                                </select>
+                                {endMode === 'ai_generate' && (
+                                  <input
+                                    value={s.keyframe_end_prompt || ''}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].keyframe_end_prompt = e.target.value; })}
+                                    placeholder="尾帧生图提示词（可选，留空由 AI 结合「收势落地」自动生成尾帧）"
+                                    className="w-full bg-slate-950 border border-indigo-500/40 rounded-lg px-2.5 py-1.5 text-slate-200"
+                                  />
+                                )}
+                                {endMode === 'local_file' && (
+                                  <input
+                                    value={s.keyframe_end || ''}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].keyframe_end = e.target.value; })}
+                                    placeholder="填写本地尾帧图片路径，如 shots/shot_01/keyframe_end.jpg"
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                                  />
+                                )}
+                                {endMode === 'next_start' && nextShot && (
+                                  <div className="text-[11px] text-emerald-300/90">
+                                    已自动桥接 <code className="text-white">{nextShot.id}</code> 的首帧作为本镜尾帧锁（0 额外生图）。
+                                  </div>
+                                )}
+                                {endMode === 'none' && (
+                                  <div className="text-[11px] text-slate-500">
+                                    未锁尾帧：视频模型将根据提示词与「收势落地」自由收尾。
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                           <div>

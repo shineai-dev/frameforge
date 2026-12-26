@@ -238,7 +238,21 @@
             "default": "agent_image"
           },
           "keyframe_start": { "type": "string" },
+          "keyframe_start_mode": {
+            "type": "string",
+            "enum": ["ai_generate", "prev_tail", "local_file", "none"],
+            "default": "ai_generate",
+            "description": "ai_generate=AI生成首帧; prev_tail=动态接力上一镜视频真实尾帧; local_file=本地指定图片; none=无首帧"
+          },
+          "keyframe_start_prompt": { "type": "string", "description": "Optional prompt override for generating keyframe_start." },
           "keyframe_end": { "type": "string" },
+          "keyframe_end_mode": {
+            "type": "string",
+            "enum": ["none", "ai_generate", "next_start", "local_file"],
+            "default": "none",
+            "description": "none=留空自由收尾; ai_generate=AI生成独立尾帧; next_start=复用下一镜首帧作尾帧; local_file=本地指定尾帧"
+          },
+          "keyframe_end_prompt": { "type": "string", "description": "Optional prompt for generating keyframe_end." },
           "cast_refs": { "type": "array", "items": { "type": "string" } },
           "prompt": { "type": "string" },
           "dialogue": { "type": "string" },

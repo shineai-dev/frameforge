@@ -32,6 +32,20 @@ export const IMAGE_PROVIDER_LABELS = {
   none: '不生成图片',
 };
 
+export const KEYFRAME_START_MODE_LABELS = {
+  ai_generate: '✨ AI 生成首帧（推荐）',
+  prev_tail: '🔗 用上一镜视频真实尾帧',
+  local_file: '📁 指定本地图片文件',
+  none: '无首帧（视频驱动模式）',
+};
+
+export const KEYFRAME_END_MODE_LABELS = {
+  none: '留空（AI 自由发挥收尾 · 默认）',
+  ai_generate: '✨ AI 生成独立尾帧',
+  next_start: '🔗 复用下一镜首帧作尾帧（0 额外生图）',
+  local_file: '📁 指定本地尾帧图片',
+};
+
 export const VOICE_PROVIDER_LABELS = {
   bootstrap_first: '云端开机棚录自动锁音',
   agent_audio: '借用当前 Agent 音频工具',

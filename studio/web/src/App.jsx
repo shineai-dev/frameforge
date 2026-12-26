@@ -851,19 +851,21 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {shots.map((s, sIdx) => {
                     const nextShot = shots[sIdx + 1];
-                    const hasEndSlot = s.h3_mode === 'fl2va' || Boolean(s.keyframe_end) || Boolean(assets.shot_keyframes_end?.[s.id]);
+                    const endMode = s.keyframe_end_mode || (s.keyframe_end ? 'ai_generate' : 'none');
+                    const hasEndSlot = s.h3_mode === 'fl2va' || endMode !== 'none' || Boolean(s.keyframe_end) || Boolean(assets.shot_keyframes_end?.[s.id]);
                     const isBridgedNext = Boolean(
-                      s.keyframe_end && nextShot && (
-                        s.keyframe_end === nextShot.keyframe_start || s.keyframe_end.includes(`/${nextShot.id}/`)
+                      nextShot && (
+                        endMode === 'next_start' ||
+                        (s.keyframe_end && (s.keyframe_end === nextShot.keyframe_start || s.keyframe_end.includes(`/${nextShot.id}/`)))
                       )
                     );
                     const endImgPath = assets.shot_keyframes_end?.[s.id] || (isBridgedNext ? assets.shot_keyframes?.[nextShot?.id] : '');
-                    const continuityTag = s.h3_mode === 'motion_extend'
+                    const continuityTag = s.h3_mode === 'motion_extend' || s.keyframe_start_mode === 'prev_tail'
                       ? '接力上一镜真实尾帧'
                       : isBridgedNext
                         ? `首尾帧 · 桥接 ${nextShot.id} 首帧`
                         : hasEndSlot
-                          ? '独立首尾帧（2 张图）'
+                          ? '独立首尾帧（AI 生成 / 指定 2 张图）'
                           : null;
                     return (
                       <div key={s.id} id={`shot-card-${s.id}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5">
