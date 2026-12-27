@@ -601,6 +601,47 @@ class TestM4Regression(unittest.TestCase):
         bad["bgm_segments"][0]["end_sec"] = 0.0
         self.assertTrue(any("end_sec must be greater than start_sec" in e for e in validate_storyboard(bad)))
 
+    def test_prev_tail_keyframe_start_mode_works_on_ref2va_and_upload(self) -> None:
+        import subprocess
+        import official_proxy_runner as opr
+
+        # 1. Remote runner script must check keyframe_start_mode == "prev_tail" in addition to motion_extend
+        self.assertIn('shot.get("keyframe_start_mode") == "prev_tail"', opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn('"primary_img": primary', opr.REMOTE_RUNNER_TEMPLATE)
+
+        # 2. Local upload must extract and upload prev_tail.jpg for ref2va + keyframe_start_mode="prev_tail"
+        with tempfile.TemporaryDirectory() as tmp:
+            wdir = Path(tmp) / "oner_work"
+            (wdir / "shots" / "shot_01").mkdir(parents=True)
+            (wdir / "shots" / "shot_02").mkdir(parents=True)
+            # Generate a tiny valid 0.5s mp4 for shot_01/raw.mp4
+            s1_mp4 = wdir / "shots" / "shot_01" / "raw.mp4"
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x180:d=0.5", "-pix_fmt", "yuv420p", str(s1_mp4)],
+                check=True, capture_output=True,
+            )
+            sb = {
+                "version": "1.0",
+                "work_id": "oner_work",
+                "title": "一镜到底",
+                "resolution": {"width": 1280, "height": 720, "fps": 24},
+                "audio": {"mode": "native_h3"},
+                "shots": [
+                    {"id": "shot_01", "duration_sec": 5, "video_provider": "colab_h3", "h3_mode": "ref2va", "prompt": "s1"},
+                    {"id": "shot_02", "duration_sec": 5, "video_provider": "colab_h3", "h3_mode": "ref2va", "keyframe_start_mode": "prev_tail", "prompt": "s2"},
+                ],
+            }
+            (wdir / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+            uploaded_paths: list[str] = []
+            orig_upload = opr.proxy_upload_bytes
+            opr.proxy_upload_bytes = lambda base, token, rpath, data: uploaded_paths.append(rpath)
+            try:
+                opr.upload_job(wdir, "http://proxy", "tok", phase="shots", only_shots=["shot_02"])
+            finally:
+                opr.proxy_upload_bytes = orig_upload
+            self.assertIn("content/ComfyUI/input/shot_02_prev_tail.jpg", uploaded_paths)
+            self.assertTrue((wdir / "shots" / "shot_02" / "prev_tail.jpg").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

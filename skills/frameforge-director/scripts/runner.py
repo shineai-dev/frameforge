@@ -114,7 +114,8 @@ def run_work(
             continue
 
         h3_mode = shot.get("h3_mode", "ref2va")
-        if h3_mode == "motion_extend" and prev_raw_mp4 and prev_raw_mp4.is_file():
+        use_prev_tail = (h3_mode == "motion_extend") or (shot.get("keyframe_start_mode") == "prev_tail")
+        if use_prev_tail and prev_raw_mp4 and prev_raw_mp4.is_file():
             tail_jpg = extract_last_frame(prev_raw_mp4, shot_dir / "prev_tail.jpg")
             primary_remote = upload_once(tail_jpg)
         else:

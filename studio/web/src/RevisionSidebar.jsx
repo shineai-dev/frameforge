@@ -69,6 +69,8 @@ export default function RevisionSidebar({
     ? Math.max(0, Math.round((deadlineMs - nowMs) / 1000))
     : 0;
   const isShutdownPaused = reviewSession?.user_action === 'shutdown_and_pause';
+  const isReviewEnded = !reviewSession?.active && (reviewSession?.user_action === 'ended' || reviewSession?.user_action === 'finish_review');
+  const isRoundSubmitted = curRound.status === 'submitted' || reviewSession?.user_action === 'submit_round';
 
   if (collapsed) {
     return (
@@ -182,19 +184,33 @@ export default function RevisionSidebar({
           </span>
         </div>
 
-        {/* Cloud Hot-Review Sliding Countdown Panel */}
+        {/* Cloud Hot-Review Sliding Countdown & Doorbell Status Panel */}
         {isShutdownPaused ? (
           <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2 text-xs">
-            <div className="font-semibold text-amber-300">🔌 已选择先关机 · 暂停倒计时</div>
+            <div className="font-semibold text-amber-300">⏸️ 已申请先关机 · 慢改模式（门铃已通知）</div>
             <p className="text-[11px] text-amber-200/80 leading-relaxed">
-              已通知 Agent 释放云端 GPU（0 CU/h 不烧卡）。你可以慢慢整理修订意见，全部填完点下方「提交本轮修订」后，在对话里告诉 Agent「继续」即可。
+              已通过门铃通知导演 Agent 释放云端 GPU（0 CU/h）。你可以慢慢整理修订意见，填完后点下方「提交并唤醒导演」即可立即触发继续。
+            </p>
+          </div>
+        ) : isReviewEnded ? (
+          <div className="rounded-xl bg-emerald-950/35 border border-emerald-500/40 p-3 space-y-1.5 text-xs">
+            <div className="font-semibold text-emerald-300">✅ 本阶段审查已结束 · 已按铃通知导演继续</div>
+            <p className="text-[11px] text-emerald-200/75 leading-relaxed">
+              导演 Agent 已收到结束审查门铃信号，将自动进入下一制作阶段。
+            </p>
+          </div>
+        ) : isRoundSubmitted && !reviewSession?.active ? (
+          <div className="rounded-xl bg-cyan-950/40 border border-cyan-500/45 p-3 space-y-1.5 text-xs">
+            <div className="font-semibold text-cyan-200">🔔 已提交第 {curRoundNum} 次修订 · 等待导演 Agent 执行</div>
+            <p className="text-[11px] text-cyan-200/75 leading-relaxed">
+              已瞬间按响导演门铃，导演正在按本轮修订意见修改蓝图/资产。
             </p>
           </div>
         ) : reviewSession?.active ? (
           <div className="rounded-xl bg-indigo-950/40 border border-indigo-500/50 p-3 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-indigo-200 font-semibold">
-                ⏱ {GATE_LABELS[reviewSession.gate] || '云端热机审查'}
+                🟢 {GATE_LABELS[reviewSession.gate] || '审查进行中'} · 门铃已连接
               </span>
               <span className={`font-mono text-base font-bold ${liveRemainingSec <= 30 ? 'text-rose-400 animate-pulse' : 'text-emerald-300'}`}>
                 {formatClock(liveRemainingSec)}
@@ -207,7 +223,7 @@ export default function RevisionSidebar({
               />
             </div>
             <div className="text-[11px] text-slate-400 leading-relaxed">
-              新增任意修订项将自动续期 2 分钟；2 分钟内无新增或点击结束则由 Agent 自动接管。
+              点击「提交本轮修订」或「结束审查」将通过门铃<strong>立即唤醒导演 Agent</strong>执行下一步；2 分钟无操作则自动超时继续。
             </div>
 
             <div className="flex items-center gap-1.5">

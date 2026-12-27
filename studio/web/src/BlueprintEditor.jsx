@@ -55,6 +55,7 @@ export default function BlueprintEditor({
     }
   });
   const [expandedShots, setExpandedShots] = useState(() => ({ [draft?.shots?.[0]?.id]: true }));
+  const [directorLang, setDirectorLang] = useState('zh');
   const [showRefMd, setShowRefMd] = useState(false);
 
   const switchComplexity = (mode) => {
@@ -1297,11 +1298,19 @@ export default function BlueprintEditor({
                         </div>
                       );
                     })()}
-                    <input
-                      value={b.description || ''}
-                      onChange={(e) => mutate((d) => { d.bgm_segments[idx].description = e.target.value; })}
-                      placeholder="配乐风格与乐器描述（如：史诗交响乐弦乐铺底，紧张压迫感，无主唱人声）"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                    <BilingualPromptField
+                      label="配乐风格与乐器提示词（BGM Prompt）"
+                      rows={2}
+                      enValue={b.description || ''}
+                      zhValue={b.description_zh || ''}
+                      onChangeEn={(val) => mutate((d) => { d.bgm_segments[idx].description = val; })}
+                      onChangeZh={(val) => mutate((d) => { d.bgm_segments[idx].description_zh = val; })}
+                      placeholderZh="配乐风格与乐器中文描述（如：史诗交响乐弦乐铺底，紧张压迫感，无主唱人声）"
+                      placeholderEn="English BGM prompt for ACE-Step / music generator"
+                      onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision({
+                        targetType: 'bgm', targetId: b.id, targetLabel: `配乐分段 · ${b.id}`, ...payload,
+                      }) : undefined}
+                      onOpenHistory={onOpenHistory}
                     />
                   </div>
                 ))}
@@ -1731,11 +1740,18 @@ export default function BlueprintEditor({
                                     ))}
                                 </select>
                                 {startMode === 'ai_generate' && (
-                                  <input
-                                    value={s.keyframe_start_prompt || ''}
-                                    onChange={(e) => mutate((d) => { d.shots[idx].keyframe_start_prompt = e.target.value; })}
-                                    placeholder="首帧生图提示词（可选，留空由 AI 结合本镜起势自动生成）"
-                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                                  <BilingualPromptField
+                                    label="首帧生图提示词（可选）"
+                                    rows={2}
+                                    enValue={s.keyframe_start_prompt || ''}
+                                    zhValue={s.keyframe_start_prompt_zh || ''}
+                                    onChangeEn={(val) => mutate((d) => { d.shots[idx].keyframe_start_prompt = val; })}
+                                    onChangeZh={(val) => mutate((d) => { d.shots[idx].keyframe_start_prompt_zh = val; })}
+                                    placeholderZh="首帧生图中文描述（留空由 AI 结合本镜起势自动生成）"
+                                    placeholderEn="English keyframe start image prompt"
+                                    onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision({
+                                      targetType: 'keyframe', targetId: `${s.id}_start`, targetLabel: `分镜首帧 · ${s.id}`, ...payload,
+                                    }) : undefined}
                                   />
                                 )}
                                 {startMode === 'local_file' && (
@@ -1768,11 +1784,18 @@ export default function BlueprintEditor({
                                     ))}
                                 </select>
                                 {endMode === 'ai_generate' && (
-                                  <input
-                                    value={s.keyframe_end_prompt || ''}
-                                    onChange={(e) => mutate((d) => { d.shots[idx].keyframe_end_prompt = e.target.value; })}
-                                    placeholder="尾帧生图提示词（可选，留空由 AI 结合「收势落地」自动生成尾帧）"
-                                    className="w-full bg-slate-950 border border-indigo-500/40 rounded-lg px-2.5 py-1.5 text-slate-200"
+                                  <BilingualPromptField
+                                    label="尾帧生图提示词（可选）"
+                                    rows={2}
+                                    enValue={s.keyframe_end_prompt || ''}
+                                    zhValue={s.keyframe_end_prompt_zh || ''}
+                                    onChangeEn={(val) => mutate((d) => { d.shots[idx].keyframe_end_prompt = val; })}
+                                    onChangeZh={(val) => mutate((d) => { d.shots[idx].keyframe_end_prompt_zh = val; })}
+                                    placeholderZh="尾帧生图中文描述（留空由 AI 结合「收势落地」自动生成）"
+                                    placeholderEn="English keyframe end image prompt"
+                                    onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision({
+                                      targetType: 'keyframe', targetId: `${s.id}_end`, targetLabel: `分镜尾帧 · ${s.id}`, ...payload,
+                                    }) : undefined}
                                   />
                                 )}
                                 {endMode === 'local_file' && (
@@ -1798,88 +1821,128 @@ export default function BlueprintEditor({
                           );
                         })()}
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-slate-400 mb-1">机位与运镜（Camera）</label>
-                            <input
-                              value={s.camera || ''}
-                              onChange={(e) => mutate((d) => { d.shots[idx].camera = e.target.value; })}
-                              placeholder="景别、焦段、机位高度、推拉摇移轨迹"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-slate-400 mb-1">布光与色调氛围（Lighting）</label>
-                            <input
-                              value={s.lighting || ''}
-                              onChange={(e) => mutate((d) => { d.shots[idx].lighting = e.target.value; })}
-                              placeholder="色温、主光/轮廓光方向、环境光氛围"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                          <div>
-                            <label className="block text-slate-400 mb-1">起势动作（Start · 0.0s）</label>
-                            <input
-                              value={beats.start || ''}
-                              onChange={(e) => mutate((d) => {
-                                d.shots[idx].action_beats = { ...(d.shots[idx].action_beats || {}), start: e.target.value };
-                              })}
-                              placeholder="与首帧完全一致的起始姿态"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-slate-400 mb-1">高潮爆点（Peak）</label>
-                            <input
-                              value={beats.peak || ''}
-                              onChange={(e) => mutate((d) => {
-                                d.shots[idx].action_beats = { ...(d.shots[idx].action_beats || {}), peak: e.target.value };
-                              })}
-                              placeholder="核心情绪、动作或反转瞬间"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-slate-400 mb-1">收势落地（End · 最后 0.8s）</label>
-                            <input
-                              value={beats.end || ''}
-                              onChange={(e) => mutate((d) => {
-                                d.shots[idx].action_beats = { ...(d.shots[idx].action_beats || {}), end: e.target.value };
-                              })}
-                              placeholder="闭嘴定格 / 动作落地，或过渡到下一镜开场姿态"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                            {shots[idx + 1] && (s.keyframe_end_mode === 'next_start' || (s.keyframe_end && s.keyframe_end.includes(`/${shots[idx + 1].id}/`))) && (
-                              <div className="text-[10px] text-indigo-300/90 mt-1">
-                                ↳ 连续衔接提示：结尾需自然演进至下一镜（{shots[idx + 1].id}：{shots[idx + 1].action_beats?.start || shots[idx + 1].title}）
+                        {(() => {
+                          const beatsZh = s.action_beats_zh || {};
+                          const isZh = directorLang === 'zh';
+                          const hasAnyEn = Boolean(s.camera || s.lighting || beats.start || beats.peak || beats.end || s.sound_cues || s.continuity);
+                          const hasAnyZh = Boolean(s.camera_zh || s.lighting_zh || beatsZh.start || beatsZh.peak || beatsZh.end || s.sound_cues_zh || s.continuity_zh);
+                          return (
+                            <div className="space-y-2.5 rounded-xl bg-slate-950/40 border border-slate-800/80 p-3">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[11px] font-medium text-slate-300">
+                                  🎥 导演分镜细项（运镜 / 布光 / 三段动作 / 音效 / 连贯）
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  {isZh && hasAnyEn && !hasAnyZh && (
+                                    <span className="text-[10px] text-amber-300">暂无中文翻译，可切「英文原版」查看或直接填中文</span>
+                                  )}
+                                  <div className="inline-flex rounded-lg bg-slate-950 border border-slate-700/80 p-0.5 text-[11px]">
+                                    <button
+                                      type="button"
+                                      onClick={() => setDirectorLang('zh')}
+                                      className={`px-2 py-0.5 rounded-md cursor-pointer ${isZh ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                                    >
+                                      中文
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDirectorLang('en')}
+                                      className={`px-2 py-0.5 rounded-md cursor-pointer ${!isZh ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                                    >
+                                      英文原版
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-slate-400 mb-1">音效与拟音设计（Sound Cues）</label>
-                            <input
-                              value={s.sound_cues || ''}
-                              onChange={(e) => mutate((d) => { d.shots[idx].sound_cues = e.target.value; })}
-                              placeholder="环境底噪、脚步/碰撞音效、静默停顿"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-slate-400 mb-1">跨镜连贯性锚点（Continuity）</label>
-                            <input
-                              value={s.continuity || ''}
-                              onChange={(e) => mutate((d) => { d.shots[idx].continuity = e.target.value; })}
-                              placeholder="人数、站位、服装道具与上一镜的衔接要求"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                            />
-                          </div>
-                        </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-slate-400 mb-1">机位与运镜（Camera）</label>
+                                  <input
+                                    value={isZh ? (s.camera_zh || '') : (s.camera || '')}
+                                    onChange={(e) => mutate((d) => { d.shots[idx][isZh ? 'camera_zh' : 'camera'] = e.target.value; })}
+                                    placeholder={isZh ? (s.camera || '景别、焦段、机位高度、推拉摇移轨迹（中文）') : 'Camera framing, focal length, movement'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-slate-400 mb-1">布光与色调氛围（Lighting）</label>
+                                  <input
+                                    value={isZh ? (s.lighting_zh || '') : (s.lighting || '')}
+                                    onChange={(e) => mutate((d) => { d.shots[idx][isZh ? 'lighting_zh' : 'lighting'] = e.target.value; })}
+                                    placeholder={isZh ? (s.lighting || '色温、主光/轮廓光方向、环境光氛围（中文）') : 'Lighting, color grade, atmosphere'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                <div>
+                                  <label className="block text-slate-400 mb-1">起势动作（Start · 0.0s）</label>
+                                  <input
+                                    value={isZh ? (beatsZh.start || '') : (beats.start || '')}
+                                    onChange={(e) => mutate((d) => {
+                                      const key = isZh ? 'action_beats_zh' : 'action_beats';
+                                      d.shots[idx][key] = { ...(d.shots[idx][key] || {}), start: e.target.value };
+                                    })}
+                                    placeholder={isZh ? (beats.start || '与首帧完全一致的起始姿态') : 'Opening pose at t=0.0s'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-slate-400 mb-1">高潮爆点（Peak）</label>
+                                  <input
+                                    value={isZh ? (beatsZh.peak || '') : (beats.peak || '')}
+                                    onChange={(e) => mutate((d) => {
+                                      const key = isZh ? 'action_beats_zh' : 'action_beats';
+                                      d.shots[idx][key] = { ...(d.shots[idx][key] || {}), peak: e.target.value };
+                                    })}
+                                    placeholder={isZh ? (beats.peak || '核心情绪、动作或反转瞬间') : 'Peak action / emotional beat'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-slate-400 mb-1">收势落地（End · 最后 0.8s）</label>
+                                  <input
+                                    value={isZh ? (beatsZh.end || '') : (beats.end || '')}
+                                    onChange={(e) => mutate((d) => {
+                                      const key = isZh ? 'action_beats_zh' : 'action_beats';
+                                      d.shots[idx][key] = { ...(d.shots[idx][key] || {}), end: e.target.value };
+                                    })}
+                                    placeholder={isZh ? (beats.end || '闭嘴定格 / 动作落地，或过渡到下一镜开场姿态') : 'Settling end pose'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                  {shots[idx + 1] && (s.keyframe_end_mode === 'next_start' || (s.keyframe_end && s.keyframe_end.includes(`/${shots[idx + 1].id}/`))) && (
+                                    <div className="text-[10px] text-indigo-300/90 mt-1">
+                                      ↳ 连续衔接提示：结尾需自然演进至下一镜（{shots[idx + 1].id}：{shots[idx + 1].action_beats_zh?.start || shots[idx + 1].action_beats?.start || shots[idx + 1].title}）
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-slate-400 mb-1">音效与拟音设计（Sound Cues）</label>
+                                  <input
+                                    value={isZh ? (s.sound_cues_zh || '') : (s.sound_cues || '')}
+                                    onChange={(e) => mutate((d) => { d.shots[idx][isZh ? 'sound_cues_zh' : 'sound_cues'] = e.target.value; })}
+                                    placeholder={isZh ? (s.sound_cues || '环境底噪、脚步/碰撞音效、静默停顿（中文）') : 'Ambient foley & sound design'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-slate-400 mb-1">跨镜连贯性锚点（Continuity）</label>
+                                  <input
+                                    value={isZh ? (s.continuity_zh || '') : (s.continuity || '')}
+                                    onChange={(e) => mutate((d) => { d.shots[idx][isZh ? 'continuity_zh' : 'continuity'] = e.target.value; })}
+                                    placeholder={isZh ? (s.continuity || '人数、站位、服装道具与上一镜的衔接要求（中文）') : 'Cross-shot continuity anchors'}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         <div>
                           <label className="block text-slate-400 mb-1">台词 / 字幕文本</label>

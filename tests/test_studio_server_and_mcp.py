@@ -555,6 +555,57 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                             by_name = {w["agent_name"]: w for w in wlist}
                             self.assertIn("blender-webhook-agent", by_name)
                             self.assertEqual(by_name["blender-webhook-agent"]["doorbell_state"], "ringing")
+
+                        # 7. Verify white-model-only kind restriction, persistent Doorbell cursor recovery across missed review events, and cast sheet auto-scan
+                        with self.assertRaises(RuntimeError):
+                            director_mcp.handle_tool_call(
+                                "studio_create_task",
+                                {"work_id": "relay-demo", "kind": "tts", "brief": "unsupported kind"},
+                                base_url=base_url,
+                            )
+
+                        # Director acks current seq, closes watcher, user clicks finish_review -> Director reconnects with listener_id & since_seq=0 -> replays missed event!
+                        with urllib.request.urlopen(f"{base_url}/api/doorbell/status?work_id=relay-demo", timeout=5) as resp:
+                            db_st = json.loads(resp.read().decode("utf-8"))
+                            self.assertEqual(db_st["supported_worker_kinds"], ["threejs_previs", "blender_3d"])
+                            cur_seq = db_st["latest_seq"]
+
+                        req_ack = urllib.request.Request(
+                            f"{base_url}/api/doorbell/ack",
+                            data=json.dumps({"listener_id": "director:relay-demo", "seq": cur_seq, "role": "director", "work_id": "relay-demo"}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_ack, timeout=5) as resp:
+                            self.assertEqual(resp.status, 200)
+
+                        # User clicks finish_review while Director is offline
+                        req_rev = urllib.request.Request(
+                            f"{base_url}/api/works/relay-demo/review/action",
+                            data=json.dumps({"action": "finish_review"}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_rev, timeout=5) as resp:
+                            rev_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertGreater(rev_res["doorbell_seq"], cur_seq)
+
+                        # Director reconnects using only listener_id (since_seq=0) -> immediately recovers missed review_finish_review event!
+                        replayed = director_mcp.handle_tool_call(
+                            "studio_wait_task_update",
+                            {"work_id": "relay-demo", "listener_id": "director:relay-demo", "since_seq": 0, "timeout": 2},
+                            base_url=base_url,
+                        )
+                        self.assertTrue(replayed["woke"])
+                        self.assertTrue(any(e["event"] == "review_finish_review" for e in replayed["events"]))
+
+                        # Auto-scan cast/<cid>_sheet.jpg and cast/lineup.jpg even without explicit storyboard paths
+                        det0 = director_mcp.handle_tool_call("studio_get_work", {"work_id": "relay-demo"}, base_url=base_url)
+                        w_cast = Path(det0["work_dir"]) / "cast"
+                        w_cast.mkdir(parents=True, exist_ok=True)
+                        (w_cast / "lineup.jpg").write_bytes(b"fake-lineup")
+                        det = director_mcp.handle_tool_call("studio_get_work", {"work_id": "relay-demo"}, base_url=base_url)
+                        self.assertEqual(det["assets"]["cast_lineup_image"], "cast/lineup.jpg")
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()

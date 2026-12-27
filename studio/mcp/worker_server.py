@@ -41,8 +41,8 @@ TOOLS: list[dict[str, Any]] = [
                 "agent_name": {"type": "string", "description": "Unique specialist name (e.g. blender-agent, threejs-previs-worker)."},
                 "kinds": {
                     "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Task kinds this worker accepts (e.g. ['blender_3d', 'threejs_previs']).",
+                    "items": {"type": "string", "enum": ["threejs_previs", "blender_3d"]},
+                    "description": "Supported white-model previs task kinds this worker accepts (currently limited to threejs_previs, blender_3d).",
                 },
                 "callback_url": {"type": "string", "description": "Optional HTTP POST Webhook URL for server-initiated active push wakeup (zero polling)."},
                 "transport": {"type": "string", "enum": ["doorbell_watch", "webhook", "mcp_poll"], "default": "doorbell_watch"},
@@ -62,7 +62,7 @@ TOOLS: list[dict[str, Any]] = [
                     "enum": ["open", "in_progress", "in_review", "changes_requested", "approved"],
                     "description": "Optional task status filter.",
                 },
-                "kind": {"type": "string", "description": "Optional task kind filter (e.g. threejs_previs, blender_3d, keyframe, overlay)."},
+                "kind": {"type": "string", "enum": ["threejs_previs", "blender_3d"], "description": "Optional white-model task kind filter."},
             },
         },
     },
@@ -111,7 +111,8 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "Optional list of task kinds this worker handles (e.g. ['blender_3d', 'threejs_previs']).",
                 },
                 "work_id": {"type": "string", "description": "Optional work ID scope."},
-                "since_seq": {"type": "integer", "default": 0, "description": "Monotonic doorbell sequence number from the previous response."},
+                "listener_id": {"type": "string", "description": "Optional persistent cursor ID (defaults to worker:<agent_name>) so missed events during offline gaps are replayed."},
+                "since_seq": {"type": "integer", "default": 0, "description": "Monotonic doorbell sequence number (0 resumes from persisted listener_id cursor)."},
                 "timeout": {"type": "number", "default": 30, "description": "Max wait seconds (0.2 to 120)."},
             },
         },
@@ -210,6 +211,9 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         }
         if args.get("agent_name"):
             params["assignee"] = str(args["agent_name"])
+        lid = str(args.get("listener_id") or (f"worker:{args['agent_name']}" if args.get("agent_name") else "")).strip()
+        if lid:
+            params["listener_id"] = lid
         if args.get("work_id"):
             params["work_id"] = str(args["work_id"])
         kinds = args.get("kinds") or []

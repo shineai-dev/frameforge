@@ -292,7 +292,7 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["work_id", "kind", "brief"],
             "properties": {
                 "work_id": {"type": "string"},
-                "kind": {"type": "string", "description": "e.g. threejs_previs | blender_3d | keyframe | overlay | tts"},
+                "kind": {"type": "string", "enum": ["threejs_previs", "blender_3d"], "description": "White-model previs task kind (currently supported: threejs_previs, blender_3d)."},
                 "brief": {"type": "string", "description": "Clear instructions & output path requirements for the specialist agent."},
                 "title": {"type": "string"},
                 "shot_id": {"type": "string"},
@@ -334,6 +334,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "work_id": {"type": "string"},
                 "task_id": {"type": "string"},
+                "listener_id": {"type": "string", "description": "Optional persistent cursor ID (defaults to director:<work_id>) so missed events are never lost."},
                 "since_seq": {"type": "integer", "default": 0},
                 "timeout": {"type": "number", "default": 60, "description": "Max wait seconds (0.2 to 120)."},
             },
@@ -524,6 +525,9 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         }
         if args.get("work_id"):
             params["work_id"] = str(args["work_id"])
+        lid = str(args.get("listener_id") or (f"director:{args['work_id']}" if args.get("work_id") else "")).strip()
+        if lid:
+            params["listener_id"] = lid
         if args.get("task_id"):
             params["task_id"] = str(args["task_id"])
         qs = urllib.parse.urlencode(params)

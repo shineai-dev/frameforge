@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import BlueprintEditor from './BlueprintEditor';
 import GlobalAssetsView from './GlobalAssetsView';
 import LeftSidebar from './LeftSidebar';
@@ -77,6 +77,8 @@ export default function App() {
   const [seriesList, setSeriesList] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [workers, setWorkers] = useState([]);
+  const [doorbellOverview, setDoorbellOverview] = useState({ latest_seq: 0, supported_worker_kinds: ['threejs_previs', 'blender_3d'], directors: [], workers: [] });
+  const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
   const [workDetail, setWorkDetail] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -97,18 +99,19 @@ export default function App() {
 
   const loadGlobals = useCallback(async () => {
     try {
-      const [cfg, wk, ser, rec, wkr] = await Promise.all([
+      const [cfg, wk, ser, rec, db] = await Promise.all([
         api('/api/config'),
         api('/api/works'),
         api('/api/series'),
         api('/api/recipes'),
-        api('/api/workers').catch(() => ({ workers: [] })),
+        api('/api/doorbell/status').catch(() => ({ latest_seq: 0, supported_worker_kinds: ['threejs_previs', 'blender_3d'], directors: [], workers: [] })),
       ]);
       setConfig(cfg);
       setWorks(wk.works || []);
       setSeriesList(ser.series || []);
       setRecipes(rec.recipes || []);
-      setWorkers(wkr.workers || []);
+      setDoorbellOverview(db);
+      setWorkers(db.workers || []);
     } catch (err) {
       console.error(err);
     }
@@ -129,6 +132,31 @@ export default function App() {
     }
   }, []);
 
+  // Partial progress-only refresh: updates ONLY progress/assets/tasks/review without ever touching storyboard or user's draft edits!
+  const loadWorkProgress = useCallback(async (wid) => {
+    if (!wid) return;
+    try {
+      const data = await api(`/api/works/${encodeURIComponent(wid)}`);
+      setWorkDetail((prev) => {
+        if (!prev || prev.work_id !== data.work_id) return data;
+        return {
+          ...prev,
+          state: data.state,
+          assets: data.assets,
+          tasks: data.tasks,
+          review_session: data.review_session,
+          revisions: data.revisions,
+          feedback: data.feedback,
+          cu_report: data.cu_report,
+          postprocess: data.postprocess,
+          series_sync: data.series_sync,
+        };
+      });
+    } catch (err) {
+      console.error(err);
+    }
+  }, []);
+
   useEffect(() => {
     loadGlobals();
   }, [loadGlobals]);
@@ -143,19 +171,28 @@ export default function App() {
   useEffect(() => {
     const es = new EventSource('/api/events');
     es.addEventListener('connected', () => setSseConnected(true));
-    const refresh = () => {
+    const refreshFull = () => {
       loadGlobals();
       const cur = parseHashRoute();
       if (cur.view === 'work' && cur.workId) loadWork(cur.workId);
     };
-    ['progress_updated', 'storyboard_updated', 'work_created', 'series_updated', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'tasks_updated', 'workers_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
-      es.addEventListener(ev, refresh);
+    const refreshProgressOnly = () => {
+      loadGlobals();
+      const cur = parseHashRoute();
+      if (cur.view === 'work' && cur.workId) loadWorkProgress(cur.workId);
+    };
+    ['storyboard_updated'].forEach((ev) => es.addEventListener(ev, refreshFull));
+    ['progress_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'tasks_updated', 'postprocess_done'].forEach((ev) => {
+      es.addEventListener(ev, refreshProgressOnly);
+    });
+    ['work_created', 'series_updated', 'recipe_updated', 'workers_updated', 'config_updated'].forEach((ev) => {
+      es.addEventListener(ev, loadGlobals);
     });
     es.onerror = () => setSseConnected(false);
     return () => es.close();
-  }, [loadGlobals, loadWork]);
+  }, [loadGlobals, loadWork, loadWorkProgress]);
 
-  // Smart silent background polling (5s while active/rendering, 15s when idle/done) so CLI sync updates always appear automatically
+  // Smart progress-only background polling: ONLY refreshes render progress/assets/tasks, NEVER touches storyboard or prompt drafts!
   useEffect(() => {
     if (!autoRefresh) return undefined;
     const isActivePhase = workDetail?.state?.phase && workDetail.state.phase !== 'done';
@@ -163,13 +200,15 @@ export default function App() {
     const timer = setInterval(() => {
       if (document.hidden) return;
       if (route.view === 'work' && route.workId) {
-        loadWork(route.workId);
-      } else if (route.view === 'works') {
+        if (route.tab === 'progress' || isActivePhase) {
+          loadWorkProgress(route.workId);
+        }
+      } else if (route.view === 'works' || route.view === 'series') {
         loadGlobals();
       }
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [autoRefresh, route.view, route.workId, workDetail?.state?.phase, loadWork, loadGlobals]);
+  }, [autoRefresh, route.view, route.workId, route.tab, workDetail?.state?.phase, loadWorkProgress, loadGlobals]);
 
   const storageMode = config?.storage?.mode || 'local';
 
@@ -184,19 +223,18 @@ export default function App() {
           </div>
           <nav className="flex items-center gap-1 bg-slate-900/90 border border-slate-800 rounded-full p-1">
             {[
-              { id: 'works', label: '项目库', hash: '#/' },
-              { id: 'series', label: '连续剧', hash: '#/series' },
-              { id: 'assets', label: '资产库', hash: '#/assets' },
-              { id: 'recipes', label: '配方模板', hash: '#/recipes' },
-              { id: 'create', label: '新建作品', hash: '#/create' },
-              { id: 'settings', label: '存储设置', hash: '#/settings' },
+              { id: 'series', label: '项目', hash: '#/series' },
+              { id: 'works', label: '作品', hash: '#/' },
+              { id: 'assets', label: '资产', hash: '#/assets' },
+              { id: 'recipes', label: '模板', hash: '#/recipes' },
+              { id: 'settings', label: '配置', hash: '#/settings' },
             ].map((item) => (
               <button
                 key={item.id}
                 onClick={() => navigate(item.hash)}
                 className={`px-3.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   route.view === item.id ||
-                  (item.id === 'works' && route.view === 'work') ||
+                  (item.id === 'works' && (route.view === 'work' || route.view === 'create')) ||
                   (item.id === 'series' && route.view === 'series_detail')
                     ? 'bg-indigo-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-100'
@@ -208,21 +246,42 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex items-center gap-2.5 text-xs flex-wrap">
+          {(() => {
+            const dirCnt = (doorbellOverview.directors || []).length;
+            const wrkCnt = (doorbellOverview.workers || []).length;
+            const unreadTotal = [...(doorbellOverview.directors || []), ...(doorbellOverview.workers || [])].reduce((acc, x) => acc + (x.unread_count || 0), 0);
+            return (
+              <button
+                type="button"
+                onClick={() => { loadGlobals(); setAgentDrawerOpen(true); }}
+                title="查看全局主/子 Agent 连接、门铃状态与断点游标"
+                className={`px-2.5 py-1 rounded-full border cursor-pointer transition flex items-center gap-1.5 ${
+                  unreadTotal > 0
+                    ? 'bg-amber-950/60 border-amber-500/50 text-amber-200'
+                    : 'bg-slate-900 border-slate-700 text-cyan-200 hover:border-cyan-500/60'
+                }`}
+              >
+                <span>🔌 Agent 通道</span>
+                <span className="text-[11px] text-slate-300">主 {dirCnt} · 子 {wrkCnt}</span>
+                {unreadTotal > 0 && <span className="px-1.5 rounded-full bg-amber-400 text-black text-[10px] font-bold">{unreadTotal}</span>}
+              </button>
+            );
+          })()}
           <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
             存储: <strong className="text-indigo-400 uppercase">{storageMode}</strong>
           </span>
           <button
             type="button"
             onClick={() => setAutoRefresh((v) => !v)}
-            title="开启后将静默自动拉取最新进度，不打断正在播放的视频"
+            title="开启后仅局部静默刷新渲染进度与状态，绝不覆盖编辑中的提示词"
             className={`px-2.5 py-1 rounded-full border cursor-pointer transition ${
               autoRefresh
                 ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
                 : 'bg-slate-900 border-slate-800 text-slate-500'
             }`}
           >
-            自动刷新: {autoRefresh ? '开' : '关'}
+            进度刷新: {autoRefresh ? '开' : '关'}
           </button>
           <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
             <span className={`w-2 h-2 rounded-full ${sseConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
@@ -230,6 +289,99 @@ export default function App() {
           </span>
         </div>
       </header>
+
+      {agentDrawerOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setAgentDrawerOpen(false)}>
+          <div className="w-full max-w-2xl rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-4 max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-white">🔌 全局 Agent 通道与门铃状态</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  双向通知门铃总序号 <span className="font-mono text-cyan-300">seq #{doorbellOverview.latest_seq || 0}</span> · 服务端持久化断点游标防漏消息
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAgentDrawerOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer"
+              >
+                关闭
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-indigo-300">🎬 主 Agent（导演双向审片与派单通道）</div>
+              {(doorbellOverview.directors || []).length === 0 ? (
+                <div className="text-xs text-slate-500 rounded-xl bg-[#0d111a] border border-slate-800 p-3">
+                  当前暂无活跃的主 Agent 门铃监听（当导演开启审片或挂起 <code className="text-slate-300">doorbell_watch.py --role director</code> 后自动显示）。
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {(doorbellOverview.directors || []).map((d) => (
+                    <div key={d.listener_id} className="rounded-xl bg-[#0d111a] border border-slate-800 p-3 flex items-center justify-between gap-2 flex-wrap text-xs">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <strong className="font-mono text-slate-100">{d.listener_id}</strong>
+                        {d.work_id && <span className="px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 font-mono">{d.work_id}</span>}
+                        <span className={`px-2 py-0.5 rounded border ${
+                          d.doorbell_state === 'listening' ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                            : d.doorbell_state === 'ringing' ? 'bg-amber-950/70 border-amber-500/50 text-amber-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                        }`}>
+                          {d.doorbell_state === 'listening' ? '🟢 门铃监听中' : d.doorbell_state === 'ringing' ? '🔔 有未读通知' : '⚪ 空闲'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        断点 seq #{d.cursor_seq || 0} · 未读 {d.unread_count || 0}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-cyan-300">🤖 已注册专职子 Agent（Worker 通道）</span>
+                <span className="text-[11px] text-slate-400">
+                  当前唯一支持任务类型：<code className="text-cyan-300">3D 白模预演（threejs_previs / blender_3d）</code>
+                </span>
+              </div>
+              {(doorbellOverview.workers || []).length === 0 ? (
+                <div className="text-xs text-slate-500 rounded-xl bg-[#0d111a] border border-slate-800 p-3">
+                  暂无已注册的子 Agent。外部白模 Agent 挂载 <code className="text-cyan-300">frameforge-worker</code> MCP 并调用 <code className="text-cyan-300">worker_register</code> 后会实时出现在这里。
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {(doorbellOverview.workers || []).map((w) => (
+                    <div key={w.agent_name} className="rounded-xl bg-[#0d111a] border border-slate-800 p-3 flex items-center justify-between gap-2 flex-wrap text-xs">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <strong className="font-mono text-slate-100">{w.agent_name}</strong>
+                        <span className={`px-2 py-0.5 rounded border ${
+                          w.doorbell_state === 'listening' ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                            : w.doorbell_state === 'ringing' ? 'bg-amber-950/70 border-amber-500/50 text-amber-200'
+                              : w.doorbell_state === 'busy' ? 'bg-sky-950/70 border-sky-500/45 text-sky-200'
+                                : 'bg-slate-900 border-slate-700 text-slate-300'
+                        }`}>
+                          {w.doorbell_state === 'listening' ? '🟢 门铃监听中' : w.doorbell_state === 'ringing' ? '🔔 响铃待接单' : w.doorbell_state === 'busy' ? '🔵 执行中' : '⚪ 空闲'}
+                        </span>
+                        <span className="text-cyan-300 font-mono">[{(w.kinds || []).join(', ')}]</span>
+                        {w.transport === 'webhook' && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-950/60 border border-violet-500/35 text-violet-200 text-[10px]">
+                            Webhook{w.last_push_status ? ` · ${w.last_push_status}` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        断点 seq #{w.cursor_seq || 0} · 未读 {w.unread_count || 0}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-indigo-600 text-white text-sm px-4 py-2.5 rounded-xl shadow-lg border border-indigo-400/40">
@@ -290,31 +442,36 @@ export default function App() {
             showToast={showToast}
           />
         )}
-        {route.view === 'settings' && <SettingsView config={config} onSaved={(c) => { setConfig(c); loadGlobals(); showToast('存储配置已保存'); }} />}
+        {route.view === 'settings' && <SettingsView config={config} onSaved={(c) => { setConfig(c); loadGlobals(); showToast('系统配置已保存'); }} />}
       </main>
     </div>
   );
 }
 
 function WorksView({ works, onOpen, onNew }) {
+  const standaloneWorks = (works || []).filter((w) => !w.series_id);
+  const projectLinkedCount = (works || []).length - standaloneWorks.length;
   return (
     <div>
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white">作品项目库</h1>
-          <p className="text-xs text-slate-400 mt-1">实时映射当前存储目录中的所有 FrameForge 视频作品，支持任意 Agent 通过 MCP 联动更新</p>
+          <h1 className="text-2xl font-bold text-white">独立作品库</h1>
+          <p className="text-xs text-slate-400 mt-1">
+            展示未归属多集项目的独立单集作品（支持一键升级为多集项目，不可逆）
+            {projectLinkedCount > 0 ? ` · 另有 ${projectLinkedCount} 集项目分集已收纳在「项目」页` : ''}
+          </p>
         </div>
         <button onClick={onNew} className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium cursor-pointer">
           + 新建作品
         </button>
       </div>
-      {works.length === 0 ? (
+      {standaloneWorks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-800 p-14 text-center text-slate-400">
-          暂无作品。点击右上角「新建作品」，或直接让你的 AI Agent 调用 <code className="text-indigo-400">studio_create_work</code> 创建！
+          暂无独立作品。点击右上角「+ 新建作品」，或直接让你的 AI Agent 调用 <code className="text-indigo-400">studio_create_work</code> 创建！
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {works.map((w) => {
+          {standaloneWorks.map((w) => {
             const pct = w.shot_count ? Math.round((w.done_shots / w.shot_count) * 100) : 0;
             return (
               <div
@@ -384,15 +541,36 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
   const [rawJsonMode, setRawJsonMode] = useState(false);
   const [rawJsonText, setRawJsonText] = useState('');
   const [rawJsonError, setRawJsonError] = useState('');
+  const [hasServerSbUpdate, setHasServerSbUpdate] = useState(false);
+  const lastServerSbSigRef = useRef('');
+  const lastWorkIdRef = useRef('');
 
   useEffect(() => {
-    if (detail?.storyboard) {
+    if (!detail?.storyboard) return;
+    const sig = JSON.stringify(detail.storyboard);
+    const switchedWork = lastWorkIdRef.current !== detail.work_id;
+    if (switchedWork) {
+      lastWorkIdRef.current = detail.work_id;
+      lastServerSbSigRef.current = sig;
       setDraft(structuredClone(detail.storyboard));
       setBlueprintDirty(false);
+      setHasServerSbUpdate(false);
       setRawJsonError('');
       if (rawJsonMode) setRawJsonText(JSON.stringify(detail.storyboard, null, 2));
+      return;
     }
-  }, [detail?.storyboard]);
+    if (sig === lastServerSbSigRef.current) return;
+    // Server storyboard genuinely changed: NEVER clobber unsaved local edits!
+    if (blueprintDirty) {
+      setHasServerSbUpdate(true);
+      return;
+    }
+    lastServerSbSigRef.current = sig;
+    setDraft(structuredClone(detail.storyboard));
+    setHasServerSbUpdate(false);
+    setRawJsonError('');
+    if (rawJsonMode) setRawJsonText(JSON.stringify(detail.storyboard, null, 2));
+  }, [detail?.work_id, detail?.storyboard, blueprintDirty, rawJsonMode]);
 
   if (!detail) return <div className="text-slate-400 py-12 text-center">加载作品详情中…</div>;
 
@@ -993,6 +1171,26 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
             ))}
           </div>
 
+          {/* Non-destructive server update banner when user has unsaved local edits */}
+          {hasServerSbUpdate && (
+            <div className="rounded-xl bg-amber-950/50 border border-amber-500/45 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs text-amber-200">
+              <span>⚠️ 检测到服务端蓝图已被 Agent 更新，但为保护你正在编辑的提示词草稿未自动覆盖。</span>
+              <button
+                type="button"
+                onClick={() => {
+                  lastServerSbSigRef.current = JSON.stringify(sb);
+                  setDraft(structuredClone(sb));
+                  setBlueprintDirty(false);
+                  setHasServerSbUpdate(false);
+                  showToast('已拉取服务端最新蓝图');
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold cursor-pointer"
+              >
+                拉取最新（放弃本地草稿）
+              </button>
+            </div>
+          )}
+
           {/* TAB 1: FULL CHINESE DIRECTOR BLUEPRINT EDITOR (Simple & Pro Views) */}
           {activeTab === 'design' && (
             <BlueprintEditor
@@ -1020,9 +1218,9 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
           {/* TAB 2: STYLE ANCHOR + CAST PORTRAITS/DELUXE SHEETS + SCENES/PROPS + BGM + KEYFRAMES */}
           {activeTab === 'storyboard' && (
             <div className="space-y-6">
-              {(assets.style_anchor_image || assets.cast_lineup_image) && (
+              {((sb.cast || []).length > 1 || assets.style_anchor_image || assets.cast_lineup_image) && (
                 <section>
-                  <SectionHeader badge="00" title="风格样张与全员身高合照" subtitle="锚定全片画风与角色体型比例" />
+                  <SectionHeader badge="00" title="风格样张与全员身高合照" subtitle="锚定全片画风与角色体型比例（单集与多集均适用）" />
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {assets.style_anchor_image && (
                       <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2">
@@ -1032,74 +1230,140 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
                         </div>
                       </div>
                     )}
-                    {assets.cast_lineup_image && (
-                      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2">
-                        <div className="text-xs font-semibold text-indigo-300">👥 全员身高与画风定妆合照</div>
-                        <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                          <img src={fileUrl(wid, assets.cast_lineup_image)} alt="cast lineup" className="w-full h-full object-contain" />
-                        </div>
+                    <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-semibold text-indigo-300">👥 全员身高与画风定妆合照（cast_lineup）</div>
+                        <button
+                          type="button"
+                          onClick={() => openRegenFor({
+                            targetType: 'cast_image',
+                            targetId: 'cast_lineup',
+                            targetLabel: '全员身高比例群像定妆图',
+                            currentPrompt: sb.style_anchor?.description || sb.style || '',
+                            currentProvider: 'agent_image',
+                            providerOptions: IMAGE_PROVIDER_LABELS,
+                          })}
+                          className="px-2 py-0.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                        >
+                          {assets.cast_lineup_image ? '🔄 重绘合照' : '🎨 生成群像合照'}
+                        </button>
                       </div>
-                    )}
+                      <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
+                        {assets.cast_lineup_image ? (
+                          <img src={fileUrl(wid, assets.cast_lineup_image)} alt="cast lineup" className="w-full h-full object-contain" />
+                        ) : (
+                          <span className="text-xs text-slate-500 px-4 text-center">待生成全员同框比例图（多人同框镜头建议生成，锁定身高差与画风统一）</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </section>
               )}
 
               {(sb.cast || []).length > 0 && (
                 <section>
-                  <SectionHeader badge="01" title="角色定妆与定音" subtitle="支持豪华设定总卡 / 纯净锁脸图切换与形态变体预览" />
+                  <SectionHeader badge="01" title="角色多角度定妆与定音" subtitle="支持主锁脸图 + 多角度三视图 / 精装设定总卡切换，以及换装/形态变体预览" />
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {sb.cast.map((c, cIdx) => {
                       const hasVoice = Boolean(assets.cast_voices[c.id]);
                       const hasSheet = Boolean(assets.cast_sheets?.[c.id]);
+                      const sheetModeLabel = c.sheet_mode === 'deluxe' ? '精装多角度设定卡' : '标准三视图';
                       const activeView = castViewTab[c.id] || (hasSheet ? 'sheet' : 'clean');
                       const shownImg = activeView === 'sheet' && hasSheet ? assets.cast_sheets[c.id] : assets.cast_images[c.id];
                       const vp = c.voice_provider || 'bootstrap_first';
+                      const variations = c.variations || [];
                       return (
                         <div key={c.id} id={`cast-${c.id}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 flex flex-col justify-between">
                           <div className="space-y-2.5">
-                            <div className="h-52 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
+                            <div className="h-56 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
                               {shownImg ? (
-                                <img src={fileUrl(wid, shownImg)} alt={c.name} className="w-full h-full object-contain" />
+                                <a href={fileUrl(wid, shownImg)} target="_blank" rel="noreferrer" className="w-full h-full flex items-center justify-center">
+                                  <img src={fileUrl(wid, shownImg)} alt={c.name} className="w-full h-full object-contain" />
+                                </a>
                               ) : (
-                                <span className="text-xs text-slate-600">待生成定妆照（{labelOf(IMAGE_PROVIDER_LABELS, c.image_provider)}）</span>
+                                <span className="text-xs text-slate-600 px-3 text-center">
+                                  {activeView === 'sheet'
+                                    ? `待生成${sheetModeLabel}（正面 / 侧面 / 背面 + 细节）`
+                                    : `待生成定妆照（${labelOf(IMAGE_PROVIDER_LABELS, c.image_provider)}）`}
+                                </span>
                               )}
-                              {hasSheet && (
-                                <div className="absolute top-1.5 right-1.5 inline-flex rounded-lg bg-black/80 border border-slate-700 p-0.5 text-[10px]">
-                                  <button
-                                    type="button"
-                                    onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'sheet' }))}
-                                    className={`px-1.5 py-0.5 rounded cursor-pointer ${activeView === 'sheet' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
-                                  >
-                                    豪华总卡
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'clean' }))}
-                                    className={`px-1.5 py-0.5 rounded cursor-pointer ${activeView === 'clean' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
-                                  >
-                                    锁脸主图
-                                  </button>
-                                </div>
-                              )}
+                              <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-black/75 border border-slate-700 text-[10px] text-cyan-300">
+                                {sheetModeLabel}
+                              </div>
+                              <div className="absolute top-1.5 right-1.5 inline-flex rounded-lg bg-black/80 border border-slate-700 p-0.5 text-[10px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'sheet' }))}
+                                  className={`px-1.5 py-0.5 rounded cursor-pointer ${activeView === 'sheet' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
+                                >
+                                  多角度卡{hasSheet ? '' : ' (未出)'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'clean' }))}
+                                  className={`px-1.5 py-0.5 rounded cursor-pointer ${activeView === 'clean' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
+                                >
+                                  锁脸主图
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               <div className="font-semibold text-sm text-white">{c.name}</div>
-                              <button
-                                type="button"
-                                onClick={() => openRegenFor({
-                                  targetType: 'cast_image',
-                                  targetId: c.id,
-                                  targetLabel: `角色定妆 · ${c.name}`,
-                                  currentPrompt: c.description || '',
-                                  currentProvider: c.image_provider || 'agent_image',
-                                  providerOptions: IMAGE_PROVIDER_LABELS,
-                                })}
-                                className="px-2 py-0.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
-                              >
-                                🔄 重新生成定妆
-                              </button>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openRegenFor({
+                                    targetType: 'cast_image',
+                                    targetId: `${c.id}_sheet`,
+                                    targetLabel: `多角度设定卡 · ${c.name}（${sheetModeLabel}）`,
+                                    currentPrompt: c.description_zh || c.description || '',
+                                    currentProvider: c.image_provider || 'agent_image',
+                                    providerOptions: IMAGE_PROVIDER_LABELS,
+                                  })}
+                                  className="px-2 py-0.5 rounded bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-200 border border-cyan-500/35 text-[11px] cursor-pointer"
+                                >
+                                  🎨 {hasSheet ? '重绘多角度' : '生成多角度'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openRegenFor({
+                                    targetType: 'cast_image',
+                                    targetId: c.id,
+                                    targetLabel: `锁脸主图 · ${c.name}`,
+                                    currentPrompt: c.description_zh || c.description || '',
+                                    currentProvider: c.image_provider || 'agent_image',
+                                    providerOptions: IMAGE_PROVIDER_LABELS,
+                                  })}
+                                  className="px-2 py-0.5 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-[11px] cursor-pointer"
+                                >
+                                  🔄 重绘主图
+                                </button>
+                              </div>
                             </div>
-                            <p className="text-xs text-slate-400 line-clamp-2">{c.description || '暂无外貌描述'}</p>
+                            <p className="text-xs text-slate-400 line-clamp-2">{c.description_zh || c.description || '暂无外貌描述'}</p>
+
+                            {variations.length > 0 && (
+                              <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-2 space-y-1.5">
+                                <div className="text-[11px] text-slate-400 font-medium">👗 造型/角度变体（{variations.length}）</div>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  {variations.map((v) => {
+                                    const vImg = assets.cast_variation_images?.[`${c.id}:${v.id}`] || v.image_path;
+                                    return (
+                                      <div key={v.id} className="rounded-lg bg-[#090b10] border border-slate-800 p-1.5 space-y-1">
+                                        <div className="h-16 flex items-center justify-center overflow-hidden rounded">
+                                          {vImg ? (
+                                            <img src={fileUrl(wid, vImg)} alt={v.label || v.id} className="w-full h-full object-contain" />
+                                          ) : (
+                                            <span className="text-[10px] text-slate-600">待生成</span>
+                                          )}
+                                        </div>
+                                        <div className="text-[10px] text-slate-300 truncate">{v.label || v.id}</div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
                           </div>
 
                           {/* Always-visible Voice Locking Sub-card */}
@@ -1444,43 +1708,16 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
                 );
               })()}
 
-              {((detail.tasks || []).length > 0 || (workers || []).length > 0) && (
+              {(detail.tasks || []).length > 0 && (
                 <section className="rounded-2xl bg-[#131722] border border-cyan-500/30 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="text-sm font-semibold text-cyan-200 flex items-center gap-2 flex-wrap">
-                      <span>🤝 多 Agent 协作工单与门铃看板</span>
+                      <span>🤝 本作品子 Agent 白模协作工单</span>
                       <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-cyan-950/70 border border-cyan-500/35 text-cyan-300">
-                        在线通道 {(workers || []).length} · 工单 {(detail.tasks || []).length}
+                        共 {(detail.tasks || []).length} 单 · 门铃实时同步
                       </span>
                     </div>
                   </div>
-                  {(workers || []).length > 0 && (
-                    <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-slate-800/80">
-                      <span className="text-xs text-slate-400">🔔 已注册子 Agent：</span>
-                      {(workers || []).map((w) => {
-                        const bellMeta = {
-                          listening: { label: '🟢 门铃监听中', cls: 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200' },
-                          ringing: { label: '🔔 响铃待接单', cls: 'bg-amber-950/70 border-amber-500/50 text-amber-200' },
-                          busy: { label: '🔵 执行中', cls: 'bg-sky-950/70 border-sky-500/45 text-sky-200' },
-                          idle: { label: '⚪ 空闲', cls: 'bg-slate-900 border-slate-700 text-slate-300' },
-                        }[w.doorbell_state] || { label: w.doorbell_state || 'idle', cls: 'bg-slate-900 border-slate-700 text-slate-300' };
-                        return (
-                          <div key={w.agent_name} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0d111a] border border-slate-800 text-xs">
-                            <strong className="text-slate-100 font-mono">{w.agent_name}</strong>
-                            <span className={`px-1.5 py-0.5 rounded border text-[11px] ${bellMeta.cls}`}>{bellMeta.label}</span>
-                            {(w.kinds || []).length > 0 && (
-                              <span className="text-[11px] text-cyan-300 font-mono">[{(w.kinds || []).join(', ')}]</span>
-                            )}
-                            {w.transport === 'webhook' && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-950/60 border border-violet-500/35 text-violet-200">
-                                Webhook{w.last_push_status ? ` · ${w.last_push_status}` : ''}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
                   <div className="space-y-2.5">
                     {(detail.tasks || []).map((t) => {
                       const statusMeta = {
@@ -2109,8 +2346,8 @@ function SettingsView({ config, onSaved }) {
     <form onSubmit={handleSave} className="max-w-2xl mx-auto space-y-5">
       <div className="rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
         <div>
-          <h1 className="text-xl font-bold text-white">系统与存储设置</h1>
-          <p className="text-xs text-slate-400 mt-1">支持本地磁盘、局域网 NAS（含本地热缓存 + 归档）或 Google Drive（桌面同步盘 / rclone）</p>
+          <h1 className="text-xl font-bold text-white">系统配置</h1>
+          <p className="text-xs text-slate-400 mt-1">统一管理存储模式（本地 / NAS / Google Drive）与 TTS 语音供应方等全局配置</p>
         </div>
 
       <div>

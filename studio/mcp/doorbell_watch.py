@@ -56,7 +56,9 @@ def main() -> int:
     ap.add_argument("--kinds", default="", help="Comma-separated task kinds (e.g. blender_3d,threejs_previs)")
     ap.add_argument("--work", default="", help="Optional work_id scope")
     ap.add_argument("--task", default="", help="Optional task_id scope")
-    ap.add_argument("--since-seq", type=int, default=0, help="Initial doorbell sequence number")
+    ap.add_argument("--listener-id", default="", help="Persistent cursor ID (auto-defaults to worker:<agent> or director:<work>)")
+    ap.add_argument("--since-seq", type=int, default=0, help="Initial doorbell sequence number (0 resumes from server cursor)")
+    ap.add_argument("--no-ack", action="store_true", help="Do not auto-ack cursor on wakeup")
     ap.add_argument("--slice-sec", type=float, default=30.0, help="Internal long-poll slice duration (default 30s)")
     ap.add_argument("--max-wait", type=float, default=0.0, help="Optional max total seconds (0 = wait forever until doorbell rings)")
     ap.add_argument("--no-register", action="store_true", help="Skip auto-registering worker on startup")
@@ -81,12 +83,18 @@ def main() -> int:
             pass
 
     since_seq = args.since_seq
+    listener_id = args.listener_id.strip()
+    if not listener_id:
+        if args.role == "worker" and args.agent:
+            listener_id = f"worker:{args.agent}"
+        elif args.role == "director" and args.work:
+            listener_id = f"director:{args.work}"
     started = time.monotonic()
     while True:
         if args.max_wait > 0:
             rem = args.max_wait - (time.monotonic() - started)
             if rem <= 0:
-                print(json.dumps({"woke": False, "timeout": True, "seq": since_seq, "tasks": []}, ensure_ascii=False))
+                print(json.dumps({"woke": False, "timeout": True, "seq": since_seq, "listener_id": listener_id, "tasks": []}, ensure_ascii=False))
                 return 0
             slice_t = min(args.slice_sec, max(0.5, rem))
         else:
@@ -97,6 +105,8 @@ def main() -> int:
             "timeout": str(slice_t),
             "since_seq": str(since_seq),
         }
+        if listener_id:
+            params["listener_id"] = listener_id
         if args.agent:
             params["assignee"] = args.agent
         if args.work:
@@ -113,8 +123,19 @@ def main() -> int:
             time.sleep(2.0)
             continue
 
-        since_seq = int(res.get("seq") or since_seq)
+        since_seq = int(res.get("next_cursor") or res.get("seq") or since_seq)
         if res.get("woke"):
+            if listener_id and not args.no_ack:
+                try:
+                    _http_json(
+                        f"{base_url}/api/doorbell/ack",
+                        method="POST",
+                        body={"listener_id": listener_id, "seq": since_seq, "role": args.role, "work_id": args.work},
+                        timeout=5.0,
+                    )
+                except Exception:
+                    pass
+            res["listener_id"] = listener_id
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
 

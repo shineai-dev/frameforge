@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
-"""FrameForge Multi-Agent Task Handoff Queue & Doorbell Wakeup Hub (stdlib only).
+"""FrameForge Multi-Agent Task Handoff Queue & Persistent Doorbell Hub (stdlib only).
 
-Implements an A2A-compatible Task state machine for Director <-> Specialist Worker Agent collaboration:
-  open -> in_progress -> in_review -> changes_requested -> in_progress -> in_review -> approved
-
-Includes a zero-polling threading.Condition Doorbell (`wait_for_event`) so both
-Director Agents and standalone Worker Agents (e.g. Blender/Three.js/Keyframe MCP agents)
-wake up instantaneously when tasks are dispatched, submitted, or sent back for revision.
+Implements:
+- A2A-compatible Task state machine:
+    open -> in_progress -> in_review -> changes_requested -> in_progress -> in_review -> approved
+- Specialist Worker Registry strictly scoped to currently supported white-model previs kinds:
+    ("threejs_previs", "blender_3d")
+- Persistent Doorbell event log (`_doorbell_log.json`) + per-listener cursor checkpoints
+  (`_doorbell_cursors.json`) so NO task or user-review event is ever lost across offline gaps
+  or Studio restarts.
+- Unified bidirectional notifications for both Specialist Tasks AND User Review Gates
+  (`review_submit_round`, `review_finish_review`, `review_shutdown_and_pause`, `review_ended`).
 """
 from __future__ import annotations
 
@@ -20,6 +24,19 @@ from typing import Any
 
 from storage import get_work_dir, get_works_root
 
+SUPPORTED_WORKER_KINDS: tuple[str, ...] = ("threejs_previs", "blender_3d")
+_KIND_ALIASES: dict[str, str] = {"white_model_previs": "threejs_previs", "white_model": "threejs_previs"}
+
+
+def normalize_worker_kind(kind: str) -> str:
+    k = (kind or "").strip()
+    k = _KIND_ALIASES.get(k, k)
+    if k not in SUPPORTED_WORKER_KINDS:
+        raise ValueError(
+            f"Unsupported specialist task kind '{kind}'. Currently supported white-model kinds: {', '.join(SUPPORTED_WORKER_KINDS)}"
+        )
+    return k
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -29,21 +46,67 @@ def _workers_path() -> Path:
     return get_works_root() / "_workers.json"
 
 
-def _read_workers() -> dict[str, dict[str, Any]]:
-    p = _workers_path()
+def _log_path() -> Path:
+    return get_works_root() / "_doorbell_log.json"
+
+
+def _cursors_path() -> Path:
+    return get_works_root() / "_doorbell_cursors.json"
+
+
+def _read_json_file(p: Path, default: Any) -> Any:
     if not p.is_file():
-        return {}
+        return default
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
-        return {}
+        return default
+
+
+def _write_json_file(p: Path, data: Any) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _read_tasks(wdir: Path) -> list[dict[str, Any]]:
+    data = _read_json_file(wdir / "tasks.json", [])
+    return data if isinstance(data, list) else []
+
+
+def _write_tasks(wdir: Path, tasks: list[dict[str, Any]]) -> None:
+    _write_json_file(wdir / "tasks.json", tasks)
+
+
+def _read_workers() -> dict[str, dict[str, Any]]:
+    data = _read_json_file(_workers_path(), {})
+    return data if isinstance(data, dict) else {}
 
 
 def _write_workers(workers: dict[str, dict[str, Any]]) -> None:
-    p = _workers_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(workers, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _write_json_file(_workers_path(), workers)
+
+
+def _read_log() -> dict[str, Any]:
+    data = _read_json_file(_log_path(), {"seq": 0, "events": []})
+    if not isinstance(data, dict):
+        return {"seq": 0, "events": []}
+    return {"seq": int(data.get("seq") or 0), "events": list(data.get("events") or [])}
+
+
+def _write_log(log: dict[str, Any]) -> None:
+    _write_json_file(_log_path(), log)
+
+
+def _read_cursors() -> dict[str, dict[str, Any]]:
+    data = _read_json_file(_cursors_path(), {})
+    return data if isinstance(data, dict) else {}
+
+
+def _write_cursors(cursors: dict[str, dict[str, Any]]) -> None:
+    _write_json_file(_cursors_path(), cursors)
+
+
+_LOCK = threading.Lock()
 
 
 def _fire_webhook_async(agent_name: str, callback_url: str, payload: dict[str, Any]) -> None:
@@ -81,7 +144,10 @@ def register_worker(
     name = (agent_name or "").strip()
     if not name:
         raise ValueError("agent_name is required")
-    clean_kinds = [str(k).strip() for k in (kinds or []) if str(k).strip()]
+    raw_kinds = [str(k).strip() for k in (kinds or []) if str(k).strip()]
+    clean_kinds = [normalize_worker_kind(k) for k in raw_kinds] if raw_kinds else list(SUPPORTED_WORKER_KINDS)
+    # deduplicate preserving order
+    clean_kinds = list(dict.fromkeys(clean_kinds))
     now = _now_iso()
     with _LOCK:
         workers = _read_workers()
@@ -165,53 +231,86 @@ def _ring_registered_workers(event_type: str, work_id: str, task: dict[str, Any]
     return pushed
 
 
-def _read_tasks(wdir: Path) -> list[dict[str, Any]]:
-    p = wdir / "tasks.json"
-    if not p.is_file():
-        return []
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
-
-
-def _write_tasks(wdir: Path, tasks: list[dict[str, Any]]) -> None:
-    wdir.mkdir(parents=True, exist_ok=True)
-    (wdir / "tasks.json").write_text(json.dumps(tasks, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
 class TaskDoorbell:
-    """Thread-safe monotonic event hub enabling instant long-poll wakeup (Doorbell)."""
+    """Persistent monotonic event hub with per-listener cursor checkpoints."""
 
     def __init__(self) -> None:
         self._cond = threading.Condition()
-        self._seq = 0
-        self._events: list[dict[str, Any]] = []
+        self._active_listeners: dict[str, dict[str, Any]] = {}
 
     @property
     def seq(self) -> int:
         with self._cond:
-            return self._seq
+            return _read_log()["seq"]
 
-    def ring(self, event_type: str, work_id: str, task: dict[str, Any]) -> int:
+    def ring_event(
+        self,
+        event_type: str,
+        work_id: str,
+        *,
+        task_id: str = "",
+        kind: str = "",
+        status: str = "",
+        assignee: str = "",
+        payload: dict[str, Any] | None = None,
+    ) -> int:
         with self._cond:
-            self._seq += 1
+            log = _read_log()
+            new_seq = int(log["seq"]) + 1
             ev = {
-                "seq": self._seq,
+                "seq": new_seq,
                 "event": event_type,
                 "work_id": work_id,
-                "task_id": task.get("id", ""),
-                "kind": task.get("kind", ""),
-                "status": task.get("status", ""),
-                "assignee": task.get("assignee", ""),
+                "task_id": task_id,
+                "kind": kind,
+                "status": status,
+                "assignee": assignee,
+                "payload": payload or {},
                 "timestamp": _now_iso(),
             }
-            self._events.append(ev)
-            if len(self._events) > 200:
-                self._events = self._events[-200:]
+            events = log["events"]
+            events.append(ev)
+            if len(events) > 500:
+                events = events[-500:]
+            _write_log({"seq": new_seq, "events": events})
             self._cond.notify_all()
-            return self._seq
+            return new_seq
+
+    def ring(self, event_type: str, work_id: str, task: dict[str, Any]) -> int:
+        return self.ring_event(
+            event_type,
+            work_id,
+            task_id=task.get("id", ""),
+            kind=task.get("kind", ""),
+            status=task.get("status", ""),
+            assignee=task.get("assignee", ""),
+        )
+
+    def ack_cursor(self, listener_id: str, seq: int, role: str = "", work_id: str = "") -> dict[str, Any]:
+        lid = (listener_id or "").strip()
+        if not lid:
+            raise ValueError("listener_id is required")
+        with self._cond:
+            cursors = _read_cursors()
+            prev = cursors.get(lid) or {}
+            next_seq = max(int(prev.get("cursor_seq") or 0), int(seq or 0))
+            cursors[lid] = {
+                "listener_id": lid,
+                "role": role or prev.get("role", ""),
+                "work_id": work_id or prev.get("work_id", ""),
+                "cursor_seq": next_seq,
+                "updated_at": _now_iso(),
+            }
+            _write_cursors(cursors)
+            return {"ok": True, "listener_id": lid, "cursor_seq": next_seq}
+
+    def get_cursor(self, listener_id: str) -> int:
+        lid = (listener_id or "").strip()
+        if not lid:
+            return 0
+        with self._cond:
+            cursors = _read_cursors()
+            return int((cursors.get(lid) or {}).get("cursor_seq") or 0)
 
     def wait(
         self,
@@ -221,12 +320,21 @@ class TaskDoorbell:
         task_id: str = "",
         kinds: list[str] | None = None,
         assignee: str = "",
+        listener_id: str = "",
         since_seq: int = 0,
         timeout: float = 30.0,
     ) -> dict[str, Any]:
-        """Block until a matching task state/event occurs or timeout expires."""
+        """Block until a matching event/task occurs or timeout expires.
+
+        If `listener_id` is provided and `since_seq` is 0, automatically resumes from the
+        persisted cursor for `listener_id` so offline/reconnecting agents never miss events.
+        """
         timeout = max(0.2, min(120.0, float(timeout)))
         kind_set = {k.strip() for k in (kinds or []) if k.strip()}
+        lid = (listener_id or "").strip()
+        effective_since = int(since_seq or 0)
+        if lid and effective_since <= 0:
+            effective_since = self.get_cursor(lid)
         deadline = time.monotonic() + timeout
 
         def _find_ready_tasks() -> list[dict[str, Any]]:
@@ -244,40 +352,60 @@ class TaskDoorbell:
                     elif st == "changes_requested" and (not assignee or not t.get("assignee") or t.get("assignee") == assignee):
                         matched.append(t)
                 else:
-                    # director role wakes up on in_review / approved / failed
                     if st in ("in_review", "approved", "failed"):
                         matched.append(t)
             return matched
 
-        def _has_new_matching_event() -> list[dict[str, Any]]:
+        def _has_new_matching_event(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             out = []
-            for ev in self._events:
-                if ev["seq"] <= since_seq:
+            for ev in events:
+                if int(ev.get("seq") or 0) <= effective_since:
                     continue
-                if work_id and ev["work_id"] != work_id:
+                if work_id and ev.get("work_id") != work_id:
                     continue
-                if task_id and ev["task_id"] != task_id:
+                if task_id and ev.get("task_id") and ev.get("task_id") != task_id:
                     continue
-                if kind_set and ev["kind"] not in kind_set:
+                if kind_set and ev.get("kind") and ev.get("kind") not in kind_set:
                     continue
-                if role == "worker" and ev["status"] in ("open", "changes_requested"):
-                    out.append(ev)
-                elif role == "director" and ev["status"] in ("in_review", "approved", "failed"):
-                    out.append(ev)
+                ev_type = str(ev.get("event") or "")
+                ev_status = str(ev.get("status") or "")
+                if role == "worker":
+                    if ev_status in ("open", "changes_requested"):
+                        if ev_status == "changes_requested" and assignee and ev.get("assignee") and ev.get("assignee") != assignee:
+                            continue
+                        out.append(ev)
+                else:
+                    # director wakes on worker submission OR user review actions (bidirectional!)
+                    if ev_status in ("in_review", "approved", "failed") or ev_type.startswith("review_"):
+                        out.append(ev)
             return out
 
         if role == "worker" and assignee:
             _update_worker_state(assignee, "listening")
+        if lid:
+            with self._cond:
+                self._active_listeners[lid] = {
+                    "listener_id": lid,
+                    "role": role,
+                    "work_id": work_id,
+                    "assignee": assignee,
+                    "connected_at": _now_iso(),
+                }
         try:
             with self._cond:
                 while True:
+                    log = _read_log()
+                    cur_seq = int(log["seq"])
                     ready = _find_ready_tasks()
-                    new_evs = _has_new_matching_event()
-                    if new_evs or (since_seq == 0 and ready):
+                    new_evs = _has_new_matching_event(log["events"])
+                    if new_evs or (effective_since == 0 and ready):
+                        next_cursor = max([effective_since] + [int(e["seq"]) for e in new_evs]) if new_evs else cur_seq
                         return {
                             "woke": True,
                             "timeout": False,
-                            "seq": self._seq,
+                            "seq": cur_seq,
+                            "next_cursor": next_cursor,
+                            "missed_count": len(new_evs),
                             "events": new_evs,
                             "tasks": ready,
                         }
@@ -286,12 +414,17 @@ class TaskDoorbell:
                         return {
                             "woke": False,
                             "timeout": True,
-                            "seq": self._seq,
+                            "seq": cur_seq,
+                            "next_cursor": effective_since,
+                            "missed_count": 0,
                             "events": [],
                             "tasks": ready,
                         }
                     self._cond.wait(timeout=min(remaining, 1.0))
         finally:
+            if lid:
+                with self._cond:
+                    self._active_listeners.pop(lid, None)
             if role == "worker" and assignee:
                 with _LOCK:
                     workers = _read_workers()
@@ -301,9 +434,86 @@ class TaskDoorbell:
                         w["last_seen_at"] = _now_iso()
                         _write_workers(workers)
 
+    def overview(self, work_id: str | None = None) -> dict[str, Any]:
+        with self._cond:
+            log = _read_log()
+            latest_seq = int(log["seq"])
+            events = log["events"]
+            cursors = _read_cursors()
+            active = dict(self._active_listeners)
+
+        directors: list[dict[str, Any]] = []
+        seen_dir: set[str] = set()
+        for lid, info in active.items():
+            if info.get("role") == "director":
+                if work_id and info.get("work_id") and info.get("work_id") != work_id:
+                    continue
+                c_seq = int((cursors.get(lid) or {}).get("cursor_seq") or 0)
+                unread = sum(1 for e in events if int(e["seq"]) > c_seq and (not info.get("work_id") or e.get("work_id") == info.get("work_id")) and (str(e.get("event", "")).startswith("review_") or e.get("status") in ("in_review", "approved", "failed")))
+                directors.append({
+                    "listener_id": lid,
+                    "work_id": info.get("work_id", ""),
+                    "doorbell_state": "listening",
+                    "cursor_seq": c_seq,
+                    "unread_count": unread,
+                    "connected_at": info.get("connected_at", ""),
+                })
+                seen_dir.add(lid)
+        for lid, c in cursors.items():
+            if lid in seen_dir:
+                continue
+            if c.get("role") == "director" or lid.startswith("director:"):
+                wid = c.get("work_id") or lid.split(":", 1)[1] if ":" in lid else ""
+                if work_id and wid and wid != work_id:
+                    continue
+                c_seq = int(c.get("cursor_seq") or 0)
+                unread = sum(1 for e in events if int(e["seq"]) > c_seq and (not wid or e.get("work_id") == wid) and (str(e.get("event", "")).startswith("review_") or e.get("status") in ("in_review", "approved", "failed")))
+                directors.append({
+                    "listener_id": lid,
+                    "work_id": wid,
+                    "doorbell_state": "ringing" if unread > 0 else "idle",
+                    "cursor_seq": c_seq,
+                    "unread_count": unread,
+                    "updated_at": c.get("updated_at", ""),
+                })
+
+        workers_out = []
+        for w in list_workers():
+            lid = f"worker:{w['agent_name']}"
+            c_seq = int((cursors.get(lid) or {}).get("cursor_seq") or 0)
+            w_kinds = set(w.get("kinds") or [])
+            unread = sum(
+                1 for e in events
+                if int(e["seq"]) > c_seq
+                and e.get("status") in ("open", "changes_requested")
+                and (not w_kinds or e.get("kind") in w_kinds)
+            )
+            workers_out.append({
+                **w,
+                "listener_id": lid,
+                "cursor_seq": c_seq,
+                "unread_count": unread,
+            })
+
+        return {
+            "latest_seq": latest_seq,
+            "supported_worker_kinds": list(SUPPORTED_WORKER_KINDS),
+            "directors": directors,
+            "workers": workers_out,
+        }
+
 
 DOORBELL = TaskDoorbell()
-_LOCK = threading.Lock()
+
+
+def ring_review_event(work_id: str, action: str, detail: dict[str, Any] | None = None) -> int:
+    """Ring Director Doorbell immediately on user review actions in Studio UI."""
+    return DOORBELL.ring_event(
+        f"review_{action}",
+        work_id,
+        status="review_action",
+        payload=detail or {},
+    )
 
 
 def list_tasks(work_id: str | None = None, status: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
@@ -325,6 +535,7 @@ def list_tasks(work_id: str | None = None, status: str | None = None, kind: str 
 
 
 def create_task(work_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    kind = normalize_worker_kind(str(payload.get("kind") or "threejs_previs"))
     with _LOCK:
         wdir = get_work_dir(work_id)
         tasks = _read_tasks(wdir)
@@ -334,8 +545,8 @@ def create_task(work_id: str, payload: dict[str, Any]) -> dict[str, Any]:
             "id": tid,
             "work_id": work_id,
             "shot_id": str(payload.get("shot_id") or "").strip(),
-            "kind": str(payload.get("kind") or "threejs_previs").strip(),
-            "title": str(payload.get("title") or f"{payload.get('kind', 'task')} ({payload.get('shot_id') or 'work'})").strip(),
+            "kind": kind,
+            "title": str(payload.get("title") or f"{kind} ({payload.get('shot_id') or 'work'})").strip(),
             "brief": str(payload.get("brief") or "").strip(),
             "acceptance_criteria": str(payload.get("acceptance_criteria") or "").strip(),
             "status": "open",

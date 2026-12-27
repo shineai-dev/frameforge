@@ -70,6 +70,7 @@ from task_hub import (
     list_workers,
     register_worker,
     review_task,
+    ring_review_event,
     submit_task_result,
     unregister_worker,
 )
@@ -433,6 +434,11 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
     lineup_img = sb.get("cast_lineup_path") or ""
     if lineup_img and (wdir / lineup_img).is_file():
         assets["cast_lineup_image"] = lineup_img
+    else:
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            if (wdir / "cast" / f"lineup{ext}").is_file():
+                assets["cast_lineup_image"] = f"cast/lineup{ext}"
+                break
     audio_cfg = sb.get("audio") or {}
     if audio_cfg.get("mode") == "source_audio" and audio_cfg.get("source_file"):
         sa = Path(audio_cfg["source_file"])
@@ -446,6 +452,11 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
             assets["cast_images"][cid] = c["image_path"]
         if c.get("sheet_path") and (wdir / c["sheet_path"]).is_file():
             assets["cast_sheets"][cid] = c["sheet_path"]
+        else:
+            for ext in (".jpg", ".jpeg", ".png", ".webp"):
+                if (wdir / "cast" / f"{cid}_sheet{ext}").is_file():
+                    assets["cast_sheets"][cid] = f"cast/{cid}_sheet{ext}"
+                    break
         for v in c.get("variations") or []:
             vid = v.get("id")
             if vid and v.get("image_path") and (wdir / v["image_path"]).is_file():
@@ -689,6 +700,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"workers": list_workers(), "seq": DOORBELL.seq})
             return
 
+        if path == "/api/doorbell/status":
+            qs = urllib.parse.parse_qs(parsed.query)
+            self._send_json(DOORBELL.overview(work_id=(qs.get("work_id") or [None])[0]))
+            return
+
         if path == "/api/tasks":
             qs = urllib.parse.parse_qs(parsed.query)
             self._send_json({
@@ -711,6 +727,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 task_id=(qs.get("task_id") or [""])[0],
                 kinds=kinds,
                 assignee=(qs.get("assignee") or [""])[0],
+                listener_id=(qs.get("listener_id") or [""])[0],
                 since_seq=int((qs.get("since_seq") or ["0"])[0] or "0"),
                 timeout=float((qs.get("timeout") or ["30"])[0] or "30"),
             )
@@ -1168,6 +1185,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(res)
                 return
 
+            if path == "/api/doorbell/ack":
+                res = DOORBELL.ack_cursor(
+                    listener_id=str(body.get("listener_id") or ""),
+                    seq=int(body.get("seq") or 0),
+                    role=str(body.get("role") or ""),
+                    work_id=str(body.get("work_id") or ""),
+                )
+                BUS.publish("workers_updated", {"listener_id": res["listener_id"], "cursor_seq": res["cursor_seq"]})
+                self._send_json(res)
+                return
+
             if path == "/api/workers/register":
                 res = register_worker(
                     agent_name=str(body.get("agent_name") or ""),
@@ -1392,8 +1420,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                     cur_r["submitted_at"] = now_dt.isoformat()
                     _save_revisions(wdir, rev)
                 rs_out = _compute_review_state(wdir)
-                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out})
-                self._send_json({"ok": True, "review_session": rs_out})
+                seq = ring_review_event(wid, action, {"review_session": rs_out})
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out, "doorbell_seq": seq})
+                BUS.publish("workers_updated", {"work_id": wid, "doorbell_seq": seq})
+                self._send_json({"ok": True, "review_session": rs_out, "doorbell_seq": seq})
                 return
 
             m_rev_done = re.match(r"^/api/works/([^/]+)/review/complete-round$", path)
@@ -1427,8 +1457,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 st["review_session"] = rs
                 _write_json(wdir / "state.json", st)
                 rs_out = _compute_review_state(wdir)
-                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out})
-                self._send_json({"ok": True, "review_session": rs_out})
+                seq = ring_review_event(wid, "ended", {"review_session": rs_out})
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out, "doorbell_seq": seq})
+                BUS.publish("workers_updated", {"work_id": wid, "doorbell_seq": seq})
+                self._send_json({"ok": True, "review_session": rs_out, "doorbell_seq": seq})
                 return
 
             m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)

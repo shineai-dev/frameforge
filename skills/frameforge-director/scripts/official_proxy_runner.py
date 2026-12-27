@@ -419,13 +419,14 @@ try:
             continue
 
         mode = shot.get("h3_mode", "ref2va")
+        use_prev_tail = (mode == "motion_extend") or (shot.get("keyframe_start_mode") == "prev_tail")
         refs = [f"{cid}.jpg" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}.jpg").is_file()]
         drive_name = f"{sid}_drive.mp4" if (COMFY_IN / f"{sid}_drive.mp4").is_file() else None
-        if mode == "motion_extend":
+        if use_prev_tail:
             tail_name = f"{sid}_prev_tail.jpg"
             if prev_mp4 and prev_mp4.is_file():
                 subprocess.run(
-                    ["ffmpeg", "-y", "-sseof", "-0.15", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(COMFY_IN / tail_name)],
+                    ["ffmpeg", "-y", "-sseof", "-0.08", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(COMFY_IN / tail_name)],
                     check=True, capture_output=True,
                 )
                 primary = tail_name
@@ -452,7 +453,7 @@ try:
             drive_video=drive_name, last_frame=kf_end_name, audio_guide=audio_guide_name,
         )
         state["shots"][sid] = {
-            "status": "running", "mode": mode, "seed": seed,
+            "status": "running", "mode": mode, "seed": seed, "primary_img": primary,
             "ref_audios": ref_audios, "audio_guide": audio_guide_name,
         }
         save()
@@ -604,15 +605,16 @@ def upload_job(
                     agrp = f"content/ComfyUI/input/{sid}_audio_guide.wav"
                     proxy_upload_bytes(base, token, agrp, agp.read_bytes())
                     uploaded.append(agrp)
-            # For single-shot reroll on motion_extend, upload previous shot's tail frame if available locally
-            if only_shots and sid in only_shots and shot.get("h3_mode") == "motion_extend" and idx > 0:
+            # Upload previous shot's tail frame locally when prev_tail / motion_extend is used and prev shot already exists locally
+            needs_prev_tail = (shot.get("h3_mode") == "motion_extend") or (shot.get("keyframe_start_mode") == "prev_tail")
+            if needs_prev_tail and idx > 0 and (not only_shots or sid in only_shots):
                 prev_sid = sb["shots"][idx - 1]["id"]
                 prev_mp4 = work_dir / "shots" / prev_sid / "raw.mp4"
                 if prev_mp4.is_file():
                     tail_local = work_dir / "shots" / sid / "prev_tail.jpg"
                     tail_local.parent.mkdir(parents=True, exist_ok=True)
                     subprocess.run(
-                        ["ffmpeg", "-y", "-sseof", "-0.15", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(tail_local)],
+                        ["ffmpeg", "-y", "-sseof", "-0.08", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(tail_local)],
                         check=True, capture_output=True,
                     )
                     rp = f"content/ComfyUI/input/{sid}_prev_tail.jpg"
