@@ -62,6 +62,14 @@ from video_md import lint_storyboard, render_video_md, validate_storyboard
 from video_remake import analyze_audio_for_mv, slice_audio_guides
 from code_engines import probe_engines, render_work_local_shots
 from tts_engine import generate_work_tts
+from task_hub import (
+    DOORBELL,
+    claim_task,
+    create_task,
+    list_tasks,
+    review_task,
+    submit_task_result,
+)
 
 
 class EventBus:
@@ -508,6 +516,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "revisions": _load_revisions(wdir),
         "review_session": _compute_review_state(wdir),
         "series_sync": series_sync,
+        "tasks": list_tasks(work_id=work_id),
         "lint_warnings": lint_storyboard(sb),
         "audio_analysis": _read_json(wdir / "audio_analysis.json"),
         "assets": assets,
@@ -671,6 +680,39 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/engines/probe":
             self._send_json(probe_engines())
+            return
+
+        if path == "/api/tasks":
+            qs = urllib.parse.parse_qs(parsed.query)
+            self._send_json({
+                "tasks": list_tasks(
+                    work_id=(qs.get("work_id") or [None])[0],
+                    status=(qs.get("status") or [None])[0],
+                    kind=(qs.get("kind") or [None])[0],
+                ),
+                "seq": DOORBELL.seq,
+            })
+            return
+
+        if path == "/api/tasks/wait":
+            qs = urllib.parse.parse_qs(parsed.query)
+            kinds_raw = (qs.get("kinds") or [""])[0]
+            kinds = [k for k in kinds_raw.split(",") if k.strip()] if kinds_raw else None
+            res = DOORBELL.wait(
+                role=(qs.get("role") or ["worker"])[0],
+                work_id=(qs.get("work_id") or [""])[0],
+                task_id=(qs.get("task_id") or [""])[0],
+                kinds=kinds,
+                assignee=(qs.get("assignee") or [""])[0],
+                since_seq=int((qs.get("since_seq") or ["0"])[0] or "0"),
+                timeout=float((qs.get("timeout") or ["30"])[0] or "30"),
+            )
+            self._send_json(res)
+            return
+
+        m_wt = re.match(r"^/api/works/([^/]+)/tasks$", path)
+        if m_wt:
+            self._send_json({"tasks": list_tasks(work_id=m_wt.group(1)), "seq": DOORBELL.seq})
             return
 
         if path == "/api/series":
@@ -1102,6 +1144,50 @@ class StudioHandler(BaseHTTPRequestHandler):
                 )
                 BUS.publish("storyboard_updated", {"work_id": wid, "tts_generated": True})
                 BUS.publish("progress_updated", {"work_id": wid, "tts_generated": True})
+                self._send_json(res)
+                return
+
+            m_tk_new = re.match(r"^/api/works/([^/]+)/tasks$", path)
+            if m_tk_new:
+                wid = m_tk_new.group(1)
+                res = create_task(wid, body)
+                BUS.publish("tasks_updated", {"work_id": wid, "task_id": res["task"]["id"], "status": "open"})
+                self._send_json(res, 201)
+                return
+
+            m_tk_clm = re.match(r"^/api/works/([^/]+)/tasks/([^/]+)/claim$", path)
+            if m_tk_clm:
+                wid, tid = m_tk_clm.group(1), m_tk_clm.group(2)
+                res = claim_task(wid, tid, agent_name=str(body.get("agent_name") or "worker"))
+                BUS.publish("tasks_updated", {"work_id": wid, "task_id": tid, "status": "in_progress"})
+                self._send_json(res)
+                return
+
+            m_tk_sub = re.match(r"^/api/works/([^/]+)/tasks/([^/]+)/submit$", path)
+            if m_tk_sub:
+                wid, tid = m_tk_sub.group(1), m_tk_sub.group(2)
+                res = submit_task_result(
+                    wid,
+                    tid,
+                    artifacts=body.get("artifacts") or [],
+                    summary=str(body.get("summary") or ""),
+                    agent_name=str(body.get("agent_name") or ""),
+                )
+                BUS.publish("tasks_updated", {"work_id": wid, "task_id": tid, "status": "in_review"})
+                self._send_json(res)
+                return
+
+            m_tk_rev = re.match(r"^/api/works/([^/]+)/tasks/([^/]+)/review$", path)
+            if m_tk_rev:
+                wid, tid = m_tk_rev.group(1), m_tk_rev.group(2)
+                res = review_task(
+                    wid,
+                    tid,
+                    decision=str(body.get("decision") or "approve"),
+                    feedback=str(body.get("feedback") or ""),
+                    reviewer=str(body.get("reviewer") or "director"),
+                )
+                BUS.publish("tasks_updated", {"work_id": wid, "task_id": tid, "status": res["task"]["status"]})
                 self._send_json(res)
                 return
 

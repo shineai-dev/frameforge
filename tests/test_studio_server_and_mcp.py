@@ -30,6 +30,16 @@ def _load_mcp_module():
     return mod
 
 
+def _load_worker_mcp_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ff_worker_mcp", str(ROOT / "studio" / "mcp" / "worker_server.py"))
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+    return mod
+
+
 class TestStudioBackendAndMcp(unittest.TestCase):
     def test_storage_adapter_nas_hot_cache_and_archive(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -302,6 +312,170 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                     lines = [json.loads(ln) for ln in proc.stdout.strip().splitlines() if ln.strip()]
                     self.assertEqual(lines[0]["result"]["serverInfo"]["name"], "frameforge-studio")
                     self.assertGreaterEqual(len(lines[1]["result"]["tools"]), 10)
+                finally:
+                    httpd.shutdown()
+                    httpd.server_close()
+            finally:
+                if old_env is None:
+                    os.environ.pop("FRAMEFORGE_CONFIG", None)
+                else:
+                    os.environ["FRAMEFORGE_CONFIG"] = old_env
+
+    def test_multi_agent_task_doorbell_and_worker_mcp(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cfg_path = tmp_path / "config.json"
+            works_dir = tmp_path / "works"
+            old_env = os.environ.get("FRAMEFORGE_CONFIG")
+            os.environ["FRAMEFORGE_CONFIG"] = str(cfg_path)
+            try:
+                studio_storage.save_config({"storage": {"mode": "local", "local_root": str(works_dir)}})
+                httpd = ThreadingHTTPServer(("127.0.0.1", 0), studio_server.StudioHandler)
+                port = httpd.server_address[1]
+                base_url = f"http://127.0.0.1:{port}"
+                t = threading.Thread(target=httpd.serve_forever, daemon=True)
+                t.start()
+                try:
+                    director_mcp = _load_mcp_module()
+                    worker_mcp = _load_worker_mcp_module()
+
+                    director_mcp.handle_tool_call(
+                        "studio_create_work",
+                        {"work_id": "relay-demo", "title": "白模接力演示", "recipe": "scifi_short"},
+                        base_url=base_url,
+                    )
+
+                    # 1. Start Worker Doorbell wait in background thread BEFORE Director creates task
+                    init_seq = worker_mcp.handle_tool_call("worker_list_tasks", {"work_id": "relay-demo"}, base_url=base_url)["seq"]
+                    worker_wake: dict = {}
+
+                    def _worker_listen() -> None:
+                        worker_wake["res"] = worker_mcp.handle_tool_call(
+                            "worker_wait_for_task",
+                            {"agent_name": "threejs-agent", "kinds": ["threejs_previs"], "work_id": "relay-demo", "since_seq": init_seq, "timeout": 5},
+                            base_url=base_url,
+                        )
+
+                    wt = threading.Thread(target=_worker_listen, daemon=True)
+                    wt.start()
+
+                    # Give worker wait a brief moment to enter Condition.wait
+                    import time
+                    time.sleep(0.15)
+                    created = director_mcp.handle_tool_call(
+                        "studio_create_task",
+                        {
+                            "work_id": "relay-demo",
+                            "kind": "threejs_previs",
+                            "shot_id": "shot_01",
+                            "title": "第 1 镜 3D 白模预演",
+                            "brief": "渲染 5 秒 3D 白模一镜到底机位轨迹",
+                            "acceptance_criteria": "输出 shots/shot_01/previs.mp4",
+                        },
+                        base_url=base_url,
+                    )
+                    wt.join(timeout=4)
+                    self.assertTrue(worker_wake["res"]["woke"])
+                    self.assertFalse(worker_wake["res"]["timeout"])
+                    tid = created["task"]["id"]
+                    seq_after_create = created["seq"]
+
+                    # 2. Worker claims task and fetches concise brief
+                    claimed = worker_mcp.handle_tool_call(
+                        "worker_claim_task",
+                        {"work_id": "relay-demo", "task_id": tid, "agent_name": "threejs-agent"},
+                        base_url=base_url,
+                    )
+                    self.assertEqual(claimed["task"]["status"], "in_progress")
+                    brief = worker_mcp.handle_tool_call(
+                        "worker_get_brief",
+                        {"work_id": "relay-demo", "shot_id": "shot_01"},
+                        base_url=base_url,
+                    )
+                    self.assertEqual(brief["work_id"], "relay-demo")
+                    self.assertTrue(brief["work_dir"])
+
+                    # 3. Director waits on Doorbell; Worker submits -> Director wakes immediately
+                    director_wake: dict = {}
+
+                    def _director_listen() -> None:
+                        director_wake["res"] = director_mcp.handle_tool_call(
+                            "studio_wait_task_update",
+                            {"work_id": "relay-demo", "task_id": tid, "since_seq": seq_after_create, "timeout": 5},
+                            base_url=base_url,
+                        )
+
+                    dt = threading.Thread(target=_director_listen, daemon=True)
+                    dt.start()
+                    time.sleep(0.15)
+                    sub1 = worker_mcp.handle_tool_call(
+                        "worker_submit_task",
+                        {
+                            "work_id": "relay-demo",
+                            "task_id": tid,
+                            "artifacts": ["shots/shot_01/previs.mp4"],
+                            "summary": "已完成初版白模轨道渲染",
+                            "agent_name": "threejs-agent",
+                        },
+                        base_url=base_url,
+                    )
+                    dt.join(timeout=4)
+                    self.assertTrue(director_wake["res"]["woke"])
+                    self.assertEqual(sub1["task"]["status"], "in_review")
+
+                    # 4. Director requests changes -> round bumps to 2 -> Worker re-submits -> Director approves
+                    rev1 = director_mcp.handle_tool_call(
+                        "studio_review_task",
+                        {"work_id": "relay-demo", "task_id": tid, "decision": "request_changes", "feedback": "镜头再推近 20%"},
+                        base_url=base_url,
+                    )
+                    self.assertEqual(rev1["task"]["status"], "changes_requested")
+                    self.assertEqual(rev1["task"]["round"], 2)
+
+                    worker_mcp.handle_tool_call(
+                        "worker_submit_task",
+                        {
+                            "work_id": "relay-demo",
+                            "task_id": tid,
+                            "artifacts": ["shots/shot_01/previs_v2.mp4"],
+                            "summary": "已按意见推近 20%",
+                            "agent_name": "threejs-agent",
+                        },
+                        base_url=base_url,
+                    )
+                    rev2 = director_mcp.handle_tool_call(
+                        "studio_review_task",
+                        {"work_id": "relay-demo", "task_id": tid, "decision": "approve"},
+                        base_url=base_url,
+                    )
+                    self.assertEqual(rev2["task"]["status"], "approved")
+
+                    # 5. Verify standalone worker_server.py stdio JSON-RPC exposes ONLY the 5 worker tools
+                    rpc_in = (
+                        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"
+                        + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
+                    )
+                    proc = subprocess.run(
+                        [sys.executable, str(ROOT / "studio" / "mcp" / "worker_server.py")],
+                        input=rpc_in,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=True,
+                    )
+                    lines = [json.loads(ln) for ln in proc.stdout.strip().splitlines() if ln.strip()]
+                    self.assertEqual(lines[0]["result"]["serverInfo"]["name"], "frameforge-worker")
+                    tool_names = [tool["name"] for tool in lines[1]["result"]["tools"]]
+                    self.assertEqual(
+                        tool_names,
+                        [
+                            "worker_list_tasks",
+                            "worker_claim_task",
+                            "worker_submit_task",
+                            "worker_wait_for_task",
+                            "worker_get_brief",
+                        ],
+                    )
                 finally:
                     httpd.shutdown()
                     httpd.server_close()

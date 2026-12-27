@@ -145,7 +145,7 @@ export default function App() {
       const cur = parseHashRoute();
       if (cur.view === 'work' && cur.workId) loadWork(cur.workId);
     };
-    ['progress_updated', 'storyboard_updated', 'work_created', 'series_updated', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
+    ['progress_updated', 'storyboard_updated', 'work_created', 'series_updated', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'tasks_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
       es.addEventListener(ev, refresh);
     });
     es.onerror = () => setSseConnected(false);
@@ -651,6 +651,29 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
       onReload();
     } catch (err) {
       showToast(`TTS 生成失败：${err.message}`);
+    }
+  };
+
+  const reviewAgentTask = async (taskId, decision) => {
+    let feedback = '';
+    if (decision === 'request_changes') {
+      const typed = window.prompt('请输入打回修改意见（提交后将立即按门铃唤醒专职子 Agent 返工）：', '');
+      if (typed === null) return;
+      feedback = typed.trim();
+      if (!feedback) {
+        showToast('请填写具体修改意见后再打回');
+        return;
+      }
+    }
+    try {
+      await api(`/api/works/${encodeURIComponent(wid)}/tasks/${encodeURIComponent(taskId)}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, feedback }),
+      });
+      showToast(decision === 'approve' ? '已验收通过该子 Agent 工单' : '已打回修改并按响门铃唤醒子 Agent');
+      onReload();
+    } catch (err) {
+      showToast(`工单审阅操作失败：${err.message}`);
     }
   };
 
@@ -1416,6 +1439,97 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
                   </div>
                 );
               })()}
+
+              {(detail.tasks || []).length > 0 && (
+                <section className="rounded-2xl bg-[#131722] border border-cyan-500/30 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-sm font-semibold text-cyan-200 flex items-center gap-2">
+                      <span>🤝 多 Agent 协作工单看板</span>
+                      <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-cyan-950/70 border border-cyan-500/35 text-cyan-300">
+                        共 {(detail.tasks || []).length} 单 · 门铃实时唤醒
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    {(detail.tasks || []).map((t) => {
+                      const statusMeta = {
+                        open: { label: '待认领', cls: 'bg-slate-800 text-slate-200 border-slate-600' },
+                        in_progress: { label: '执行中', cls: 'bg-sky-950/70 text-sky-200 border-sky-500/40' },
+                        in_review: { label: '待验收', cls: 'bg-amber-950/70 text-amber-200 border-amber-500/45' },
+                        changes_requested: { label: '打回修改', cls: 'bg-rose-950/70 text-rose-200 border-rose-500/45' },
+                        approved: { label: '已验收', cls: 'bg-emerald-950/70 text-emerald-200 border-emerald-500/45' },
+                      }[t.status] || { label: t.status, cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+                      return (
+                        <div key={t.id} className="rounded-xl bg-[#0d111a] border border-slate-800 p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap text-xs">
+                              <span className={`px-2 py-0.5 rounded-full border font-medium ${statusMeta.cls}`}>{statusMeta.label}</span>
+                              <span className="font-mono text-cyan-300">{t.kind}</span>
+                              {t.shot_id && <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">{t.shot_id}</span>}
+                              <strong className="text-slate-100">{t.title}</strong>
+                              <span className="text-slate-400">第 {t.round || 1} 轮</span>
+                              {t.assignee && <span className="text-slate-400">· 执行者：<span className="text-slate-200">{t.assignee}</span></span>}
+                            </div>
+                            {t.status === 'in_review' && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => reviewAgentTask(t.id, 'approve')}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-100 border border-emerald-500/40 text-xs cursor-pointer"
+                                >
+                                  ✅ 验收通过
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => reviewAgentTask(t.id, 'request_changes')}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600/25 hover:bg-rose-600/45 text-rose-100 border border-rose-500/40 text-xs cursor-pointer"
+                                >
+                                  🔁 打回修改
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {t.brief && <div className="text-xs text-slate-400">{t.brief}</div>}
+                          {t.latest_summary && (
+                            <div className="text-xs text-slate-200 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                              <span className="text-slate-400">最新上报：</span>{t.latest_summary}
+                            </div>
+                          )}
+                          {t.latest_feedback && (
+                            <div className="text-xs text-rose-200 bg-rose-950/35 border border-rose-500/30 rounded-lg px-2.5 py-1.5">
+                              <span className="text-rose-300">最新修改意见：</span>{t.latest_feedback}
+                            </div>
+                          )}
+                          {(t.artifacts || []).length > 0 && (
+                            <div className="flex items-center gap-2 flex-wrap text-xs">
+                              <span className="text-slate-400">产出物：</span>
+                              {t.artifacts.map((art, i) => {
+                                const isRel = art && !art.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(art);
+                                const href = isRel ? `/api/works/${encodeURIComponent(wid)}/files/${art.replace(/\\/g, '/')}` : null;
+                                return href ? (
+                                  <a
+                                    key={`${t.id}-art-${i}`}
+                                    href={href}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-2 py-0.5 rounded bg-indigo-950/60 border border-indigo-500/35 text-indigo-200 hover:bg-indigo-900/70 font-mono"
+                                  >
+                                    📎 {art}
+                                  </a>
+                                ) : (
+                                  <span key={`${t.id}-art-${i}`} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono">
+                                    📎 {art}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
               {(sb.bgm_segments || []).length > 0 && (
                 <section>

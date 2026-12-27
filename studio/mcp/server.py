@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -283,10 +284,65 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "studio_create_task",
+        "description": "Dispatch a specialist collaboration task (e.g. threejs_previs, blender_3d, keyframe, overlay) to the FrameForge Task Queue and immediately ring the Worker Doorbell so listening subagents wake up.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id", "kind", "brief"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "kind": {"type": "string", "description": "e.g. threejs_previs | blender_3d | keyframe | overlay | tts"},
+                "brief": {"type": "string", "description": "Clear instructions & output path requirements for the specialist agent."},
+                "title": {"type": "string"},
+                "shot_id": {"type": "string"},
+                "acceptance_criteria": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "studio_list_tasks",
+        "description": "List collaboration tasks across all works or for a specific work, including current status, round count, assignee, submitted artifacts, and doorbell seq.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "work_id": {"type": "string"},
+                "status": {"type": "string", "enum": ["open", "in_progress", "in_review", "changes_requested", "approved"]},
+                "kind": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "studio_review_task",
+        "description": "Approve a submitted worker task or send it back with concrete revision feedback (increments round and immediately rings the Worker Doorbell).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id", "task_id", "decision"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "task_id": {"type": "string"},
+                "decision": {"type": "string", "enum": ["approve", "request_changes"]},
+                "feedback": {"type": "string", "description": "Required when decision is request_changes."},
+            },
+        },
+    },
+    {
+        "name": "studio_wait_task_update",
+        "description": "Director Doorbell long-poll: block with zero busy-polling until a specialist worker submits results for review (or timeout expires). Pass since_seq from studio_create_task or previous call.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "work_id": {"type": "string"},
+                "task_id": {"type": "string"},
+                "since_seq": {"type": "integer", "default": 0},
+                "timeout": {"type": "number", "default": 60, "description": "Max wait seconds (0.2 to 120)."},
+            },
+        },
+    },
 ]
 
 
-def _http_json(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+def _http_json(base_url: str, method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 30.0) -> dict[str, Any]:
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
     req = urllib.request.Request(
         f"{base_url.rstrip('/')}{path}",
@@ -295,7 +351,7 @@ def _http_json(base_url: str, method: str, path: str, body: dict[str, Any] | Non
         headers={"Content-Type": "application/json"} if data is not None else {},
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="ignore")
@@ -440,6 +496,38 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         res = _http_json(url, "POST", f"/api/works/{wid}/generate-tts", payload)
         res["studio_url"] = _deep_link(url, wid, "storyboard")
         return res
+    if name == "studio_create_task":
+        wid = args["work_id"]
+        payload = {k: args[k] for k in ("kind", "title", "shot_id", "brief", "acceptance_criteria") if k in args}
+        res = _http_json(url, "POST", f"/api/works/{wid}/tasks", payload)
+        res["studio_url"] = _deep_link(url, wid, "progress")
+        return res
+    if name == "studio_list_tasks":
+        params = {k: str(args[k]) for k in ("work_id", "status", "kind") if args.get(k)}
+        qs = f"?{urllib.parse.urlencode(params)}" if params else ""
+        return _http_json(url, "GET", f"/api/tasks{qs}")
+    if name == "studio_review_task":
+        wid = args["work_id"]
+        tid = args["task_id"]
+        res = _http_json(url, "POST", f"/api/works/{wid}/tasks/{tid}/review", {
+            "decision": args["decision"],
+            "feedback": str(args.get("feedback") or ""),
+        })
+        res["studio_url"] = _deep_link(url, wid, "progress")
+        return res
+    if name == "studio_wait_task_update":
+        wait_timeout = float(args.get("timeout") or 60.0)
+        params = {
+            "role": "director",
+            "timeout": str(wait_timeout),
+            "since_seq": str(int(args.get("since_seq") or 0)),
+        }
+        if args.get("work_id"):
+            params["work_id"] = str(args["work_id"])
+        if args.get("task_id"):
+            params["task_id"] = str(args["task_id"])
+        qs = urllib.parse.urlencode(params)
+        return _http_json(url, "GET", f"/api/tasks/wait?{qs}", timeout=max(30.0, wait_timeout + 15.0))
 
     raise ValueError(f"Unknown tool: {name}")
 

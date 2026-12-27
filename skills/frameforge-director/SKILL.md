@@ -259,3 +259,28 @@ Whenever a work needs **cloud-generated** Stage 1 AI BGM (`bgm_segments[].provid
    python <SKILL_DIR>/scripts/cu_report.py --work works/<work_id> --runtime <RUNTIME> --start-cu <START> --end-cu <END> --bootstrap-sec <SEC>
    ```
 4. Present `output/studio.html` (Tab 4), `output/final.mp4`, and the full cost breakdown to the user. If any shot needs changes, reroll only that shot (`--only shot_XX`) and re-run `postprocess.py`.
+
+---
+
+## Multi-Agent Specialist Handoff & Doorbell Wakeup (`frameforge-worker` MCP)
+
+When delegating specialized production tasks (e.g., Three.js / Blender 3D white-model previs, keyframes, vector overlays) to an external or specialist subagent (such as a Blender MCP agent), register the standalone minimal **`frameforge-worker`** MCP server for the worker agent instead of exposing full Director/Studio admin tools:
+
+```json
+{
+  "mcpServers": {
+    "frameforge-worker": {
+      "command": "python",
+      "args": ["<FRAMEFORGE_REPO>/studio/mcp/worker_server.py"]
+    }
+  }
+}
+```
+
+- **Worker MCP (`frameforge-worker`)** exposes ONLY 5 tools: `worker_list_tasks`, `worker_claim_task`, `worker_submit_task`, `worker_wait_for_task` (Doorbell long-poll), and `worker_get_brief`.
+- **Director MCP (`frameforge-studio`)** exposes 4 relay tools: `studio_create_task`, `studio_list_tasks`, `studio_review_task`, and `studio_wait_task_update` (Doorbell long-poll).
+- **Zero-Polling Doorbell Relay Loop**:
+  1. Director calls `studio_create_task(work_id, kind, shot_id, brief, acceptance_criteria)` -> rings Worker Doorbell.
+  2. Worker waiting in `worker_wait_for_task(kinds=["blender_3d", "threejs_previs"], since_seq=...)` wakes up instantaneously -> calls `worker_claim_task` & `worker_get_brief` -> builds artifact -> calls `worker_submit_task(artifacts, summary)` -> rings Director Doorbell.
+  3. Director waiting in `studio_wait_task_update(work_id, task_id, since_seq=...)` wakes up instantaneously -> inspects artifact (or lets user inspect in Studio Tab ③「🤝 多 Agent 协作工单看板」) -> calls `studio_review_task(decision="approve" | "request_changes", feedback=...)`.
+  4. On `request_changes`, task `round` increments and Worker Doorbell rings immediately for seamless multi-round revision.
