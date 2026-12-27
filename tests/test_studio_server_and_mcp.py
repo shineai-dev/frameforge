@@ -450,7 +450,7 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                     )
                     self.assertEqual(rev2["task"]["status"], "approved")
 
-                    # 5. Verify standalone worker_server.py stdio JSON-RPC exposes ONLY the 5 worker tools
+                    # 5. Verify standalone worker_server.py stdio JSON-RPC exposes ONLY the 6 worker tools
                     rpc_in = (
                         json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"
                         + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
@@ -469,6 +469,7 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                     self.assertEqual(
                         tool_names,
                         [
+                            "worker_register",
                             "worker_list_tasks",
                             "worker_claim_task",
                             "worker_submit_task",
@@ -476,6 +477,87 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                             "worker_get_brief",
                         ],
                     )
+
+                    # 6. Verify Worker Registration, Server Webhook Push, Doorbell State Transitions, and 0-token doorbell_watch.py
+                    from http.server import BaseHTTPRequestHandler
+                    webhook_hits: list[dict] = []
+                    wh_event = threading.Event()
+
+                    class _WebhookHandler(BaseHTTPRequestHandler):
+                        def do_POST(self) -> None:
+                            n = int(self.headers.get("Content-Length") or 0)
+                            raw = self.rfile.read(n).decode("utf-8") if n > 0 else "{}"
+                            webhook_hits.append(json.loads(raw))
+                            wh_event.set()
+                            self.send_response(200)
+                            self.end_headers()
+                            self.wfile.write(b'{"ok":true}')
+
+                        def log_message(self, fmt: str, *args) -> None:
+                            return
+
+                    wh_srv = ThreadingHTTPServer(("127.0.0.1", 0), _WebhookHandler)
+                    wh_url = f"http://127.0.0.1:{wh_srv.server_address[1]}/hook"
+                    threading.Thread(target=wh_srv.serve_forever, daemon=True).start()
+                    try:
+                        reg = worker_mcp.handle_tool_call(
+                            "worker_register",
+                            {
+                                "agent_name": "blender-webhook-agent",
+                                "kinds": ["blender_3d"],
+                                "callback_url": wh_url,
+                                "transport": "webhook",
+                            },
+                            base_url=base_url,
+                        )
+                        self.assertTrue(reg["ok"])
+                        self.assertIn("doorbell_watch.py", reg["zero_token_watch_cmd"])
+
+                        # Launch zero-token doorbell_watch.py subprocess waiting for blender_3d
+                        seq_before_wh = reg["seq"]
+                        watcher = subprocess.Popen(
+                            [
+                                sys.executable,
+                                str(ROOT / "studio" / "mcp" / "doorbell_watch.py"),
+                                "--url", base_url,
+                                "--role", "worker",
+                                "--agent", "blender-cli-watcher",
+                                "--kinds", "blender_3d",
+                                "--since-seq", str(seq_before_wh),
+                                "--max-wait", "8",
+                            ],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,
+                            text=True,
+                        )
+                        time.sleep(0.35)
+                        t_bl = director_mcp.handle_tool_call(
+                            "studio_create_task",
+                            {
+                                "work_id": "relay-demo",
+                                "kind": "blender_3d",
+                                "shot_id": "shot_02",
+                                "brief": "生成 Blender 3D 白模预演",
+                            },
+                            base_url=base_url,
+                        )
+                        self.assertTrue(wh_event.wait(timeout=4.0))
+                        self.assertEqual(webhook_hits[0]["event"], "task_created")
+                        self.assertEqual(webhook_hits[0]["task"]["id"], t_bl["task"]["id"])
+
+                        out_watch, _ = watcher.communicate(timeout=6)
+                        self.assertEqual(watcher.returncode, 0)
+                        watch_json = json.loads(out_watch)
+                        self.assertTrue(watch_json["woke"])
+
+                        with urllib.request.urlopen(f"{base_url}/api/workers", timeout=5) as resp:
+                            wlist = json.loads(resp.read().decode("utf-8"))["workers"]
+                            by_name = {w["agent_name"]: w for w in wlist}
+                            self.assertIn("blender-webhook-agent", by_name)
+                            self.assertEqual(by_name["blender-webhook-agent"]["doorbell_state"], "ringing")
+                    finally:
+                        wh_srv.shutdown()
+                        wh_srv.server_close()
                 finally:
                     httpd.shutdown()
                     httpd.server_close()

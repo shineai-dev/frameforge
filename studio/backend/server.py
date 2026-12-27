@@ -67,8 +67,11 @@ from task_hub import (
     claim_task,
     create_task,
     list_tasks,
+    list_workers,
+    register_worker,
     review_task,
     submit_task_result,
+    unregister_worker,
 )
 
 
@@ -682,6 +685,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(probe_engines())
             return
 
+        if path == "/api/workers":
+            self._send_json({"workers": list_workers(), "seq": DOORBELL.seq})
+            return
+
         if path == "/api/tasks":
             qs = urllib.parse.parse_qs(parsed.query)
             self._send_json({
@@ -867,6 +874,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "work_id": wid})
                 return
 
+            m_wk_del = re.match(r"^/api/workers/([^/]+)$", path)
+            if m_wk_del:
+                res = unregister_worker(m_wk_del.group(1))
+                BUS.publish("workers_updated", {"agent_name": m_wk_del.group(1), "removed": res["removed"]})
+                self._send_json(res)
+                return
+
             m_ri = re.match(r"^/api/works/([^/]+)/revisions/items/([^/]+)$", path)
             if m_ri:
                 wid, item_id = m_ri.group(1), m_ri.group(2)
@@ -913,6 +927,13 @@ class StudioHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            m_wk_del = re.match(r"^/api/workers/([^/]+)$", path)
+            if m_wk_del:
+                res = unregister_worker(m_wk_del.group(1))
+                BUS.publish("workers_updated", {"agent_name": m_wk_del.group(1), "removed": res["removed"]})
+                self._send_json(res)
+                return
+
             m_ri = re.match(r"^/api/works/([^/]+)/revisions/items/([^/]+)$", path)
             if m_ri:
                 wid, item_id = m_ri.group(1), m_ri.group(2)
@@ -1147,11 +1168,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(res)
                 return
 
+            if path == "/api/workers/register":
+                res = register_worker(
+                    agent_name=str(body.get("agent_name") or ""),
+                    kinds=body.get("kinds") or [],
+                    callback_url=str(body.get("callback_url") or ""),
+                    transport=str(body.get("transport") or "doorbell_watch"),
+                    description=str(body.get("description") or ""),
+                )
+                BUS.publish("workers_updated", {"agent_name": res["worker"]["agent_name"], "state": res["worker"]["doorbell_state"]})
+                self._send_json(res, 201)
+                return
+
             m_tk_new = re.match(r"^/api/works/([^/]+)/tasks$", path)
             if m_tk_new:
                 wid = m_tk_new.group(1)
                 res = create_task(wid, body)
                 BUS.publish("tasks_updated", {"work_id": wid, "task_id": res["task"]["id"], "status": "open"})
+                BUS.publish("workers_updated", {"work_id": wid, "notified": res.get("notified_workers") or []})
                 self._send_json(res, 201)
                 return
 
@@ -1160,6 +1194,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wid, tid = m_tk_clm.group(1), m_tk_clm.group(2)
                 res = claim_task(wid, tid, agent_name=str(body.get("agent_name") or "worker"))
                 BUS.publish("tasks_updated", {"work_id": wid, "task_id": tid, "status": "in_progress"})
+                BUS.publish("workers_updated", {"agent_name": res["task"].get("assignee") or ""})
                 self._send_json(res)
                 return
 
@@ -1174,6 +1209,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     agent_name=str(body.get("agent_name") or ""),
                 )
                 BUS.publish("tasks_updated", {"work_id": wid, "task_id": tid, "status": "in_review"})
+                BUS.publish("workers_updated", {"agent_name": res["task"].get("assignee") or ""})
                 self._send_json(res)
                 return
 
@@ -1188,6 +1224,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     reviewer=str(body.get("reviewer") or "director"),
                 )
                 BUS.publish("tasks_updated", {"work_id": wid, "task_id": tid, "status": res["task"]["status"]})
+                BUS.publish("workers_updated", {"work_id": wid, "notified": res.get("notified_workers") or []})
                 self._send_json(res)
                 return
 

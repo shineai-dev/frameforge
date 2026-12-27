@@ -76,6 +76,7 @@ export default function App() {
   const [works, setWorks] = useState([]);
   const [seriesList, setSeriesList] = useState([]);
   const [recipes, setRecipes] = useState([]);
+  const [workers, setWorkers] = useState([]);
   const [workDetail, setWorkDetail] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -96,16 +97,18 @@ export default function App() {
 
   const loadGlobals = useCallback(async () => {
     try {
-      const [cfg, wk, ser, rec] = await Promise.all([
+      const [cfg, wk, ser, rec, wkr] = await Promise.all([
         api('/api/config'),
         api('/api/works'),
         api('/api/series'),
         api('/api/recipes'),
+        api('/api/workers').catch(() => ({ workers: [] })),
       ]);
       setConfig(cfg);
       setWorks(wk.works || []);
       setSeriesList(ser.series || []);
       setRecipes(rec.recipes || []);
+      setWorkers(wkr.workers || []);
     } catch (err) {
       console.error(err);
     }
@@ -145,7 +148,7 @@ export default function App() {
       const cur = parseHashRoute();
       if (cur.view === 'work' && cur.workId) loadWork(cur.workId);
     };
-    ['progress_updated', 'storyboard_updated', 'work_created', 'series_updated', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'tasks_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
+    ['progress_updated', 'storyboard_updated', 'work_created', 'series_updated', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'tasks_updated', 'workers_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
       es.addEventListener(ev, refresh);
     });
     es.onerror = () => setSseConnected(false);
@@ -266,6 +269,7 @@ export default function App() {
           <WorkDetailView
             detail={workDetail}
             recipes={recipes}
+            workers={workers}
             activeTab={route.tab}
             onTab={(t) => navigate(`#/works/${route.workId}?tab=${t}`)}
             onBack={() => navigate('#/')}
@@ -361,7 +365,7 @@ function WorksView({ works, onOpen, onNew }) {
   );
 }
 
-function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSeries, onReload, showToast }) {
+function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBack, onOpenSeries, onReload, showToast }) {
   const [viewMode, setViewMode] = useState('steps'); // 'steps' | 'timeline'
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -1440,16 +1444,43 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
                 );
               })()}
 
-              {(detail.tasks || []).length > 0 && (
+              {((detail.tasks || []).length > 0 || (workers || []).length > 0) && (
                 <section className="rounded-2xl bg-[#131722] border border-cyan-500/30 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-sm font-semibold text-cyan-200 flex items-center gap-2">
-                      <span>🤝 多 Agent 协作工单看板</span>
+                    <div className="text-sm font-semibold text-cyan-200 flex items-center gap-2 flex-wrap">
+                      <span>🤝 多 Agent 协作工单与门铃看板</span>
                       <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-cyan-950/70 border border-cyan-500/35 text-cyan-300">
-                        共 {(detail.tasks || []).length} 单 · 门铃实时唤醒
+                        在线通道 {(workers || []).length} · 工单 {(detail.tasks || []).length}
                       </span>
                     </div>
                   </div>
+                  {(workers || []).length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-slate-800/80">
+                      <span className="text-xs text-slate-400">🔔 已注册子 Agent：</span>
+                      {(workers || []).map((w) => {
+                        const bellMeta = {
+                          listening: { label: '🟢 门铃监听中', cls: 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200' },
+                          ringing: { label: '🔔 响铃待接单', cls: 'bg-amber-950/70 border-amber-500/50 text-amber-200' },
+                          busy: { label: '🔵 执行中', cls: 'bg-sky-950/70 border-sky-500/45 text-sky-200' },
+                          idle: { label: '⚪ 空闲', cls: 'bg-slate-900 border-slate-700 text-slate-300' },
+                        }[w.doorbell_state] || { label: w.doorbell_state || 'idle', cls: 'bg-slate-900 border-slate-700 text-slate-300' };
+                        return (
+                          <div key={w.agent_name} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0d111a] border border-slate-800 text-xs">
+                            <strong className="text-slate-100 font-mono">{w.agent_name}</strong>
+                            <span className={`px-1.5 py-0.5 rounded border text-[11px] ${bellMeta.cls}`}>{bellMeta.label}</span>
+                            {(w.kinds || []).length > 0 && (
+                              <span className="text-[11px] text-cyan-300 font-mono">[{(w.kinds || []).join(', ')}]</span>
+                            )}
+                            {w.transport === 'webhook' && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-950/60 border border-violet-500/35 text-violet-200">
+                                Webhook{w.last_push_status ? ` · ${w.last_push_status}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="space-y-2.5">
                     {(detail.tasks || []).map((t) => {
                       const statusMeta = {

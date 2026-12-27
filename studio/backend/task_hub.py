@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,146 @@ from storage import get_work_dir, get_works_root
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _workers_path() -> Path:
+    return get_works_root() / "_workers.json"
+
+
+def _read_workers() -> dict[str, dict[str, Any]]:
+    p = _workers_path()
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_workers(workers: dict[str, dict[str, Any]]) -> None:
+    p = _workers_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(workers, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _fire_webhook_async(agent_name: str, callback_url: str, payload: dict[str, Any]) -> None:
+    def _send() -> None:
+        status = "ok"
+        try:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(
+                callback_url,
+                data=data,
+                method="POST",
+                headers={"Content-Type": "application/json", "User-Agent": "FrameForge-Doorbell/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                status = f"http_{resp.status}"
+        except Exception as exc:
+            status = f"error:{exc}"
+        with _LOCK:
+            workers = _read_workers()
+            if agent_name in workers:
+                workers[agent_name]["last_push_status"] = status
+                workers[agent_name]["last_push_at"] = _now_iso()
+                _write_workers(workers)
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+def register_worker(
+    agent_name: str,
+    kinds: list[str] | None = None,
+    callback_url: str = "",
+    transport: str = "doorbell_watch",
+    description: str = "",
+) -> dict[str, Any]:
+    name = (agent_name or "").strip()
+    if not name:
+        raise ValueError("agent_name is required")
+    clean_kinds = [str(k).strip() for k in (kinds or []) if str(k).strip()]
+    now = _now_iso()
+    with _LOCK:
+        workers = _read_workers()
+        existing = workers.get(name) or {}
+        cb = (callback_url or "").strip()
+        rec: dict[str, Any] = {
+            "agent_name": name,
+            "kinds": clean_kinds,
+            "callback_url": cb,
+            "transport": (transport or ("webhook" if cb else "doorbell_watch")).strip(),
+            "description": (description or "").strip(),
+            "doorbell_state": "listening" if cb else existing.get("doorbell_state", "idle"),
+            "active_task_id": existing.get("active_task_id", ""),
+            "last_push_status": existing.get("last_push_status", ""),
+            "registered_at": existing.get("registered_at", now),
+            "last_seen_at": now,
+        }
+        workers[name] = rec
+        _write_workers(workers)
+    return {"ok": True, "worker": rec, "seq": DOORBELL.seq}
+
+
+def unregister_worker(agent_name: str) -> dict[str, Any]:
+    name = (agent_name or "").strip()
+    with _LOCK:
+        workers = _read_workers()
+        removed = workers.pop(name, None)
+        _write_workers(workers)
+    return {"ok": True, "removed": bool(removed), "agent_name": name}
+
+
+def list_workers() -> list[dict[str, Any]]:
+    with _LOCK:
+        workers = _read_workers()
+        out = list(workers.values())
+    out.sort(key=lambda w: w.get("last_seen_at", ""), reverse=True)
+    return out
+
+
+def _update_worker_state(agent_name: str, state: str, active_task_id: str | None = None) -> None:
+    if not agent_name:
+        return
+    with _LOCK:
+        workers = _read_workers()
+        w = workers.get(agent_name)
+        if not w:
+            return
+        w["doorbell_state"] = state
+        w["last_seen_at"] = _now_iso()
+        if active_task_id is not None:
+            w["active_task_id"] = active_task_id
+        _write_workers(workers)
+
+
+def _ring_registered_workers(event_type: str, work_id: str, task: dict[str, Any], seq: int) -> list[str]:
+    kind = task.get("kind", "")
+    assignee = task.get("assignee", "")
+    pushed: list[str] = []
+    webhooks: list[tuple[str, str]] = []
+    with _LOCK:
+        workers = _read_workers()
+        changed = False
+        for name, w in workers.items():
+            w_kinds = w.get("kinds") or []
+            kind_match = (not w_kinds) or (kind in w_kinds)
+            if task.get("status") == "changes_requested" and assignee and name != assignee:
+                continue
+            if not kind_match:
+                continue
+            w["doorbell_state"] = "ringing"
+            w["last_seen_at"] = _now_iso()
+            changed = True
+            pushed.append(name)
+            if w.get("callback_url"):
+                webhooks.append((name, w["callback_url"]))
+        if changed:
+            _write_workers(workers)
+    payload = {"event": event_type, "seq": seq, "work_id": work_id, "task": task}
+    for name, cb_url in webhooks:
+        _fire_webhook_async(name, cb_url, payload)
+    return pushed
 
 
 def _read_tasks(wdir: Path) -> list[dict[str, Any]]:
@@ -125,28 +266,40 @@ class TaskDoorbell:
                     out.append(ev)
             return out
 
-        with self._cond:
-            while True:
-                ready = _find_ready_tasks()
-                new_evs = _has_new_matching_event()
-                if new_evs or (since_seq == 0 and ready):
-                    return {
-                        "woke": True,
-                        "timeout": False,
-                        "seq": self._seq,
-                        "events": new_evs,
-                        "tasks": ready,
-                    }
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    return {
-                        "woke": False,
-                        "timeout": True,
-                        "seq": self._seq,
-                        "events": [],
-                        "tasks": ready,
-                    }
-                self._cond.wait(timeout=min(remaining, 1.0))
+        if role == "worker" and assignee:
+            _update_worker_state(assignee, "listening")
+        try:
+            with self._cond:
+                while True:
+                    ready = _find_ready_tasks()
+                    new_evs = _has_new_matching_event()
+                    if new_evs or (since_seq == 0 and ready):
+                        return {
+                            "woke": True,
+                            "timeout": False,
+                            "seq": self._seq,
+                            "events": new_evs,
+                            "tasks": ready,
+                        }
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return {
+                            "woke": False,
+                            "timeout": True,
+                            "seq": self._seq,
+                            "events": [],
+                            "tasks": ready,
+                        }
+                    self._cond.wait(timeout=min(remaining, 1.0))
+        finally:
+            if role == "worker" and assignee:
+                with _LOCK:
+                    workers = _read_workers()
+                    w = workers.get(assignee)
+                    if w and w.get("doorbell_state") == "listening":
+                        w["doorbell_state"] = "idle"
+                        w["last_seen_at"] = _now_iso()
+                        _write_workers(workers)
 
 
 DOORBELL = TaskDoorbell()
@@ -198,7 +351,8 @@ def create_task(work_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         tasks.append(task)
         _write_tasks(wdir, tasks)
     seq = DOORBELL.ring("task_created", work_id, task)
-    return {"ok": True, "task": task, "seq": seq}
+    notified = _ring_registered_workers("task_created", work_id, task, seq)
+    return {"ok": True, "task": task, "seq": seq, "notified_workers": notified}
 
 
 def claim_task(work_id: str, task_id: str, agent_name: str = "worker") -> dict[str, Any]:
@@ -216,6 +370,7 @@ def claim_task(work_id: str, task_id: str, agent_name: str = "worker") -> dict[s
         hit["updated_at"] = now
         hit.setdefault("history", []).append({"round": hit.get("round", 1), "event": "claimed", "by": hit["assignee"], "at": now})
         _write_tasks(wdir, tasks)
+    _update_worker_state(hit["assignee"], "busy", active_task_id=task_id)
     seq = DOORBELL.ring("task_claimed", work_id, hit)
     return {"ok": True, "task": hit, "seq": seq}
 
@@ -249,6 +404,7 @@ def submit_task_result(
             "at": now,
         })
         _write_tasks(wdir, tasks)
+    _update_worker_state(hit.get("assignee") or "", "idle", active_task_id="")
     seq = DOORBELL.ring("task_submitted", work_id, hit)
     return {"ok": True, "task": hit, "seq": seq}
 
@@ -285,4 +441,5 @@ def review_task(
         })
         _write_tasks(wdir, tasks)
     seq = DOORBELL.ring("task_reviewed", work_id, hit)
-    return {"ok": True, "task": hit, "seq": seq}
+    notified = _ring_registered_workers("task_reviewed", work_id, hit, seq) if decision == "request_changes" else []
+    return {"ok": True, "task": hit, "seq": seq, "notified_workers": notified}

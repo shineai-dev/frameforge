@@ -277,10 +277,9 @@ When delegating specialized production tasks (e.g., Three.js / Blender 3D white-
 }
 ```
 
-- **Worker MCP (`frameforge-worker`)** exposes ONLY 5 tools: `worker_list_tasks`, `worker_claim_task`, `worker_submit_task`, `worker_wait_for_task` (Doorbell long-poll), and `worker_get_brief`.
-- **Director MCP (`frameforge-studio`)** exposes 4 relay tools: `studio_create_task`, `studio_list_tasks`, `studio_review_task`, and `studio_wait_task_update` (Doorbell long-poll).
-- **Zero-Polling Doorbell Relay Loop**:
-  1. Director calls `studio_create_task(work_id, kind, shot_id, brief, acceptance_criteria)` -> rings Worker Doorbell.
-  2. Worker waiting in `worker_wait_for_task(kinds=["blender_3d", "threejs_previs"], since_seq=...)` wakes up instantaneously -> calls `worker_claim_task` & `worker_get_brief` -> builds artifact -> calls `worker_submit_task(artifacts, summary)` -> rings Director Doorbell.
-  3. Director waiting in `studio_wait_task_update(work_id, task_id, since_seq=...)` wakes up instantaneously -> inspects artifact (or lets user inspect in Studio Tab ③「🤝 多 Agent 协作工单看板」) -> calls `studio_review_task(decision="approve" | "request_changes", feedback=...)`.
-  4. On `request_changes`, task `round` increments and Worker Doorbell rings immediately for seamless multi-round revision.
+- **Worker MCP (`frameforge-worker`)** exposes ONLY 6 tools: `worker_register` (channel registration + optional HTTP Webhook `callback_url`), `worker_list_tasks`, `worker_claim_task`, `worker_submit_task`, `worker_wait_for_task`, and `worker_get_brief`.
+- **Director MCP (`frameforge-studio`)** exposes 4 relay tools: `studio_create_task`, `studio_list_tasks`, `studio_review_task`, and `studio_wait_task_update`.
+- **Zero-Token Active Wakeup (No LLM Polling)**:
+  - **Option A (Background Doorbell Watcher — 0 tokens in Antigravity / Claude Code / Codex)**: Instead of calling `worker_wait_for_task` / `studio_wait_task_update` in a loop, launch `python <FRAMEFORGE_REPO>/studio/mcp/doorbell_watch.py --role worker --agent <name> --kinds threejs_previs,blender_3d` (or `--role director --work <work_id>`) as a background task; it burns **0 LLM tokens** while idle and exits with the task JSON the instant the server Doorbell rings, automatically waking the agent.
+  - **Option B (Server Webhook Push)**: Register `worker_register(agent_name, kinds, callback_url="http://...")` so Studio actively HTTP POSTs task assignments & revision feedback directly to the external agent gateway.
+  - **Relay Loop**: Director calls `studio_create_task` -> rings server Doorbell & pushes Webhook -> Worker claims (`worker_claim_task`), reads `worker_get_brief`, builds artifact, submits (`worker_submit_task`) -> rings Director Doorbell -> Director approves or sends `request_changes` + feedback (`round` increments and rings Worker Doorbell again).

@@ -5,11 +5,12 @@ Designed to be registered separately for specialist subagents (e.g. Blender 3D M
 Three.js white-model previs agent, keyframe artist agent, TTS/overlay worker) without exposing
 Director or Studio admin tools.
 
-Exposes ONLY 5 focused Worker tools:
+Exposes ONLY 6 focused Worker tools:
+  - worker_register        (register capabilities, doorbell mode, or active Webhook URL)
   - worker_list_tasks
   - worker_claim_task
   - worker_submit_task
-  - worker_wait_for_task   (zero-polling Doorbell long-poll wakeup)
+  - worker_wait_for_task   (short-wait Doorbell long-poll; for idle waiting prefer doorbell_watch.py)
   - worker_get_brief       (concise work/shot brief & asset paths)
 """
 from __future__ import annotations
@@ -30,6 +31,25 @@ sys.path.insert(0, str(BACKEND_DIR))
 from launcher import ensure_server_running
 
 TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "worker_register",
+        "description": "Register this specialist agent's channel with FrameForge Studio (declaring supported task kinds and optional HTTP Webhook callback_url). Returns live doorbell status and a zero-token background doorbell_watch.py command.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["agent_name", "kinds"],
+            "properties": {
+                "agent_name": {"type": "string", "description": "Unique specialist name (e.g. blender-agent, threejs-previs-worker)."},
+                "kinds": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Task kinds this worker accepts (e.g. ['blender_3d', 'threejs_previs']).",
+                },
+                "callback_url": {"type": "string", "description": "Optional HTTP POST Webhook URL for server-initiated active push wakeup (zero polling)."},
+                "transport": {"type": "string", "enum": ["doorbell_watch", "webhook", "mcp_poll"], "default": "doorbell_watch"},
+                "description": {"type": "string", "description": "Optional short description of this specialist's capabilities."},
+            },
+        },
+    },
     {
         "name": "worker_list_tasks",
         "description": "List available or active FrameForge collaboration tasks (filterable by work_id, status, or kind such as threejs_previs / blender_3d / keyframe / overlay / tts).",
@@ -138,6 +158,24 @@ def _resolve_base_url(base_url: str | None = None) -> str:
 
 def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = None) -> dict[str, Any]:
     url = _resolve_base_url(base_url)
+
+    if name == "worker_register":
+        kinds = args.get("kinds") or []
+        if isinstance(kinds, str):
+            kinds = [k.strip() for k in kinds.split(",") if k.strip()]
+        res = _http_json(url, "POST", "/api/workers/register", {
+            "agent_name": str(args["agent_name"]),
+            "kinds": kinds,
+            "callback_url": str(args.get("callback_url") or ""),
+            "transport": str(args.get("transport") or ("webhook" if args.get("callback_url") else "doorbell_watch")),
+            "description": str(args.get("description") or ""),
+        })
+        kinds_arg = f" --kinds {','.join(kinds)}" if kinds else ""
+        watch_script = MCP_DIR / "doorbell_watch.py"
+        res["zero_token_watch_cmd"] = (
+            f'python "{watch_script}" --url "{url}" --role worker --agent "{args["agent_name"]}"{kinds_arg} --since-seq {res.get("seq", 0)}'
+        )
+        return res
 
     if name == "worker_list_tasks":
         params = {}
