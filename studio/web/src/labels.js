@@ -53,6 +53,15 @@ export const AUDIO_GUIDE_MODE_LABELS = {
   local_file: '📁 指定本镜本地音频文件',
 };
 
+export const CAST_SHEET_MODE_LABELS = {
+  standard: '标准纯净三视图 / 主图（直接锁脸）',
+  deluxe: '豪华角色设定总卡（展示+生首帧，另配纯净图锁脸）',
+};
+
+export const TIME_OF_DAY_OPTIONS = [
+  '凌晨', '早晨', '上午', '中午', '下午', '黄昏', '夜晚', '深夜', '子夜',
+];
+
 export const VOICE_PROVIDER_LABELS = {
   bootstrap_first: '云端开机棚录自动锁音',
   agent_audio: '借用当前 Agent 音频工具',

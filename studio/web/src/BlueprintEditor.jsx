@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import BilingualPromptField from './BilingualPromptField';
 import SectionHeader from './SectionHeader';
 import {
   AUDIO_GUIDE_MODE_LABELS,
   AUDIO_MODE_LABELS,
   BGM_PROVIDER_LABELS,
+  CAST_SHEET_MODE_LABELS,
   H3_MODE_LABELS,
   IMAGE_PROVIDER_LABELS,
   KEYFRAME_END_MODE_LABELS,
@@ -11,6 +13,7 @@ import {
   RESOLUTION_PRESETS,
   SUBTITLE_ALIGN_LABELS,
   SUBTITLE_MODE_LABELS,
+  TIME_OF_DAY_OPTIONS,
   TRANSITION_LABELS,
   VIDEO_PROVIDER_LABELS,
   VOICE_PROVIDER_LABELS,
@@ -33,9 +36,14 @@ export default function BlueprintEditor({
   assets,
   reference,
   recipes,
+  lintWarnings,
+  audioAnalysis,
   onResetItem,
   onOpenRegen,
   onSliceAudioGuides,
+  onAnalyzeAudio,
+  onSubmitZhPromptRevision,
+  onOpenHistory,
 }) {
   const [complexity, setComplexity] = useState(() => {
     try {
@@ -61,9 +69,63 @@ export default function BlueprintEditor({
   const rhythm = draft.rhythm || {};
   const moments = draft.moments || [];
   const cast = draft.cast || [];
+  const scenes = draft.scenes || [];
+  const propsList = draft.props || [];
   const bgmSegments = draft.bgm_segments || [];
   const shots = draft.shots || [];
   const repGate = draft.render_options?.representative_gate !== false;
+
+  const addScene = () => {
+    const idx = scenes.length + 1;
+    mutate((d) => {
+      d.scenes = d.scenes || [];
+      d.scenes.push({
+        id: `scene_${String(idx).padStart(2, '0')}`,
+        name: `新场景 ${idx}`,
+        time_of_day: '上午',
+        prompt: '',
+        prompt_zh: '',
+      });
+    });
+  };
+
+  const addProp = () => {
+    const idx = propsList.length + 1;
+    mutate((d) => {
+      d.props = d.props || [];
+      d.props.push({
+        id: `prop_${String(idx).padStart(2, '0')}`,
+        name: `关键道具 ${idx}`,
+        prompt: '',
+        prompt_zh: '',
+      });
+    });
+  };
+
+  const addCastVariation = (castIdx) => {
+    mutate((d) => {
+      const c = d.cast[castIdx];
+      c.variations = c.variations || [];
+      const n = c.variations.length + 1;
+      c.variations.push({
+        id: `var_${n}`,
+        label: `变体 ${n}`,
+        change_reason: '',
+        prompt: '',
+        prompt_zh: '',
+      });
+    });
+  };
+
+  const togglePropRef = (shotIdx, pid) => {
+    mutate((d) => {
+      const refs = d.shots[shotIdx].prop_refs || [];
+      const pos = refs.indexOf(pid);
+      if (pos >= 0) refs.splice(pos, 1);
+      else refs.push(pid);
+      d.shots[shotIdx].prop_refs = refs;
+    });
+  };
 
   const matchedPreset = RESOLUTION_PRESETS.find((p) => p.width === Number(res.width) && p.height === Number(res.height));
 
@@ -168,6 +230,15 @@ export default function BlueprintEditor({
     <div className="space-y-5">
       {rawError && (
         <div className="rounded-xl bg-rose-950/60 border border-rose-500/50 p-3 text-xs text-rose-200">{rawError}</div>
+      )}
+
+      {(lintWarnings || []).length > 0 && (
+        <div className="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 text-xs text-amber-200 space-y-1">
+          <div className="font-semibold text-amber-300">⚠️ 导演离线质检提示（不阻塞保存，建议优化以防念词鬼畜）：</div>
+          {lintWarnings.map((w, i) => (
+            <div key={i}>• {w}</div>
+          ))}
+        </div>
       )}
 
       {/* Simple vs Pro View Toggle Bar (Point 6!) */}
@@ -526,6 +597,16 @@ export default function BlueprintEditor({
                     </ul>
                   </div>
                   <div className="flex flex-col gap-2 shrink-0 pt-0.5">
+                    {onAnalyzeAudio && (
+                      <button
+                        type="button"
+                        title="用本地 Whisper 词级句界 + 纯 NumPy 重拍检测自动规划不拦腰斩歌词的 4–9s 切点并切片（0 算力）"
+                        onClick={() => onAnalyzeAudio(true)}
+                        className="w-full px-3 py-1.5 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 text-indigo-100 border border-indigo-500/45 font-medium cursor-pointer text-center whitespace-nowrap"
+                      >
+                        🎼 智能分析歌词句界与重拍切点
+                      </button>
+                    )}
                     <button
                       type="button"
                       title="只切分在分镜卡片里手动开启了「音频驱动」的镜头，未开启的空镜会跳过"
@@ -544,6 +625,11 @@ export default function BlueprintEditor({
                     </button>
                   </div>
                 </div>
+                {audioAnalysis?.ok && (
+                  <div className="text-[11px] text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/25 rounded-lg px-2.5 py-1.5">
+                    已分析歌曲：BPM ≈ <strong>{audioAnalysis.bpm}</strong> · 规划 <strong>{audioAnalysis.segment_count}</strong> 段不斩歌词切点（引擎：{audioAnalysis.phrase_engine}）
+                  </div>
+                )}
               </div>
             )}
             </div>
@@ -585,12 +671,20 @@ export default function BlueprintEditor({
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">视觉画风定义</label>
-                  <textarea
+                  <BilingualPromptField
+                    label="冻结视觉画风定义（去画师名、可观察描述，生资产图自动注入）"
                     rows={3}
-                    value={draft.style || ''}
-                    onChange={(e) => mutate((d) => { d.style = e.target.value; })}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 leading-relaxed"
+                    enValue={draft.style_anchor?.description ?? draft.style ?? ''}
+                    zhValue={draft.style_anchor?.description_zh ?? ''}
+                    onChangeEn={(val) => mutate((d) => {
+                      d.style = val;
+                      d.style_anchor = { ...(d.style_anchor || {}), description: val };
+                    })}
+                    onChangeZh={(val) => mutate((d) => {
+                      d.style_anchor = { ...(d.style_anchor || {}), description_zh: val };
+                    })}
+                    onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('style', 'style_anchor', '全局视觉画风定义', payload) : undefined}
+                    onOpenHistory={onOpenHistory}
                   />
                 </div>
               </div>
@@ -797,27 +891,34 @@ export default function BlueprintEditor({
                         className="md:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-white"
                       />
                       <select
+                        value={c.sheet_mode || 'standard'}
+                        onChange={(e) => mutate((d) => { d.cast[idx].sheet_mode = e.target.value; })}
+                        className="md:col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5"
+                      >
+                        {Object.entries(CAST_SHEET_MODE_LABELS).map(([k, v]) => <option key={k} value={k}>定妆卡：{v}</option>)}
+                      </select>
+                      <select
                         value={c.image_provider || 'agent_image'}
                         onChange={(e) => mutate((d) => { d.cast[idx].image_provider = e.target.value; })}
-                        className="md:col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"
+                        className="md:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5"
                       >
-                        {Object.entries(IMAGE_PROVIDER_LABELS).map(([k, v]) => <option key={k} value={k}>定妆：{v}</option>)}
+                        {Object.entries(IMAGE_PROVIDER_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
                       <select
                         value={c.voice_provider || 'bootstrap_first'}
                         onChange={(e) => mutate((d) => { d.cast[idx].voice_provider = e.target.value; })}
-                        className="md:col-span-4 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5"
+                        className="md:col-span-3 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5"
                       >
                         {Object.entries(VOICE_PROVIDER_LABELS).map(([k, v]) => <option key={k} value={k}>定音：{v}</option>)}
                       </select>
-                      <div className="md:col-span-3 flex items-center justify-end gap-2">
+                      <div className="md:col-span-2 flex items-center justify-end gap-2">
                         {assets?.cast_voices?.[c.id] && (
                           <button
                             type="button"
                             onClick={() => onResetItem('voices', c.id)}
                             className="px-2 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 cursor-pointer"
                           >
-                            标记重录
+                            标重录
                           </button>
                         )}
                         <button
@@ -825,23 +926,69 @@ export default function BlueprintEditor({
                           onClick={() => mutate((d) => { d.cast.splice(idx, 1); })}
                           className="text-rose-400 hover:text-rose-300 cursor-pointer"
                         >
-                          删除
+                          删
                         </button>
                       </div>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      <input
-                        value={c.description || ''}
-                        onChange={(e) => mutate((d) => { d.cast[idx].description = e.target.value; })}
-                        placeholder="外貌、服装与辨识特征描述"
-                        className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                      <BilingualPromptField
+                        label="外貌、服装与辨识特征设定"
+                        rows={2}
+                        enValue={c.description || ''}
+                        zhValue={c.description_zh || ''}
+                        onChangeEn={(val) => mutate((d) => { d.cast[idx].description = val; })}
+                        onChangeZh={(val) => mutate((d) => { d.cast[idx].description_zh = val; })}
+                        onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('cast_image', c.id, `角色设定 · ${c.name}`, payload) : undefined}
                       />
-                      <input
-                        value={c.voice_prompt || ''}
-                        onChange={(e) => mutate((d) => { d.cast[idx].voice_prompt = e.target.value; })}
-                        placeholder="声线描述（如：低沉磁性中年男声、语速沉稳带威压感）"
-                        className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                      <BilingualPromptField
+                        label="声线与情绪特征描述"
+                        rows={2}
+                        enValue={c.voice_prompt || ''}
+                        zhValue={c.voice_prompt_zh || ''}
+                        onChangeEn={(val) => mutate((d) => { d.cast[idx].voice_prompt = val; })}
+                        onChangeZh={(val) => mutate((d) => { d.cast[idx].voice_prompt_zh = val; })}
+                        onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('cast_voice', c.id, `角色声线 · ${c.name}`, payload) : undefined}
                       />
+                    </div>
+                    {/* Cast Variations (Wardrobe / Injury states sharing same voice & face) */}
+                    <div className="pt-1 border-t border-slate-800/80 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400">形态变体（换装 / 战损 / 淋雨，共享同一声纹与五官）：</span>
+                        <button
+                          type="button"
+                          onClick={() => addCastVariation(idx)}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 border border-slate-700 cursor-pointer"
+                        >
+                          + 添加形态变体
+                        </button>
+                      </div>
+                      {(c.variations || []).length > 0 && (
+                        <div className="space-y-1.5">
+                          {c.variations.map((v, vIdx) => (
+                            <div key={v.id || vIdx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center bg-slate-950/70 border border-slate-800 rounded-lg p-2">
+                              <input
+                                value={v.label || ''}
+                                onChange={(e) => mutate((d) => { d.cast[idx].variations[vIdx].label = e.target.value; })}
+                                placeholder="变体名（如 战损版）"
+                                className="md:col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                              />
+                              <input
+                                value={v.change_reason || ''}
+                                onChange={(e) => mutate((d) => { d.cast[idx].variations[vIdx].change_reason = e.target.value; })}
+                                placeholder="只改动部位（如 脸颊擦伤、左袖破损）"
+                                className="md:col-span-8 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => mutate((d) => { d.cast[idx].variations.splice(vIdx, 1); })}
+                                className="md:col-span-1 text-rose-400 hover:text-rose-300 text-center cursor-pointer"
+                              >
+                                删
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -850,10 +997,95 @@ export default function BlueprintEditor({
             </div>
           </section>
 
-          {/* [05] Segmented BGM Plan */}
+          {/* [05] Unmanned Scenes & Plot-Critical Props */}
           <section className="space-y-3">
             <SectionHeader
               badge="05"
+              title="场景空景与关键道具"
+              subtitle="无人空景锚定空间轴线 · 仅收录推动剧情的关键物件"
+              className=""
+              actions={
+                <>
+                  <button type="button" onClick={addScene} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    + 新增场景空景
+                  </button>
+                  <button type="button" onClick={addProp} className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 cursor-pointer">
+                    + 新增关键道具
+                  </button>
+                </>
+              }
+            />
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-4 text-xs">
+              {scenes.length === 0 && propsList.length === 0 ? (
+                <div className="text-slate-400">暂无固定场景或关键道具（单镜短片可留空；多镜同场景或后续升级连续剧时推荐补齐）。</div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="space-y-2.5">
+                    <div className="font-semibold text-slate-200">🏞️ 无人空景场景（{scenes.length}）</div>
+                    {scenes.map((sc, sIdx) => (
+                      <div key={sc.id || sIdx} className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={sc.name || ''}
+                            onChange={(e) => mutate((d) => { d.scenes[sIdx].name = e.target.value; })}
+                            placeholder="场景名（如 高空办公室）"
+                            className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-white"
+                          />
+                          <select
+                            value={sc.time_of_day || '上午'}
+                            onChange={(e) => mutate((d) => { d.scenes[sIdx].time_of_day = e.target.value; })}
+                            className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200"
+                          >
+                            {TIME_OF_DAY_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                          <button type="button" onClick={() => mutate((d) => { d.scenes.splice(sIdx, 1); })} className="text-rose-400 cursor-pointer">删</button>
+                        </div>
+                        <BilingualPromptField
+                          label="空景提示词（无人、无剧情道具）"
+                          rows={2}
+                          enValue={sc.prompt || ''}
+                          zhValue={sc.prompt_zh || ''}
+                          onChangeEn={(val) => mutate((d) => { d.scenes[sIdx].prompt = val; })}
+                          onChangeZh={(val) => mutate((d) => { d.scenes[sIdx].prompt_zh = val; })}
+                          onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('scene', sc.id, `场景空景 · ${sc.name}`, payload) : undefined}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-2.5">
+                    <div className="font-semibold text-slate-200">🔑 剧情关键道具（{propsList.length}）</div>
+                    {propsList.map((pr, pIdx) => (
+                      <div key={pr.id || pIdx} className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={pr.name || ''}
+                            onChange={(e) => mutate((d) => { d.props[pIdx].name = e.target.value; })}
+                            placeholder="道具名（如 量子U盘 / 红宝石皇冠）"
+                            className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-white"
+                          />
+                          <button type="button" onClick={() => mutate((d) => { d.props.splice(pIdx, 1); })} className="text-rose-400 cursor-pointer">删</button>
+                        </div>
+                        <BilingualPromptField
+                          label="道具特写提示词（浅底、无手部出镜）"
+                          rows={2}
+                          enValue={pr.prompt || ''}
+                          zhValue={pr.prompt_zh || ''}
+                          onChangeEn={(val) => mutate((d) => { d.props[pIdx].prompt = val; })}
+                          onChangeZh={(val) => mutate((d) => { d.props[pIdx].prompt_zh = val; })}
+                          onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('prop', pr.id, `关键道具 · ${pr.name}`, payload) : undefined}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* [06] Segmented BGM Plan */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="06"
               title="配乐分段规划"
               subtitle="全局或分段 BGM 策略"
               className=""
@@ -943,10 +1175,10 @@ export default function BlueprintEditor({
             </div>
           </section>
 
-          {/* [06] Director-Grade Detailed Shot Cards */}
+          {/* [07] Director-Grade Detailed Shot Cards */}
           <section className="space-y-3">
             <SectionHeader
-              badge="06"
+              badge="07"
               title="导演级分镜明细"
               subtitle={`共 ${shots.length} 镜`}
               className=""
@@ -1475,15 +1707,56 @@ export default function BlueprintEditor({
                           />
                         </div>
 
-                        <div>
-                          <label className="block text-slate-400 mb-1">完整生视频导演提示词（Prompt）</label>
-                          <textarea
-                            rows={3}
-                            value={s.prompt || ''}
-                            onChange={(e) => mutate((d) => { d.shots[idx].prompt = e.target.value; })}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 leading-relaxed"
-                          />
-                        </div>
+                        {(scenes.length > 0 || propsList.length > 0) && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-slate-900/50 border border-slate-800/80 rounded-xl p-2.5">
+                            {scenes.length > 0 && (
+                              <div>
+                                <label className="block text-slate-400 mb-1">绑定场景空景（单镜限 1 场景）</label>
+                                <select
+                                  value={s.scene_ref || ''}
+                                  onChange={(e) => mutate((d) => { d.shots[idx].scene_ref = e.target.value || undefined; })}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                >
+                                  <option value="">不绑定固定场景</option>
+                                  {scenes.map((sc) => <option key={sc.id} value={sc.id}>{sc.name} ({sc.time_of_day || '上午'})</option>)}
+                                </select>
+                              </div>
+                            )}
+                            {propsList.length > 0 && (
+                              <div>
+                                <label className="block text-slate-400 mb-1">本镜出场关键道具</label>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {propsList.map((pr) => {
+                                    const active = (s.prop_refs || []).includes(pr.id);
+                                    return (
+                                      <button
+                                        key={pr.id}
+                                        type="button"
+                                        onClick={() => togglePropRef(idx, pr.id)}
+                                        className={`px-2 py-0.5 rounded-full border text-[11px] cursor-pointer ${
+                                          active ? 'bg-indigo-600/30 border-indigo-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-400'
+                                        }`}
+                                      >
+                                        🔑 {pr.name}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <BilingualPromptField
+                          label="完整生视频导演提示词（默认看中文，改中文可直接提交给 Agent 同步改写英文 H3 提示词）"
+                          rows={4}
+                          enValue={s.prompt || ''}
+                          zhValue={s.prompt_zh || ''}
+                          onChangeEn={(val) => mutate((d) => { d.shots[idx].prompt = val; })}
+                          onChangeZh={(val) => mutate((d) => { d.shots[idx].prompt_zh = val; })}
+                          onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('shot_video', s.id, `分镜视频提示词 · ${s.id} (${s.title || ''})`, payload) : undefined}
+                          onOpenHistory={onOpenHistory}
+                        />
                       </div>
                     )}
                   </div>

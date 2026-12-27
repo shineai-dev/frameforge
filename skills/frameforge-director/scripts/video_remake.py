@@ -426,6 +426,284 @@ def slice_audio_guides(
     }
 
 
+def _probe_audio_duration(audio_path: Path) -> float:
+    cmd = [
+        "ffprobe", "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(audio_path),
+    ]
+    out = subprocess.check_output(cmd, text=True).strip()
+    return float(out) if out else 0.0
+
+
+def _detect_beats_numpy(audio_path: Path) -> tuple[float, list[float]]:
+    """Lightweight zero-PyTorch BPM & strong-beat onset detector using FFmpeg PCM + numpy."""
+    try:
+        import numpy as np
+    except ImportError:
+        return 120.0, []
+
+    sr = 22050
+    raw = subprocess.check_output(
+        [
+            "ffmpeg", "-v", "error", "-i", str(audio_path),
+            "-vn", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-",
+        ]
+    )
+    if not raw:
+        return 120.0, []
+    samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    hop = 512  # ~23.2 ms
+    n_frames = len(samples) // hop
+    if n_frames < 8:
+        return 120.0, []
+    frames = samples[: n_frames * hop].reshape(n_frames, hop)
+    rms = np.sqrt(np.mean(frames * frames, axis=1) + 1e-12)
+    flux = np.maximum(0.0, np.diff(rms, prepend=rms[0]))
+
+    # Estimate BPM via autocorrelation of onset envelope in [70, 175] BPM
+    fps = sr / hop
+    min_lag = max(1, int(round(fps * 60.0 / 175.0)))
+    max_lag = min(n_frames // 2, int(round(fps * 60.0 / 70.0)))
+    bpm = 120.0
+    if max_lag > min_lag + 2:
+        f_norm = flux - np.mean(flux)
+        ac = np.correlate(f_norm, f_norm, mode="full")[n_frames - 1 :]
+        seg = ac[min_lag:max_lag]
+        if len(seg) > 0 and float(np.max(seg)) > 0:
+            best_lag = min_lag + int(np.argmax(seg))
+            bpm = round(60.0 * fps / best_lag, 1)
+
+    # Pick local strong onset peaks separated by at least 0.35s
+    thresh = float(np.mean(flux) + 0.8 * np.std(flux))
+    min_sep = max(1, int(round(0.35 * fps)))
+    beats: list[float] = []
+    last_i = -min_sep
+    for i in range(1, n_frames - 1):
+        if i - last_i < min_sep:
+            continue
+        if flux[i] >= thresh and flux[i] >= flux[i - 1] and flux[i] >= flux[i + 1]:
+            beats.append(round(i / fps, 3))
+            last_i = i
+    return bpm, beats
+
+
+def _extract_vocal_phrases(audio_path: Path, model_size: str = "small") -> tuple[list[dict[str, Any]], str]:
+    """Extract word/phrase timestamps via cached faster-whisper, falling back to FFmpeg silence gaps."""
+    try:
+        from whisper_align import align_available_model_path, whisper_available
+        if whisper_available():
+            from faster_whisper import WhisperModel
+            model_dir = align_available_model_path(model_size)
+            model = WhisperModel(str(model_dir), device="cpu", compute_type="int8")
+            segs, _ = model.transcribe(str(audio_path), word_timestamps=True, vad_filter=True)
+            phrases: list[dict[str, Any]] = []
+            for seg in segs:
+                txt = (seg.text or "").strip()
+                if not txt:
+                    continue
+                words = [
+                    {"start": round(float(w.start), 3), "end": round(float(w.end), 3), "word": (w.word or "").strip()}
+                    for w in (getattr(seg, "words", None) or [])
+                    if (w.word or "").strip()
+                ]
+                phrases.append({
+                    "start": round(float(seg.start), 3),
+                    "end": round(float(seg.end), 3),
+                    "text": txt,
+                    "words": words,
+                })
+            return phrases, "faster_whisper"
+    except Exception:
+        pass
+
+    # Fallback: FFmpeg silencedetect to identify non-silent vocal/music regions
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-v", "info", "-i", str(audio_path),
+            "-af", "silencedetect=noise=-32dB:d=0.25", "-f", "null", "-",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    import re as _re
+    silences: list[tuple[float, float]] = []
+    cur_s: float | None = None
+    for line in proc.stderr.splitlines():
+        m1 = _re.search(r"silence_start:\s*([0-9.]+)", line)
+        m2 = _re.search(r"silence_end:\s*([0-9.]+)", line)
+        if m1:
+            cur_s = float(m1.group(1))
+        elif m2 and cur_s is not None:
+            silences.append((cur_s, float(m2.group(1))))
+            cur_s = None
+    total_dur = _probe_audio_duration(audio_path)
+    phrases = []
+    pos = 0.0
+    for s_start, s_end in silences:
+        if s_start - pos >= 0.3:
+            phrases.append({"start": round(pos, 3), "end": round(s_start, 3), "text": "", "words": []})
+        pos = s_end
+    if total_dur - pos >= 0.3:
+        phrases.append({"start": round(pos, 3), "end": round(total_dur, 3), "text": "", "words": []})
+    return phrases, "ffmpeg_silencedetect"
+
+
+def plan_mv_cuts(
+    total_dur: float,
+    phrases: list[dict[str, Any]],
+    beats: list[float],
+    min_sec: float = 4.0,
+    prefer_sec: float = 7.0,
+    max_sec: float = 9.0,
+    beat_snap_ms: float = 150.0,
+) -> list[dict[str, Any]]:
+    """Plan phrase-safe, beat-snapped MV shot segments covering [0, total_dur]."""
+    snap_sec = beat_snap_ms / 1000.0
+    # Flatten word intervals (or phrase intervals if word timestamps unavailable)
+    word_spans: list[tuple[float, float]] = []
+    for ph in phrases:
+        ws = ph.get("words") or []
+        if ws:
+            for w in ws:
+                word_spans.append((float(w["start"]), float(w["end"])))
+        else:
+            word_spans.append((float(ph["start"]), float(ph["end"])))
+
+    def inside_word(t: float) -> bool:
+        for a, b in word_spans:
+            if a + 0.03 < t < b - 0.03:
+                return True
+        return False
+
+    # Build clean inter-phrase breathing gap midpoints (primary) and phrase edge points (fallback)
+    mid_gaps: list[float] = []
+    for i in range(len(phrases) - 1):
+        g_start = float(phrases[i]["end"])
+        g_end = float(phrases[i + 1]["start"])
+        if g_end >= g_start:
+            mid_gaps.append(round((g_start + g_end) / 2.0, 3))
+    edge_points: list[float] = []
+    for ph in phrases:
+        edge_points.append(round(float(ph["start"]), 3))
+        edge_points.append(round(float(ph["end"]), 3))
+    mid_gaps = sorted({t for t in mid_gaps if 0.2 < t < total_dur - 0.2 and not inside_word(t)})
+    edge_points = sorted({t for t in edge_points if 0.2 < t < total_dur - 0.2 and not inside_word(t)})
+
+    cuts: list[float] = [0.0]
+    cursor = 0.0
+    while total_dur - cursor > max_sec + 0.2:
+        lo = cursor + min_sec
+        hi = min(total_dur - min_sec * 0.6, cursor + max_sec)
+        target = cursor + prefer_sec
+
+        cand_gaps = [g for g in mid_gaps if lo <= g <= hi] or [g for g in edge_points if lo <= g <= hi]
+        if cand_gaps:
+            chosen = min(cand_gaps, key=lambda g: abs(g - target))
+            # Beat-snap within ±snap_sec if still safe (not cutting a word)
+            near_beats = [b for b in beats if abs(b - chosen) <= snap_sec and lo <= b <= hi and not inside_word(b)]
+            if near_beats:
+                chosen = min(near_beats, key=lambda b: abs(b - chosen))
+        else:
+            # Instrumental or long continuous section: snap to strongest beat outside words
+            safe_beats = [b for b in beats if lo <= b <= hi and not inside_word(b)]
+            if safe_beats:
+                chosen = min(safe_beats, key=lambda b: abs(b - target))
+            else:
+                chosen = min(hi, max(lo, target))
+
+        chosen = round(chosen, 3)
+        if chosen <= cursor + 0.5:
+            chosen = round(min(total_dur, cursor + prefer_sec), 3)
+        cuts.append(chosen)
+        cursor = chosen
+    cuts.append(round(total_dur, 3))
+
+    segments: list[dict[str, Any]] = []
+    for idx in range(len(cuts) - 1):
+        s0, s1 = cuts[idx], cuts[idx + 1]
+        seg_phrases = [p for p in phrases if float(p["end"]) > s0 + 0.15 and float(p["start"]) < s1 - 0.15]
+        lyrics = " ".join(p["text"] for p in seg_phrases if p.get("text")).strip()
+        has_vocals = bool(seg_phrases)
+        segments.append({
+            "index": idx + 1,
+            "shot_id": f"shot_{idx + 1:02d}",
+            "start_sec": s0,
+            "end_sec": s1,
+            "duration_sec": round(s1 - s0, 3),
+            "has_vocals": has_vocals,
+            "recommended_audio_guide_mode": "slice_vocals" if has_vocals else "slice_source_audio",
+            "lyrics": lyrics,
+        })
+    return segments
+
+
+def analyze_audio_for_mv(
+    work_dir: Path,
+    audio_path: Path | None = None,
+    min_sec: float = 4.0,
+    prefer_sec: float = 7.0,
+    max_sec: float = 9.0,
+    apply_to_storyboard: bool = False,
+) -> dict[str, Any]:
+    """Analyze a song for MV production: phrase-safe + beat-snapped cuts, optional apply & slice."""
+    sb_path = work_dir / "storyboard.json"
+    sb = json.loads(sb_path.read_text(encoding="utf-8")) if sb_path.is_file() else None
+    src_audio = audio_path
+    if not src_audio and sb:
+        src_audio = _resolve_work_path(work_dir, (sb.get("audio") or {}).get("source_file"))
+    if not src_audio or not src_audio.is_file():
+        raise FileNotFoundError("Source audio not found. Pass --audio or set audio.source_file in storyboard.json.")
+
+    vocals_candidates = [work_dir / "stems" / "vocals.wav", work_dir / "audio" / "vocals.wav"]
+    vocals_path = next((p for p in vocals_candidates if p.is_file()), None)
+    analysis_vocal_src = vocals_path if vocals_path else src_audio
+
+    total_dur = _probe_audio_duration(src_audio)
+    bpm, beats = _detect_beats_numpy(src_audio)
+    phrases, phrase_engine = _extract_vocal_phrases(analysis_vocal_src)
+    segments = plan_mv_cuts(
+        total_dur, phrases, beats, min_sec=min_sec, prefer_sec=prefer_sec, max_sec=max_sec
+    )
+
+    report: dict[str, Any] = {
+        "ok": True,
+        "source_audio": str(src_audio),
+        "vocals_stem": str(vocals_path) if vocals_path else "",
+        "total_duration_sec": round(total_dur, 3),
+        "bpm": bpm,
+        "beat_count": len(beats),
+        "phrase_engine": phrase_engine,
+        "segment_count": len(segments),
+        "segments": segments,
+        "applied_shots": 0,
+    }
+
+    if apply_to_storyboard and sb and sb_path.is_file():
+        shots = sb.get("shots") or []
+        n_apply = min(len(shots), len(segments))
+        for i in range(n_apply):
+            seg = segments[i]
+            shots[i]["duration_sec"] = seg["duration_sec"]
+            shots[i]["target_duration_sec"] = seg["duration_sec"]
+            if not shots[i].get("audio_guide_mode") or shots[i].get("audio_guide_mode") == "none":
+                shots[i]["audio_guide_mode"] = seg["recommended_audio_guide_mode"]
+        sb.setdefault("rhythm", {})["bpm"] = bpm
+        sb["rhythm"]["shot_length_curve"] = " - ".join(f"{s['duration_sec']:.1f}s" for s in segments)
+        sb_path.write_text(json.dumps(sb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report["applied_shots"] = n_apply
+        report["slice_result"] = slice_audio_guides(work_dir, audio_path=src_audio)
+
+    out_path = work_dir / "audio_analysis.json"
+    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"[OK] Analyzed {src_audio.name}: {total_dur:.2f}s, BPM={bpm}, {len(segments)} beat-snapped segments "
+        f"(engine={phrase_engine}, applied={report['applied_shots']}) -> {out_path}"
+    )
+    return report
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="FrameForge video remake slicer & rea-video importer")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -456,6 +734,14 @@ def main() -> int:
     p_ag.add_argument("--work", required=True, help="Target works/<work_id> directory")
     p_ag.add_argument("--audio", default=None, help="Optional override audio file path")
     p_ag.add_argument("--all", action="store_true", help="Slice for all shots even if audio_guide_mode is none")
+
+    p_aa = sub.add_parser("analyze-audio", help="Analyze MV song BPM, beats, and lyric phrase gaps to plan non-mid-lyric cuts")
+    p_aa.add_argument("--work", required=True, help="Target works/<work_id> directory")
+    p_aa.add_argument("--audio", default=None, help="Optional override audio file path")
+    p_aa.add_argument("--min-sec", type=float, default=4.0)
+    p_aa.add_argument("--prefer-sec", type=float, default=7.0)
+    p_aa.add_argument("--max-sec", type=float, default=9.0)
+    p_aa.add_argument("--apply", action="store_true", help="Write beat-snapped durations to storyboard.json and slice audio guides")
 
     args = ap.parse_args()
     if args.cmd == "slice-drive":
@@ -489,6 +775,16 @@ def main() -> int:
             Path(args.work),
             audio_path=Path(args.audio) if args.audio else None,
             force_all=bool(args.all),
+        )
+        return 0
+    if args.cmd == "analyze-audio":
+        analyze_audio_for_mv(
+            Path(args.work),
+            audio_path=Path(args.audio) if args.audio else None,
+            min_sec=args.min_sec,
+            prefer_sec=args.prefer_sec,
+            max_sec=args.max_sec,
+            apply_to_storyboard=bool(args.apply),
         )
         return 0
     return 1

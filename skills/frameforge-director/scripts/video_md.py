@@ -27,9 +27,10 @@ VALID_VIDEO_PROVIDERS = {
     "remotion",
     "blender_3d",
 }
-VALID_H3_MODES = {"ref2va", "motion_extend", "video_drive"}
+VALID_H3_MODES = {"ref2va", "motion_extend", "video_drive", "fl2va"}
 VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "agent_audio", "local_file"}
-VALID_TRANSITIONS = {"cut", "continue", "dissolve", "fade_black"}
+VALID_TRANSITIONS = {"cut", "continue", "dissolve", "crossfade", "fade_black", "flash_white", "l_cut"}
+VALID_AUDIO_GUIDE_MODES = {"none", "slice_vocals", "slice_source_audio", "local_file"}
 
 BLOCK_RE = re.compile(
     r"```json\s+frameforge-storyboard\s*\r?\n(.*?)\r?\n```",
@@ -66,12 +67,30 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
         errors.append(f"audio.mode must be one of {sorted(VALID_AUDIO_MODES)}")
 
     cast_ids: set[str] = set()
+    cast_var_map: dict[str, set[str]] = {}
     for c in data.get("cast", []):
         cid = c.get("id")
         if not cid or not c.get("name"):
             errors.append(f"cast item missing id/name: {c!r}")
         else:
             cast_ids.add(cid)
+            cast_var_map[cid] = {v.get("id") for v in (c.get("variations") or []) if isinstance(v, dict) and v.get("id")}
+
+    scene_ids: set[str] = set()
+    for sc in data.get("scenes", []) or []:
+        sc_id = sc.get("id")
+        if not sc_id or not sc.get("name"):
+            errors.append(f"scenes item missing id/name: {sc!r}")
+        else:
+            scene_ids.add(sc_id)
+
+    prop_ids: set[str] = set()
+    for pr in data.get("props", []) or []:
+        pr_id = pr.get("id")
+        if not pr_id or not pr.get("name"):
+            errors.append(f"props item missing id/name: {pr!r}")
+        else:
+            prop_ids.add(pr_id)
 
     shots = data.get("shots")
     if not isinstance(shots, list) or not shots:
@@ -114,6 +133,29 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
             if ref not in cast_ids:
                 errors.append(f"{sid}: unknown cast_ref {ref!r}")
 
+        agm = s.get("audio_guide_mode", "none")
+        if agm not in VALID_AUDIO_GUIDE_MODES:
+            errors.append(f"{sid}: invalid audio_guide_mode {agm!r}")
+
+        sc_ref = s.get("scene_ref")
+        if sc_ref:
+            if not isinstance(sc_ref, str):
+                errors.append(f"{sid}: scene_ref must be a single scene id string (1 scene per shot)")
+            elif scene_ids and sc_ref not in scene_ids:
+                errors.append(f"{sid}: unknown scene_ref {sc_ref!r}")
+
+        for pref in s.get("prop_refs", []) or []:
+            if prop_ids and pref not in prop_ids:
+                errors.append(f"{sid}: unknown prop_ref {pref!r}")
+
+        c_vars = s.get("cast_variations") or {}
+        if isinstance(c_vars, dict):
+            for cid, vid in c_vars.items():
+                if cid not in cast_ids:
+                    errors.append(f"{sid}: cast_variations references unknown cast {cid!r}")
+                elif vid and vid not in cast_var_map.get(cid, set()):
+                    errors.append(f"{sid}: cast_variations[{cid!r}] references unknown variation {vid!r}")
+
     for seg in data.get("bgm_segments", []):
         bid = seg.get("id", "<unnamed>")
         prov = seg.get("provider", "local_catalog")
@@ -128,6 +170,35 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
             errors.append(f"bgm_segments[{bid}]: mood tags must be non-empty")
 
     return errors
+
+
+def lint_storyboard(data: dict[str, Any]) -> list[str]:
+    """Non-blocking directorial quality checks (speech rate, missing zh translations, etc.)."""
+    warnings: list[str] = []
+    if not isinstance(data, dict):
+        return warnings
+    for s in data.get("shots", []) or []:
+        sid = s.get("id", "shot")
+        dur = float(s.get("target_duration_sec") or s.get("duration_sec") or 0)
+        dlg = (s.get("dialogue") or "").strip()
+        if dlg and dur > 0:
+            # Strip speaker labels like "老板：" and punctuation to count spoken units
+            clean = re.sub(r"[A-Za-z0-9_\u4e00-\u9fff]+[:：]", "", dlg)
+            cjk_chars = len(re.findall(r"[\u4e00-\u9fff]", clean))
+            en_words = len(re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", clean))
+            if cjk_chars > 0:
+                rate = cjk_chars / dur
+                if rate > 5.5:
+                    warnings.append(
+                        f"{sid}: 中文台词语速偏快 ({cjk_chars}字 / {dur:.1f}s = {rate:.1f}字/秒 > 5.5字/秒上限，建议精简台词或拉长镜头)"
+                    )
+            elif en_words > 0:
+                rate = en_words / dur
+                if rate > 3.5:
+                    warnings.append(
+                        f"{sid}: 英文台词语速偏快 ({en_words} words / {dur:.1f}s = {rate:.1f} w/s > 3.5 w/s)"
+                    )
+    return warnings
 
 
 def render_video_md(data: dict[str, Any]) -> str:
@@ -331,7 +402,10 @@ def main() -> int:
         if errs:
             print("Validation failed:\n- " + "\n- ".join(errs), file=sys.stderr)
             return 1
-        print(f"[OK] Valid storyboard: {data['work_id']} ({len(data['shots'])} shots)")
+        warns = lint_storyboard(data)
+        for w in warns:
+            print(f"[WARN] {w}", file=sys.stderr)
+        print(f"[OK] Valid storyboard: {data['work_id']} ({len(data['shots'])} shots, {len(warns)} warnings)")
         return 0
 
     return 1

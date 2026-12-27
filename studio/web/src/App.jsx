@@ -326,6 +326,9 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
   const [regenModal, setRegenModal] = useState(null);
   const [subMode, setSubMode] = useState('bilingual');
   const [alignMode, setAlignMode] = useState('whisper');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyList, setHistoryList] = useState([]);
+  const [castViewTab, setCastViewTab] = useState({}); // { [cid]: 'sheet' | 'clean' }
 
   // Lifted Blueprint Draft State (controlled from Right Sidebar's top Director Console across all tabs!)
   const [draft, setDraft] = useState(null);
@@ -598,6 +601,60 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
     }
   };
 
+  const triggerAnalyzeAudio = async (apply = true) => {
+    try {
+      showToast('正在本地 0 算力分析歌曲 BPM、重拍与歌词句界…');
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/analyze-audio`, {
+        method: 'POST',
+        body: JSON.stringify({ apply }),
+      });
+      showToast(`分析完成：BPM≈${res.bpm}，规划 ${res.segment_count} 段切点（已校准 ${res.applied_shots} 镜并切片）`);
+      onReload();
+    } catch (err) {
+      showToast(`音频分析失败：${err.message}`);
+    }
+  };
+
+  const submitZhPromptRevision = async (targetType, targetId, targetLabel, { origZh, editedZh, currentEn }) => {
+    const comment = [
+      '【中文提示词直改修订】请严格按用户修改后的中文意图，同步重写合规的英文模型提示词与中文翻译：',
+      origZh ? `- 原中文：${origZh}` : '- 原中文：（无）',
+      `- 用户修改后中文：${editedZh}`,
+    ].join('\n');
+    await addRevisionItem({
+      target_type: targetType,
+      target_id: targetId,
+      target_label: targetLabel,
+      mode: 'ai_revise',
+      prompt: currentEn || '',
+      comment,
+    });
+  };
+
+  const openHistoryModal = async () => {
+    try {
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/history`);
+      setHistoryList(res.snapshots || []);
+      setHistoryOpen(true);
+    } catch (err) {
+      showToast(`加载历史版本失败：${err.message}`);
+    }
+  };
+
+  const restoreSnapshot = async (snapshotId) => {
+    try {
+      await api(`/api/works/${encodeURIComponent(wid)}/restore`, {
+        method: 'POST',
+        body: JSON.stringify({ snapshot_id: snapshotId }),
+      });
+      setHistoryOpen(false);
+      showToast(`已一键回退到历史版本 ${snapshotId}`);
+      onReload();
+    } catch (err) {
+      showToast(`回退失败：${err.message}`);
+    }
+  };
+
   const triggerArchive = async () => {
     try {
       const res = await api(`/api/works/${encodeURIComponent(wid)}/archive`, { method: 'POST', body: '{}' });
@@ -745,30 +802,80 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
               assets={assets}
               reference={reference}
               recipes={recipes}
+              lintWarnings={detail.lint_warnings}
+              audioAnalysis={detail.audio_analysis}
               onResetItem={resetItem}
               onOpenRegen={openRegenFor}
               onSliceAudioGuides={triggerSliceAudioGuides}
+              onAnalyzeAudio={triggerAnalyzeAudio}
+              onSubmitZhPromptRevision={submitZhPromptRevision}
+              onOpenHistory={openHistoryModal}
             />
           )}
 
-          {/* TAB 2: CAST PORTRAITS + VOICE LOCKING + BGM PHASE STATUS + KEYFRAMES */}
+          {/* TAB 2: STYLE ANCHOR + CAST PORTRAITS/DELUXE SHEETS + SCENES/PROPS + BGM + KEYFRAMES */}
           {activeTab === 'storyboard' && (
             <div className="space-y-6">
+              {(assets.style_anchor_image || assets.cast_lineup_image) && (
+                <section>
+                  <SectionHeader badge="00" title="风格样张与全员身高合照" subtitle="锚定全片画风与角色体型比例" />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {assets.style_anchor_image && (
+                      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2">
+                        <div className="text-xs font-semibold text-indigo-300">🎨 全局风格确认样张</div>
+                        <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
+                          <img src={fileUrl(wid, assets.style_anchor_image)} alt="style anchor" className="w-full h-full object-contain" />
+                        </div>
+                      </div>
+                    )}
+                    {assets.cast_lineup_image && (
+                      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2">
+                        <div className="text-xs font-semibold text-indigo-300">👥 全员身高与画风定妆合照</div>
+                        <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
+                          <img src={fileUrl(wid, assets.cast_lineup_image)} alt="cast lineup" className="w-full h-full object-contain" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
               {(sb.cast || []).length > 0 && (
                 <section>
-                  <SectionHeader badge="01" title="角色定妆与定音" subtitle="随时可切换声音方案或试听" />
+                  <SectionHeader badge="01" title="角色定妆与定音" subtitle="支持豪华设定总卡 / 纯净锁脸图切换与形态变体预览" />
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {sb.cast.map((c, cIdx) => {
                       const hasVoice = Boolean(assets.cast_voices[c.id]);
+                      const hasSheet = Boolean(assets.cast_sheets?.[c.id]);
+                      const activeView = castViewTab[c.id] || (hasSheet ? 'sheet' : 'clean');
+                      const shownImg = activeView === 'sheet' && hasSheet ? assets.cast_sheets[c.id] : assets.cast_images[c.id];
                       const vp = c.voice_provider || 'bootstrap_first';
                       return (
                         <div key={c.id} id={`cast-${c.id}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 flex flex-col justify-between">
                           <div className="space-y-2.5">
-                            <div className="h-52 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                              {assets.cast_images[c.id] ? (
-                                <img src={fileUrl(wid, assets.cast_images[c.id])} alt={c.name} className="w-full h-full object-contain" />
+                            <div className="h-52 rounded-xl bg-[#090b10] relative flex items-center justify-center overflow-hidden">
+                              {shownImg ? (
+                                <img src={fileUrl(wid, shownImg)} alt={c.name} className="w-full h-full object-contain" />
                               ) : (
                                 <span className="text-xs text-slate-600">待生成定妆照（{labelOf(IMAGE_PROVIDER_LABELS, c.image_provider)}）</span>
+                              )}
+                              {hasSheet && (
+                                <div className="absolute top-1.5 right-1.5 inline-flex rounded-lg bg-black/80 border border-slate-700 p-0.5 text-[10px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'sheet' }))}
+                                    className={`px-1.5 py-0.5 rounded cursor-pointer ${activeView === 'sheet' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
+                                  >
+                                    豪华总卡
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'clean' }))}
+                                    className={`px-1.5 py-0.5 rounded cursor-pointer ${activeView === 'clean' ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
+                                  >
+                                    锁脸主图
+                                  </button>
+                                </div>
                               )}
                             </div>
                             <div className="flex items-center justify-between gap-2">
@@ -838,6 +945,41 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
                         </div>
                       );
                     })}
+                  </div>
+                </section>
+              )}
+
+              {((sb.scenes || []).length > 0 || (sb.props || []).length > 0) && (
+                <section>
+                  <SectionHeader badge="1B" title="场景空景与关键道具审图" subtitle="无人空景与剧情核心物件" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {(sb.scenes || []).map((sc) => (
+                      <div key={sc.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2 text-xs">
+                        <div className="h-40 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
+                          {assets.scene_images?.[sc.id] ? (
+                            <img src={fileUrl(wid, assets.scene_images[sc.id])} alt={sc.name} className="w-full h-full object-contain" />
+                          ) : (
+                            <span className="text-slate-600">待生成无人空景</span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-white">🏞️ {sc.name}</strong>
+                          <span className="text-slate-400">{sc.time_of_day || '上午'}</span>
+                        </div>
+                      </div>
+                    ))}
+                    {(sb.props || []).map((pr) => (
+                      <div key={pr.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-3 space-y-2 text-xs">
+                        <div className="h-40 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
+                          {assets.prop_images?.[pr.id] ? (
+                            <img src={fileUrl(wid, assets.prop_images[pr.id])} alt={pr.name} className="w-full h-full object-contain" />
+                          ) : (
+                            <span className="text-slate-600">待生成道具设定图</span>
+                          )}
+                        </div>
+                        <strong className="text-white block">🔑 {pr.name}</strong>
+                      </div>
+                    ))}
                   </div>
                 </section>
               )}
@@ -1034,26 +1176,49 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
           {/* TAB 3: LIVE PROGRESS */}
           {activeTab === 'progress' && (
             <div className="space-y-6">
-              <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5">
-                <div className="flex items-center justify-between text-sm flex-wrap gap-2">
-                  <span>当前阶段：<strong className="text-indigo-400">{labelOf(PHASE_LABELS, st?.phase || 'draft')}</strong></span>
-                  <div className="flex items-center gap-3">
-                    <span>{doneCnt} / {shots.length} 镜 ({pct}%)</span>
-                    {doneCnt > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('timeline')}
-                        className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
-                      >
-                        ▶ 切到多轨时间轴连续串播
-                      </button>
-                    )}
+              {/* Pre-flight Render Plan & Estimated CU Card */}
+              {(() => {
+                const pendingCnt = Math.max(0, shots.length - doneCnt);
+                const endLockCnt = shots.filter((s) => s.keyframe_end || (s.keyframe_end_mode && s.keyframe_end_mode !== 'none')).length;
+                const audioGuideCnt = shots.filter((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none')).length;
+                const videoDriveCnt = shots.filter((s) => s.h3_mode === 'video_drive').length;
+                const estMin = Math.max(0, Math.round(pendingCnt * 2.2));
+                const estCu = (pendingCnt * 0.16).toFixed(2);
+                return (
+                  <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3">
+                    <div className="flex items-center justify-between text-sm flex-wrap gap-2">
+                      <span>当前阶段：<strong className="text-indigo-400">{labelOf(PHASE_LABELS, st?.phase || 'draft')}</strong></span>
+                      <div className="flex items-center gap-3">
+                        <span>{doneCnt} / {shots.length} 镜 ({pct}%)</span>
+                        {doneCnt > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setViewMode('timeline')}
+                            className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
+                          >
+                            ▶ 切到多轨时间轴连续串播
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-300 pt-1 border-t border-slate-800/80">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-slate-400">本轮排产摘要：</span>
+                        <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700">待渲染 {pendingCnt} 镜</span>
+                        {endLockCnt > 0 && <span className="px-2 py-0.5 rounded bg-indigo-950/60 border border-indigo-500/35 text-indigo-200">首尾帧锁 {endLockCnt} 镜</span>}
+                        {audioGuideCnt > 0 && <span className="px-2 py-0.5 rounded bg-fuchsia-950/60 border border-fuchsia-500/35 text-fuchsia-200">🎤 音频驱动 {audioGuideCnt} 镜</span>}
+                        {videoDriveCnt > 0 && <span className="px-2 py-0.5 rounded bg-violet-950/60 border border-violet-500/35 text-violet-200">视频锁动作 {videoDriveCnt} 镜</span>}
+                      </div>
+                      <div className="text-slate-400">
+                        {pendingCnt > 0 ? `L4 预估剩余耗时 ~${estMin} 分钟 · 约 ${estCu} CU` : '全片分镜已渲染完成'}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
+                );
+              })()}
 
               {(sb.bgm_segments || []).length > 0 && (
                 <section>
@@ -1270,6 +1435,54 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
         onClose={() => setRegenModal(null)}
         onConfirm={addRevisionItem}
       />
+
+      {/* Blueprint & Prompt History Snapshot Modal (1-Click Rollback) */}
+      {historyOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setHistoryOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-4 shadow-2xl max-h-[80vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-white">🕓 蓝图与提示词历史快照（一键回退）</h3>
+                <p className="text-xs text-slate-400 mt-0.5">每次保存或应用分析前自动留存最近 20 个版本，改砸了随时秒退</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer"
+              >
+                关闭
+              </button>
+            </div>
+            <div className="overflow-y-auto space-y-2 flex-1">
+              {historyList.length === 0 ? (
+                <div className="text-xs text-slate-500 py-8 text-center">暂无历史快照（每次点击「保存全部修改」会自动留存上一版）。</div>
+              ) : (
+                historyList.map((snap) => (
+                  <div key={snap.id} className="rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-mono text-indigo-300 font-semibold">{snap.id} <span className="text-slate-400 font-sans font-normal">· {snap.shot_count} 镜 · {snap.reason}</span></div>
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">{new Date(snap.saved_at).toLocaleString()} · {snap.title}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => restoreSnapshot(snap.id)}
+                      className="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 shrink-0 cursor-pointer"
+                    >
+                      回退到此版
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -12,6 +12,19 @@
     "recipe": { "type": "string", "description": "Optional recipe template name under references/recipes/ (e.g. comedy-short-drama, video-drive-remake)" },
     "logline": { "type": "string" },
     "style": { "type": "string" },
+    "style_anchor": {
+      "type": "object",
+      "description": "Frozen artist-free observable style paragraph + optional style confirmation image.",
+      "properties": {
+        "description": { "type": "string" },
+        "description_zh": { "type": "string" },
+        "image_path": { "type": "string" }
+      }
+    },
+    "cast_lineup_path": {
+      "type": "string",
+      "description": "Optional multi-character height & style lineup sheet (e.g. cast/lineup.jpg) for human review & multi-character keyframe reference."
+    },
     "rhythm": {
       "type": "object",
       "description": "Director-level pacing & cut-rhythm blueprint (inspired by rea-video rhythm.md).",
@@ -119,6 +132,13 @@
             "default": "agent_image"
           },
           "image_path": { "type": "string" },
+          "sheet_mode": {
+            "type": "string",
+            "enum": ["standard", "deluxe"],
+            "default": "standard",
+            "description": "standard=纯净三视图/主图(直接喂H3); deluxe=豪华角色设定总卡(sheet_path用于展示与生首帧, image_path为纯净锁脸主图)"
+          },
+          "sheet_path": { "type": "string", "description": "Optional deluxe character sheet image path (e.g. cast/hero_sheet.jpg)." },
           "voice_provider": {
             "type": "string",
             "enum": ["local_file", "local_tts", "bootstrap_first", "agent_audio", "none"],
@@ -127,7 +147,57 @@
           },
           "voice_path": { "type": "string" },
           "voice_prompt": { "type": "string" },
-          "description": { "type": "string" }
+          "voice_prompt_zh": { "type": "string" },
+          "voice_sample_line": { "type": "string" },
+          "description": { "type": "string" },
+          "description_zh": { "type": "string" },
+          "variations": {
+            "type": "array",
+            "description": "Outfit / injury / stage variations sharing the same character identity and voice.",
+            "items": {
+              "type": "object",
+              "required": ["id", "label"],
+              "properties": {
+                "id": { "type": "string" },
+                "label": { "type": "string" },
+                "change_reason": { "type": "string" },
+                "prompt": { "type": "string" },
+                "prompt_zh": { "type": "string" },
+                "image_path": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "description": "Unmanned empty-set location references deduplicated by location + time_of_day.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "time_of_day": { "type": "string" },
+          "prompt": { "type": "string" },
+          "prompt_zh": { "type": "string" },
+          "image_path": { "type": "string" }
+        }
+      }
+    },
+    "props": {
+      "type": "array",
+      "description": "Plot-critical movable key props (excluding generic set dressing).",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "prompt": { "type": "string" },
+          "prompt_zh": { "type": "string" },
+          "image_path": { "type": "string" }
         }
       }
     },
@@ -255,6 +325,7 @@
             "description": "ai_generate=AI生成首帧; prev_tail=动态接力上一镜视频真实尾帧; local_file=本地指定图片; none=无首帧"
           },
           "keyframe_start_prompt": { "type": "string", "description": "Optional prompt override for generating keyframe_start." },
+          "keyframe_start_prompt_zh": { "type": "string", "description": "Chinese translation of keyframe_start_prompt." },
           "keyframe_end": { "type": "string" },
           "keyframe_end_mode": {
             "type": "string",
@@ -263,8 +334,17 @@
             "description": "none=留空自由收尾; ai_generate=AI生成独立尾帧; next_start=复用下一镜首帧作尾帧; local_file=本地指定尾帧"
           },
           "keyframe_end_prompt": { "type": "string", "description": "Optional prompt for generating keyframe_end." },
+          "keyframe_end_prompt_zh": { "type": "string", "description": "Chinese translation of keyframe_end_prompt." },
           "cast_refs": { "type": "array", "items": { "type": "string" } },
+          "cast_variations": {
+            "type": "object",
+            "description": "Optional mapping { cast_id: variation_id } for outfit/injury state in this shot.",
+            "additionalProperties": { "type": "string" }
+          },
+          "scene_ref": { "type": "string", "description": "Optional single scene ID from top-level scenes[]." },
+          "prop_refs": { "type": "array", "items": { "type": "string" }, "description": "Optional key prop IDs from top-level props[]." },
           "prompt": { "type": "string" },
+          "prompt_zh": { "type": "string", "description": "Chinese readable translation of the model video prompt for human review & revision." },
           "dialogue": { "type": "string" },
           "subtitle": { "type": "string" },
           "subtitles": {

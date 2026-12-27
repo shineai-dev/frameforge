@@ -505,6 +505,75 @@ class TestM4Regression(unittest.TestCase):
             self.assertEqual(updated["shots"][1]["audio_guide"], "shots/shot_02/audio_guide.wav")
             self.assertEqual(updated["shots"][2]["audio_guide"], "shots/shot_03/audio_guide.wav")
 
+    def test_v2_assets_bilingual_schema_and_speech_rate_lint(self) -> None:
+        from video_md import lint_storyboard
+
+        sb = {
+            "version": "1.0",
+            "work_id": "v2-assets-test",
+            "title": "三维资产与语速质检测试",
+            "style_anchor": {"description": "Clean cel-shaded 2D anime", "description_zh": "干净赛璐璐2D动画"},
+            "cast_lineup_path": "cast/lineup.jpg",
+            "resolution": {"width": 720, "height": 1280, "fps": 24},
+            "audio": {"mode": "native_h3"},
+            "cast": [
+                {
+                    "id": "queen",
+                    "name": "伊丽莎白",
+                    "sheet_mode": "deluxe",
+                    "sheet_path": "cast/queen_sheet.jpg",
+                    "image_path": "cast/queen.jpg",
+                    "description": "Red curly hair, crimson velvet gown",
+                    "description_zh": "红卷发、绯红丝绒礼服",
+                    "variations": [{"id": "rain", "label": "淋雨版", "change_reason": "雨夜出逃"}],
+                }
+            ],
+            "scenes": [{"id": "hall", "name": "白厅宫殿", "time_of_day": "黄昏", "prompt": "Empty hall", "prompt_zh": "无人空殿"}],
+            "props": [{"id": "crown", "name": "红宝石皇冠", "prompt": "Ruby crown", "prompt_zh": "红宝石金冠"}],
+            "shots": [
+                {
+                    "id": "shot_01",
+                    "duration_sec": 3,
+                    "video_provider": "colab_h3",
+                    "cast_refs": ["queen"],
+                    "cast_variations": {"queen": "rain"},
+                    "scene_ref": "hall",
+                    "prop_refs": ["crown"],
+                    "dialogue": "伊丽莎白：这一段台词故意写得非常非常长用来测试语速超过每秒五点五个字的报警机制",
+                    "prompt": "Medium shot in empty hall",
+                    "prompt_zh": "中景镜头，空旷宫殿内",
+                }
+            ],
+        }
+        self.assertEqual(validate_storyboard(sb), [])
+        warns = lint_storyboard(sb)
+        self.assertEqual(len(warns), 1)
+        self.assertIn("语速偏快", warns[0])
+
+        # Unknown scene_ref should fail hard validation
+        bad = json.loads(json.dumps(sb))
+        bad["shots"][0]["scene_ref"] = "nonexistent_scene"
+        self.assertTrue(any("unknown scene_ref" in e for e in validate_storyboard(bad)))
+
+    def test_plan_mv_cuts_never_splits_words_and_snaps_to_beats(self) -> None:
+        import video_remake as vr
+
+        phrases = [
+            {"start": 0.5, "end": 3.2, "text": "第一句歌词", "words": [{"start": 0.5, "end": 3.2, "word": "第一句歌词"}]},
+            {"start": 3.8, "end": 6.6, "text": "第二句歌词", "words": [{"start": 3.8, "end": 6.6, "word": "第二句歌词"}]},
+            {"start": 7.1, "end": 10.5, "text": "第三句歌词", "words": [{"start": 7.1, "end": 10.5, "word": "第三句歌词"}]},
+            {"start": 11.2, "end": 14.8, "text": "第四句歌词", "words": [{"start": 11.2, "end": 14.8, "word": "第四句歌词"}]},
+        ]
+        # Strong beat at 6.90s is within ±150ms of the 6.85s gap midpoint between phrase 2 (6.6) and phrase 3 (7.1)!
+        beats = [1.0, 3.5, 6.90, 10.85, 14.9]
+        segs = vr.plan_mv_cuts(15.0, phrases, beats, min_sec=4.0, prefer_sec=7.0, max_sec=9.0, beat_snap_ms=150.0)
+        self.assertEqual(len(segs), 2)
+        self.assertAlmostEqual(segs[0]["end_sec"], 6.90, places=2)
+        self.assertAlmostEqual(segs[1]["start_sec"], 6.90, places=2)
+        self.assertEqual(segs[0]["recommended_audio_guide_mode"], "slice_vocals")
+        self.assertIn("第一句歌词", segs[0]["lyrics"])
+        self.assertIn("第三句歌词", segs[1]["lyrics"])
+
 
 if __name__ == "__main__":
     unittest.main()

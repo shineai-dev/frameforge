@@ -45,8 +45,8 @@ from storage import (
     load_config,
     save_config,
 )
-from video_md import render_video_md, validate_storyboard
-from video_remake import slice_audio_guides
+from video_md import lint_storyboard, render_video_md, validate_storyboard
+from video_remake import analyze_audio_for_mv, slice_audio_guides
 
 
 class EventBus:
@@ -330,6 +330,47 @@ def _compute_review_state(wdir: Path) -> dict[str, Any]:
     }
 
 
+def _save_storyboard_snapshot(wdir: Path, reason: str = "edit") -> str | None:
+    sb_path = wdir / "storyboard.json"
+    if not sb_path.is_file():
+        return None
+    cur = _read_json(sb_path)
+    if not isinstance(cur, dict):
+        return None
+    hdir = wdir / ".history"
+    hdir.mkdir(parents=True, exist_ok=True)
+    snap_id = f"v{int(time.time() * 1000)}"
+    payload = {
+        "id": snap_id,
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "reason": reason,
+        "title": cur.get("title", ""),
+        "shot_count": len(cur.get("shots") or []),
+        "storyboard": cur,
+    }
+    _write_json(hdir / f"{snap_id}.json", payload)
+    # Prune beyond latest 20 snapshots
+    snaps = sorted(hdir.glob("v*.json"), reverse=True)
+    for old in snaps[20:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    return snap_id
+
+
+def _list_storyboard_snapshots(wdir: Path, limit: int = 20) -> list[dict[str, Any]]:
+    hdir = wdir / ".history"
+    if not hdir.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    for p in sorted(hdir.glob("v*.json"), reverse=True)[:limit]:
+        d = _read_json(p)
+        if isinstance(d, dict) and isinstance(d.get("storyboard"), dict):
+            out.append(d)
+    return out
+
+
 def get_work_detail(work_id: str) -> dict[str, Any] | None:
     wdir = get_work_dir(work_id)
     sb = _read_json(wdir / "storyboard.json")
@@ -346,14 +387,26 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "has_clean": (wdir / "output" / "final_clean.mp4").is_file(),
         "has_compare": (wdir / "output" / "compare.mp4").is_file(),
         "has_source_audio": False,
+        "style_anchor_image": "",
+        "cast_lineup_image": "",
         "cast_images": {},
+        "cast_sheets": {},
+        "cast_variation_images": {},
         "cast_voices": {},
+        "scene_images": {},
+        "prop_images": {},
         "bgm_files": {},
         "shot_keyframes": {},
         "shot_keyframes_end": {},
         "shot_audio_guides": {},
         "shot_videos": {},
     }
+    sa_img = (sb.get("style_anchor") or {}).get("image_path") or ""
+    if sa_img and (wdir / sa_img).is_file():
+        assets["style_anchor_image"] = sa_img
+    lineup_img = sb.get("cast_lineup_path") or ""
+    if lineup_img and (wdir / lineup_img).is_file():
+        assets["cast_lineup_image"] = lineup_img
     audio_cfg = sb.get("audio") or {}
     if audio_cfg.get("mode") == "source_audio" and audio_cfg.get("source_file"):
         sa = Path(audio_cfg["source_file"])
@@ -365,9 +418,23 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         cid = c["id"]
         if c.get("image_path") and (wdir / c["image_path"]).is_file():
             assets["cast_images"][cid] = c["image_path"]
+        if c.get("sheet_path") and (wdir / c["sheet_path"]).is_file():
+            assets["cast_sheets"][cid] = c["sheet_path"]
+        for v in c.get("variations") or []:
+            vid = v.get("id")
+            if vid and v.get("image_path") and (wdir / v["image_path"]).is_file():
+                assets["cast_variation_images"][f"{cid}:{vid}"] = v["image_path"]
         vrel = c.get("voice_path") or f"cast/{cid}_voice.wav"
         if (wdir / vrel).is_file():
             assets["cast_voices"][cid] = vrel
+    for sc in sb.get("scenes") or []:
+        sc_id = sc.get("id")
+        if sc_id and sc.get("image_path") and (wdir / sc["image_path"]).is_file():
+            assets["scene_images"][sc_id] = sc["image_path"]
+    for pr in sb.get("props") or []:
+        pr_id = pr.get("id")
+        if pr_id and pr.get("image_path") and (wdir / pr["image_path"]).is_file():
+            assets["prop_images"][pr_id] = pr["image_path"]
     for b in sb.get("bgm_segments", []):
         bid = b["id"]
         for ext in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
@@ -410,6 +477,8 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "feedback": fb,
         "revisions": _load_revisions(wdir),
         "review_session": _compute_review_state(wdir),
+        "lint_warnings": lint_storyboard(sb),
+        "audio_analysis": _read_json(wdir / "audio_analysis.json"),
         "assets": assets,
         "reference": ref_info,
     }
@@ -630,6 +699,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             })
             return
 
+        m_hist = re.match(r"^/api/works/([^/]+)/history$", path)
+        if m_hist:
+            wdir = get_work_dir(m_hist.group(1))
+            self._send_json({"snapshots": _list_storyboard_snapshots(wdir)})
+            return
+
         m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)
         if m_fb:
             wdir = get_work_dir(m_fb.group(1))
@@ -679,6 +754,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     return
                 wdir = get_work_dir(wid)
                 wdir.mkdir(parents=True, exist_ok=True)
+                _save_storyboard_snapshot(wdir, reason="storyboard_put")
                 _write_json(wdir / "storyboard.json", body)
                 rea_dir = ((body.get("remake") or {}).get("rea_dir") or "").strip()
                 if rea_dir and not (wdir / "reference" / "manifest.json").is_file():
@@ -858,6 +934,46 @@ class StudioHandler(BaseHTTPRequestHandler):
                 res = slice_audio_guides(wdir, audio_path=audio_override, force_all=bool(body.get("force_all")))
                 BUS.publish("storyboard_updated", {"work_id": wid, "audio_guides_sliced": len(res.get("sliced") or [])})
                 self._send_json(res)
+                return
+
+            m_aa_post = re.match(r"^/api/works/([^/]+)/analyze-audio$", path)
+            if m_aa_post:
+                wid = m_aa_post.group(1)
+                wdir = get_work_dir(wid)
+                audio_override = Path(body["audio_path"]) if body.get("audio_path") else None
+                if body.get("apply"):
+                    _save_storyboard_snapshot(wdir, reason="before_analyze_audio_apply")
+                res = analyze_audio_for_mv(
+                    wdir,
+                    audio_path=audio_override,
+                    min_sec=float(body.get("min_sec") or 4.0),
+                    prefer_sec=float(body.get("prefer_sec") or 7.0),
+                    max_sec=float(body.get("max_sec") or 9.0),
+                    apply_to_storyboard=bool(body.get("apply")),
+                )
+                BUS.publish("storyboard_updated", {"work_id": wid, "audio_analyzed": True})
+                self._send_json(res)
+                return
+
+            m_rst_snap = re.match(r"^/api/works/([^/]+)/restore$", path)
+            if m_rst_snap:
+                wid = m_rst_snap.group(1)
+                wdir = get_work_dir(wid)
+                snap_id = str(body.get("snapshot_id") or "").strip()
+                snap_path = (wdir / ".history" / f"{snap_id}.json").resolve()
+                hdir = (wdir / ".history").resolve()
+                if not snap_id or hdir not in snap_path.parents or not snap_path.is_file():
+                    self._send_json({"error": "Snapshot not found"}, 404)
+                    return
+                snap_data = _read_json(snap_path)
+                restored_sb = (snap_data or {}).get("storyboard")
+                if not isinstance(restored_sb, dict):
+                    self._send_json({"error": "Corrupt snapshot"}, 400)
+                    return
+                _save_storyboard_snapshot(wdir, reason=f"before_restore_{snap_id}")
+                _write_json(wdir / "storyboard.json", restored_sb)
+                BUS.publish("storyboard_updated", {"work_id": wid, "restored": snap_id})
+                self._send_json({"ok": True, "restored_id": snap_id, "storyboard": restored_sb})
                 return
 
             m_prog = re.match(r"^/api/works/([^/]+)/progress$", path)
