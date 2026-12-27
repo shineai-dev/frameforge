@@ -115,6 +115,12 @@
           "type": "string",
           "default": "small",
           "description": "faster-whisper 模型档位 (base / small / large-v3-turbo)"
+        },
+        "default_audio_guide_intent": {
+          "type": "string",
+          "enum": ["none", "lip_sync", "beat_sync"],
+          "default": "none",
+          "description": "全局默认生视频音频驱动方式：none=关闭; lip_sync=对口型演唱; beat_sync=动作/舞蹈卡点"
         }
       }
     },
@@ -205,13 +211,23 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "shots", "mood"],
+        "required": ["id", "mood"],
         "properties": {
           "id": { "type": "string" },
           "shots": {
             "type": "array",
-            "minItems": 1,
-            "items": { "type": "string" }
+            "items": { "type": "string" },
+            "description": "按分镜关联覆盖范围（与 start_sec/end_sec 二选一）"
+          },
+          "start_sec": {
+            "type": "number",
+            "minimum": 0,
+            "description": "按时间段配乐的起始秒数（与 shots 二选一）"
+          },
+          "end_sec": {
+            "type": "number",
+            "minimum": 0.1,
+            "description": "按时间段配乐的结束秒数（与 shots 二选一）"
           },
           "provider": {
             "type": "string",
@@ -288,6 +304,12 @@
             "enum": ["none", "slice_vocals", "slice_source_audio", "local_file"],
             "default": "none",
             "description": "none=不启用音频驱动; slice_vocals=优先从人声干声(stems/vocals.wav)按镜切分; slice_source_audio=从全局原声歌曲(audio.source_file)按镜切分; local_file=本地指定本镜音频文件"
+          },
+          "audio_guide_intent": {
+            "type": "string",
+            "enum": ["none", "lip_sync", "beat_sync"],
+            "default": "none",
+            "description": "生视频音频驱动意图：none=关闭; lip_sync=对口型演唱; beat_sync=动作/舞蹈卡点"
           },
           "target_duration_sec": {
             "type": "number",

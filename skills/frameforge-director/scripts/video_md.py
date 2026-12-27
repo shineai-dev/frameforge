@@ -31,6 +31,7 @@ VALID_H3_MODES = {"ref2va", "motion_extend", "video_drive", "fl2va"}
 VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "agent_audio", "local_file"}
 VALID_TRANSITIONS = {"cut", "continue", "dissolve", "crossfade", "fade_black", "flash_white", "l_cut"}
 VALID_AUDIO_GUIDE_MODES = {"none", "slice_vocals", "slice_source_audio", "local_file"}
+VALID_AUDIO_GUIDE_INTENTS = {"none", "lip_sync", "beat_sync"}
 
 BLOCK_RE = re.compile(
     r"```json\s+frameforge-storyboard\s*\r?\n(.*?)\r?\n```",
@@ -137,6 +138,10 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
         if agm not in VALID_AUDIO_GUIDE_MODES:
             errors.append(f"{sid}: invalid audio_guide_mode {agm!r}")
 
+        agi = s.get("audio_guide_intent", "none")
+        if agi not in VALID_AUDIO_GUIDE_INTENTS:
+            errors.append(f"{sid}: invalid audio_guide_intent {agi!r}")
+
         sc_ref = s.get("scene_ref")
         if sc_ref:
             if not isinstance(sc_ref, str):
@@ -161,9 +166,14 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
         prov = seg.get("provider", "local_catalog")
         if prov not in VALID_BGM_PROVIDERS:
             errors.append(f"bgm_segments[{bid}]: invalid provider {prov!r}")
-        if not seg.get("shots"):
-            errors.append(f"bgm_segments[{bid}]: shots must be non-empty")
-        for sid in seg.get("shots", []):
+        has_shots = bool(seg.get("shots"))
+        has_range = seg.get("start_sec") is not None and seg.get("end_sec") is not None
+        if not has_shots and not has_range:
+            errors.append(f"bgm_segments[{bid}]: must specify non-empty shots or start_sec/end_sec")
+        if has_range:
+            if float(seg["end_sec"]) <= float(seg["start_sec"]):
+                errors.append(f"bgm_segments[{bid}]: end_sec must be greater than start_sec")
+        for sid in seg.get("shots", []) or []:
             if sid not in shot_ids:
                 errors.append(f"bgm_segments[{bid}]: references unknown shot {sid!r}")
         if not seg.get("mood"):

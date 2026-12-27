@@ -505,11 +505,15 @@ def mix_segmented_bgm(
         rp = seg.get("resolved_path")
         if not rp or not Path(rp).is_file():
             continue
-        covered = [shot_map[sid] for sid in seg.get("shots", []) if sid in shot_map]
-        if not covered:
-            continue
-        start_s = min(c["start_sec"] for c in covered)
-        end_s = max(c["end_sec"] for c in covered)
+        if seg.get("start_sec") is not None and seg.get("end_sec") is not None:
+            start_s = max(0.0, float(seg["start_sec"]))
+            end_s = max(start_s + 0.2, float(seg["end_sec"]))
+        else:
+            covered = [shot_map[sid] for sid in seg.get("shots", []) if sid in shot_map]
+            if not covered:
+                continue
+            start_s = min(c["start_sec"] for c in covered)
+            end_s = max(c["end_sec"] for c in covered)
         dur_s = max(0.2, end_s - start_s)
         active_segs.append({**seg, "start_sec": start_s, "duration_sec": dur_s})
 

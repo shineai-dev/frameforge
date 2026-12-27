@@ -48,9 +48,21 @@ export const KEYFRAME_END_MODE_LABELS = {
 
 export const AUDIO_GUIDE_MODE_LABELS = {
   none: '不启用音频驱动（默认）',
-  slice_vocals: '🎤 按镜切分人声干声（MV 对口型推荐）',
-  slice_source_audio: '🎵 按镜切分全局原声歌曲（节拍/演唱同步）',
+  slice_vocals: '🎤 对口型演唱（自动切分，优先人声干声）',
+  slice_source_audio: '🥁 动作/舞蹈卡点（自动切分，跟随原曲节拍）',
   local_file: '📁 指定本镜本地音频文件',
+};
+
+export const AUDIO_GUIDE_INTENT_LABELS = {
+  none: '关闭（画面自由发挥）',
+  lip_sync: '🎤 对口型演唱（优先用人声干声）',
+  beat_sync: '🥁 动作 / 舞蹈卡点（跟随原曲节拍）',
+};
+
+export const AUDIO_GUIDE_SOURCE_LABELS = {
+  none: '无',
+  global_slice: '引用全局音轨切片（按本镜时长自动切分）',
+  local_file: '直接指定本镜本地音频文件',
 };
 
 export const CAST_SHEET_MODE_LABELS = {

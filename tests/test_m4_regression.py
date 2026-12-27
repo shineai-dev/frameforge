@@ -574,6 +574,33 @@ class TestM4Regression(unittest.TestCase):
         self.assertIn("第一句歌词", segs[0]["lyrics"])
         self.assertIn("第三句歌词", segs[1]["lyrics"])
 
+    def test_time_range_bgm_segment_and_audio_guide_intent_validation(self) -> None:
+        sb = {
+            "version": "1.0",
+            "work_id": "time-range-bgm",
+            "title": "按时间段配乐与正交音频驱动校验",
+            "resolution": {"width": 1280, "height": 720, "fps": 24},
+            "audio": {"mode": "native_h3", "default_audio_guide_intent": "beat_sync"},
+            "bgm_segments": [
+                {"id": "bgm_01", "start_sec": 0.0, "end_sec": 8.5, "provider": "local_catalog", "mood": ["upbeat"]},
+            ],
+            "shots": [
+                {
+                    "id": "shot_01",
+                    "duration_sec": 6,
+                    "video_provider": "colab_h3",
+                    "audio_guide_intent": "lip_sync",
+                    "audio_guide_mode": "local_file",
+                    "audio_guide": "shots/shot_01/audio_guide.wav",
+                    "prompt": "singing",
+                }
+            ],
+        }
+        self.assertEqual(validate_storyboard(sb), [])
+        bad = json.loads(json.dumps(sb))
+        bad["bgm_segments"][0]["end_sec"] = 0.0
+        self.assertTrue(any("end_sec must be greater than start_sec" in e for e in validate_storyboard(bad)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import BilingualPromptField from './BilingualPromptField';
 import SectionHeader from './SectionHeader';
 import {
+  AUDIO_GUIDE_INTENT_LABELS,
   AUDIO_GUIDE_MODE_LABELS,
+  AUDIO_GUIDE_SOURCE_LABELS,
   AUDIO_MODE_LABELS,
   BGM_PROVIDER_LABELS,
   CAST_SHEET_MODE_LABELS,
@@ -582,19 +584,67 @@ export default function BlueprintEditor({
             </label>
 
             {(audio.mode === 'source_audio' || assets?.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && onSliceAudioGuides && (
-              <div className="space-y-2 text-xs bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl px-3.5 py-3">
+              <div className="space-y-3 text-xs bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl px-3.5 py-3">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div className="space-y-1 text-slate-200 flex-1 min-w-[260px]">
+                  <div className="space-y-1.5 text-slate-200 flex-1 min-w-[260px]">
                     <div>
-                      <strong className="text-fuchsia-300">🎤 MV 音频驱动对口型（Audio Guide · 本地 0 算力）</strong>
+                      <strong className="text-fuchsia-300">🎤 全局音频驱动设置（生视频对口型 / 动作卡点 · 本地 0 算力）</strong>
                     </div>
                     <div className="text-[11px] text-slate-300 leading-relaxed">
-                      按分镜时长把原曲 / 人声干声切为 24kHz WAV 喂给 MiniMax-H3 对口型或卡点。无论启用哪几镜，最终合成成片时都会自动铺上完整高清原曲：
+                      可在此设置全片默认的生视频音频驱动方式并一键应用，每个分镜下方仍可单独覆盖。无论开启哪几镜，最终合成成片时都会完整铺上全局音轨。
                     </div>
-                    <ul className="text-[11px] text-slate-400 space-y-0.5 pl-3 list-disc">
-                      <li><strong className="text-fuchsia-200">仅拆分已开启的镜头</strong>：只切你在下方分镜里开启了音频驱动的镜头，未开启的空镜/背影镜不受音乐干扰、自由发挥；最后视频合成时仍会把整段音乐完整合并起来。</li>
-                      <li><strong className="text-slate-200">全部开启并一键拆分</strong>：自动把全片所有分镜都打开音频驱动并切完，适合从头唱到尾或全片跳舞卡点的 MV。</li>
-                    </ul>
+                    <div className="flex items-center gap-2 flex-wrap pt-1">
+                      <span className="text-slate-400">全片默认驱动：</span>
+                      <select
+                        value={audio.default_audio_guide_intent || 'none'}
+                        onChange={(e) => mutate((d) => {
+                          d.audio = { ...(d.audio || {}), default_audio_guide_intent: e.target.value };
+                        })}
+                        className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100"
+                      >
+                        {Object.entries(AUDIO_GUIDE_INTENT_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>{v}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => mutate((d) => {
+                          const intent = d.audio?.default_audio_guide_intent || 'none';
+                          const hasGlobal = d.audio?.mode === 'source_audio' || Boolean(assets?.has_source_audio);
+                          (d.shots || []).forEach((sh) => {
+                            sh.audio_guide_intent = intent;
+                            if (intent === 'none') {
+                              sh.audio_guide_mode = 'none';
+                              delete sh.audio_guide;
+                            } else if (hasGlobal) {
+                              sh.audio_guide_mode = intent === 'lip_sync' ? 'slice_vocals' : 'slice_source_audio';
+                              sh.audio_guide = `shots/${sh.id}/audio_guide.wav`;
+                            } else {
+                              sh.audio_guide_mode = 'local_file';
+                            }
+                          });
+                        })}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                      >
+                        应用到全部镜头
+                      </button>
+                      {audio.mode === 'source_audio' && (
+                        <label className="flex items-center gap-1.5 text-[11px] text-slate-300 ml-2">
+                          <span>H3 音效混入 {Math.round((audio.source_sfx_volume ?? 0.35) * 100)}%</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.05"
+                            value={audio.source_sfx_volume ?? 0.35}
+                            onChange={(e) => mutate((d) => {
+                              d.audio = { ...(d.audio || {}), source_sfx_volume: Number(e.target.value) };
+                            })}
+                            className="w-20"
+                          />
+                        </label>
+                      )}
+                    </div>
                   </div>
                   <div className="flex flex-col gap-2 shrink-0 pt-0.5">
                     {onAnalyzeAudio && (
@@ -604,24 +654,16 @@ export default function BlueprintEditor({
                         onClick={() => onAnalyzeAudio()}
                         className="w-full px-3 py-1.5 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 text-indigo-100 border border-indigo-500/45 font-medium cursor-pointer text-center whitespace-nowrap"
                       >
-                        🎼 智能分析歌词句界与重拍切点
+                        🎼 智能分析歌词句界与重拍
                       </button>
                     )}
                     <button
                       type="button"
-                      title="只切分在分镜卡片里手动开启了「音频驱动」的镜头，未开启的空镜会跳过"
+                      title="把全局原曲按各已启用分镜的时间区间切分为 24kHz WAV（本地 0 算力）"
                       onClick={() => onSliceAudioGuides(false)}
                       className="w-full px-3 py-1.5 rounded-lg bg-fuchsia-600/30 hover:bg-fuchsia-600/50 text-fuchsia-100 border border-fuchsia-500/40 font-medium cursor-pointer text-center whitespace-nowrap"
                     >
-                      ✂️ 仅拆分已开启的镜头
-                    </button>
-                    <button
-                      type="button"
-                      title="自动为全片所有分镜开启音频驱动并切分 24kHz WAV"
-                      onClick={() => onSliceAudioGuides(true)}
-                      className="w-full px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer text-center whitespace-nowrap"
-                    >
-                      ⚡ 全部开启并一键拆分
+                      ✂️ 切分全局音轨到已启用镜
                     </button>
                   </div>
                 </div>
@@ -1162,6 +1204,99 @@ export default function BlueprintEditor({
                         </button>
                       </div>
                     </div>
+                    {/* Scope Selector: by Shots vs by Time Range (start_sec ~ end_sec) */}
+                    {(() => {
+                      const useTimeRange = b.start_sec != null || b.end_sec != null;
+                      return (
+                        <div className="space-y-2 pt-1 border-t border-slate-800/80">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <span className="text-slate-400">覆盖范围方式：</span>
+                              <div className="inline-flex rounded-lg bg-slate-950 border border-slate-700 p-0.5 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => mutate((d) => {
+                                    const seg = d.bgm_segments[idx];
+                                    delete seg.start_sec;
+                                    delete seg.end_sec;
+                                    if (!seg.shots || seg.shots.length === 0) seg.shots = shots.map((sh) => sh.id);
+                                  })}
+                                  className={`px-2 py-0.5 rounded cursor-pointer ${!useTimeRange ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}
+                                >
+                                  按分镜关联
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => mutate((d) => {
+                                    const seg = d.bgm_segments[idx];
+                                    seg.start_sec = seg.start_sec ?? 0;
+                                    seg.end_sec = seg.end_sec ?? Number(shots.reduce((a, sh) => a + Number(sh.duration_sec || 0), 0).toFixed(1));
+                                  })}
+                                  className={`px-2 py-0.5 rounded cursor-pointer ${useTimeRange ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}
+                                >
+                                  按时间段指定
+                                </button>
+                              </div>
+                            </div>
+                            {!useTimeRange && (
+                              <button
+                                type="button"
+                                onClick={() => mutate((d) => { d.bgm_segments[idx].shots = shots.map((sh) => sh.id); })}
+                                className="text-[11px] text-indigo-300 hover:underline cursor-pointer"
+                              >
+                                全选整片分镜
+                              </button>
+                            )}
+                          </div>
+                          {useTimeRange ? (
+                            <div className="flex items-center gap-2 text-[11px]">
+                              <span className="text-slate-400">开始(秒)</span>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                value={b.start_sec ?? 0}
+                                onChange={(e) => mutate((d) => { d.bgm_segments[idx].start_sec = Number(e.target.value) || 0; })}
+                                className="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                              />
+                              <span className="text-slate-400">~ 结束(秒)</span>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0.5"
+                                value={b.end_sec ?? 10}
+                                onChange={(e) => mutate((d) => { d.bgm_segments[idx].end_sec = Number(e.target.value) || 1; })}
+                                className="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {shots.map((sh) => {
+                                const on = (b.shots || []).includes(sh.id);
+                                return (
+                                  <button
+                                    key={sh.id}
+                                    type="button"
+                                    onClick={() => mutate((d) => {
+                                      const arr = d.bgm_segments[idx].shots || [];
+                                      const p = arr.indexOf(sh.id);
+                                      if (p >= 0 && arr.length > 1) arr.splice(p, 1);
+                                      else if (p < 0) arr.push(sh.id);
+                                      d.bgm_segments[idx].shots = arr;
+                                    })}
+                                    className={`px-2 py-0.5 rounded-full border text-[10px] font-mono cursor-pointer ${
+                                      on ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-200' : 'bg-slate-950 border-slate-700 text-slate-500'
+                                    }`}
+                                  >
+                                    {sh.id}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <input
                       value={b.description || ''}
                       onChange={(e) => mutate((d) => { d.bgm_segments[idx].description = e.target.value; })}
@@ -1405,58 +1540,107 @@ export default function BlueprintEditor({
                           </div>
                         </div>
 
-                        {/* Optional MV Audio Guide (Placed BEFORE First/Last Frame controls!) */}
+                        {/* Orthogonal MV Audio Guide: (1) Drive Intent × (2) Audio Source */}
                         {(() => {
-                          const agMode = s.audio_guide_mode || (s.audio_guide ? 'local_file' : 'none');
+                          const hasLocalGlobalAudio = audio.mode === 'source_audio' || Boolean(assets?.has_source_audio);
+                          const hasCloudOnlyBgm = !hasLocalGlobalAudio && bgmSegments.some((b) => b.provider === 'colab_acestep');
+                          const inferIntent = () => {
+                            if (s.audio_guide_intent) return s.audio_guide_intent;
+                            if (s.audio_guide_mode === 'slice_vocals') return 'lip_sync';
+                            if (s.audio_guide_mode === 'slice_source_audio') return 'beat_sync';
+                            if (s.audio_guide_mode === 'local_file' || s.audio_guide) return 'lip_sync';
+                            return 'none';
+                          };
+                          const inferSource = (intentVal) => {
+                            if (intentVal === 'none') return 'none';
+                            if (s.audio_guide_mode === 'local_file') return 'local_file';
+                            if (s.audio_guide_mode === 'slice_vocals' || s.audio_guide_mode === 'slice_source_audio') return 'global_slice';
+                            return hasLocalGlobalAudio ? 'global_slice' : 'local_file';
+                          };
+                          const agIntent = inferIntent();
+                          const agSource = inferSource(agIntent);
                           const hasAgFile = Boolean(assets?.shot_audio_guides?.[s.id]);
-                          const setAgMode = (m) => {
+
+                          const syncFields = (nextIntent, nextSource) => {
                             mutate((d) => {
                               const cur = d.shots[idx];
-                              cur.audio_guide_mode = m;
-                              if (m === 'none') {
+                              cur.audio_guide_intent = nextIntent;
+                              if (nextIntent === 'none' || nextSource === 'none') {
+                                cur.audio_guide_intent = 'none';
+                                cur.audio_guide_mode = 'none';
                                 delete cur.audio_guide;
-                              } else if (m === 'slice_vocals' || m === 'slice_source_audio') {
-                                cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
-                              } else if (m === 'local_file' && !cur.audio_guide) {
+                              } else if (nextSource === 'local_file') {
+                                cur.audio_guide_mode = 'local_file';
+                                if (!cur.audio_guide) cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
+                              } else {
+                                cur.audio_guide_mode = nextIntent === 'lip_sync' ? 'slice_vocals' : 'slice_source_audio';
                                 cur.audio_guide = `shots/${cur.id}/audio_guide.wav`;
                               }
                             });
                           };
+
                           return (
                             <div className="bg-fuchsia-950/15 border border-fuchsia-500/25 rounded-xl p-3 space-y-2">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <label className="text-fuchsia-200 font-medium">🎤 音频驱动对口型 / 节拍同步（MV 扩展，可选）</label>
+                                <label className="text-fuchsia-200 font-medium">🎤 生视频音频驱动（对口型 / 动作卡点，可选）</label>
                                 {hasAgFile && (
                                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                    切片已就绪
+                                    本镜音频已就绪
                                   </span>
                                 )}
                               </div>
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-center">
-                                <select
-                                  value={agMode}
-                                  onChange={(e) => setAgMode(e.target.value)}
-                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                                >
-                                  {Object.entries(AUDIO_GUIDE_MODE_LABELS).map(([k, v]) => (
-                                    <option key={k} value={k}>{v}</option>
-                                  ))}
-                                </select>
-                                {agMode === 'local_file' && (
-                                  <input
-                                    value={s.audio_guide || ''}
-                                    onChange={(e) => mutate((d) => { d.shots[idx].audio_guide = e.target.value; })}
-                                    placeholder="填写本镜音频路径，如 shots/shot_01/audio_guide.wav"
-                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
-                                  />
-                                )}
-                                {agMode !== 'none' && agMode !== 'local_file' && (
-                                  <div className="text-[11px] text-slate-400">
-                                    保存后点上方「✂️ 仅拆分已开启的镜头」即可自动生成本镜 24kHz WAV。
-                                  </div>
-                                )}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-[11px] text-slate-400 mb-1">1. 驱动方式（决定提示词与干声偏好）</label>
+                                  <select
+                                    value={agIntent}
+                                    onChange={(e) => {
+                                      const ni = e.target.value;
+                                      const ns = ni === 'none' ? 'none' : (agSource === 'none' ? (hasLocalGlobalAudio ? 'global_slice' : 'local_file') : agSource);
+                                      syncFields(ni, ns);
+                                    }}
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  >
+                                    {Object.entries(AUDIO_GUIDE_INTENT_LABELS).map(([k, v]) => (
+                                      <option key={k} value={k}>{v}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] text-slate-400 mb-1">2. 音频来源</label>
+                                  <select
+                                    value={agSource}
+                                    disabled={agIntent === 'none'}
+                                    onChange={(e) => syncFields(agIntent, e.target.value)}
+                                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 disabled:opacity-50"
+                                  >
+                                    {agIntent === 'none' ? (
+                                      <option value="none">{AUDIO_GUIDE_SOURCE_LABELS.none}</option>
+                                    ) : (
+                                      <>
+                                        <option value="global_slice" disabled={!hasLocalGlobalAudio}>
+                                          {AUDIO_GUIDE_SOURCE_LABELS.global_slice}{!hasLocalGlobalAudio ? '（需先配置本地全局音轨）' : ''}
+                                        </option>
+                                        <option value="local_file">{AUDIO_GUIDE_SOURCE_LABELS.local_file}</option>
+                                      </>
+                                    )}
+                                  </select>
+                                </div>
                               </div>
-                              {hasAgFile && (
+                              {agIntent !== 'none' && hasCloudOnlyBgm && (
+                                <div className="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                                  ⚠️ 当前配乐为云端动态生成（开机前本地暂无音频文件），不支持引用全局切片；如需驱动本镜请选择「直接指定本镜本地音频文件」或关闭。
+                                </div>
+                              )}
+                              {agIntent !== 'none' && agSource === 'local_file' && (
+                                <input
+                                  value={s.audio_guide || ''}
+                                  onChange={(e) => mutate((d) => { d.shots[idx].audio_guide = e.target.value; })}
+                                  placeholder="填写本镜本地音频路径，如 shots/shot_01/audio_guide.wav"
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                                />
+                              )}
+                              {hasAgFile && agIntent !== 'none' && (
                                 <audio
                                   controls
                                   className="w-full h-8"
