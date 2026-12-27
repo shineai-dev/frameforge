@@ -42,11 +42,12 @@
   - [ ] 实现 `rea_out/VIDEO.md` + `stems/music.wav` 到 FrameForge `storyboard.json`（`audio.mode = source_audio`）的自动编译、杂帧裁切与分镜精确 `setpts` 对齐；
   - [ ] 在 `studio.html` 增加「原片 vs 重制片」并排对比视频（`compare.mp4`）验收模式。
 
-### 2.2 H5 / 代码视频与科普标注引擎（HyperFrames + Remotion）
-- **目标**：解决 AI 视频模型不擅长精确文字、公式、UI 界面、数据图表与精准圈选标注的痛点，覆盖技术科普、产品演示与混剪视频。
+### 2.2 H5 / 代码视频、精准标注与 Blender 2D/3D 代码动画引擎（HyperFrames + Remotion + Blender Python）
+- **目标**：解决 AI 视频模型不擅长精确文字、公式、UI 界面、数据图表、精准圈选标注以及确定性 2D/3D 程序化动画的痛点，覆盖技术科普、产品演示、2D/3D 代码动画与混剪视频。
 - **待办任务**：
-  - [ ] 实现 `engines/hyperframes/`：基于 `heygen-com/hyperframes`（HTML/CSS/GSAP/Three.js）将分镜或局部片段渲染为确定性 MP4；
-  - [ ] 实现 `engines/remotion/`：基于 `remotion-dev/remotion` 渲染结构化 `overlays`（圈选、箭头、聚光灯、公式卡片、缩放高亮）并透明叠加到现有视频片段（`local_clip`）上；
+  - [ ] 实现 `scripts/code_engines.py` `hyperframes`：基于 HTML/CSS/GSAP/Three.js（CLI → Playwright 确定性步进 → FFmpeg 兜底）将分镜渲染为确定性 MP4；
+  - [ ] 实现 `scripts/code_engines.py` `remotion` / 零 Node 矢量叠层：渲染结构化 `overlays`（圈选、箭头、聚光灯、标注卡片、缩放高亮）并透明叠加到现有视频片段上；
+  - [ ] 实现 `scripts/code_engines.py` `blender_3d`：由 Agent 生成 Blender Python 脚本无头渲染 **2D Grease Pencil 动画 / 3D 程序化动画 / 3D 白模预演**（可直接桥接 `video_drive`）；
   - [ ] 打通 `shots[].edit_prompt` 驱动的多子 Agent 并行单镜精剪工作流（执行前征求用户同意）。
 
 ### 2.3 本地零 GPU 配音与云端 AI 定制分段 BGM

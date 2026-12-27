@@ -421,6 +421,16 @@
           "edit_prompt": {
             "type": "string",
             "description": "Free-form editing/annotation instruction for AI-assisted post-editing on this shot."
+          },
+          "code_script": {
+            "type": "string",
+            "description": "Relative path to HTML (hyperframes) or Blender Python (blender_3d) scene script (e.g. shots/shot_01/scene.html or scene.py)."
+          },
+          "blender_mode": {
+            "type": "string",
+            "enum": ["3d", "2d_grease_pencil", "previs"],
+            "default": "3d",
+            "description": "Blender script template mode: 3d procedural, 2d_grease_pencil 2D animation, or previs white-model."
           }
         }
       }

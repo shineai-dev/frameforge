@@ -60,6 +60,7 @@ from series_manager import (
 )
 from video_md import lint_storyboard, render_video_md, validate_storyboard
 from video_remake import analyze_audio_for_mv, slice_audio_guides
+from code_engines import probe_engines, render_work_local_shots
 
 
 class EventBus:
@@ -667,6 +668,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(list_global_assets())
             return
 
+        if path == "/api/engines/probe":
+            self._send_json(probe_engines())
+            return
+
         if path == "/api/series":
             self._send_json({"series": list_all_series()})
             return
@@ -1070,6 +1075,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                     apply_to_storyboard=bool(body.get("apply")),
                 )
                 BUS.publish("storyboard_updated", {"work_id": wid, "audio_analyzed": True})
+                self._send_json(res)
+                return
+
+            m_rl_post = re.match(r"^/api/works/([^/]+)/render-local$", path)
+            if m_rl_post:
+                wid = m_rl_post.group(1)
+                wdir = get_work_dir(wid)
+                res = render_work_local_shots(wdir, only_shots=body.get("only_shots"))
+                BUS.publish("progress_updated", {"work_id": wid, "local_rendered": res.get("count", 0)})
                 self._send_json(res)
                 return
 

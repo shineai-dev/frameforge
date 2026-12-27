@@ -626,6 +626,20 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
     showToast('已触发本地 FFmpeg 重新压制，完成后自动刷新');
   };
 
+  const triggerLocalCodeRender = async () => {
+    try {
+      showToast('正在本地 0 算力渲染代码动画 / 矢量标注镜头…');
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/render-local`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      showToast(`本地 0 算力渲染完成（共 ${res.count || 0} 镜）！`);
+      onReload();
+    } catch (err) {
+      showToast(`本地代码渲染失败：${err.message}`);
+    }
+  };
+
   const triggerSliceAudioGuides = async (forceAll = false) => {
     try {
       const res = await api(`/api/works/${encodeURIComponent(wid)}/slice-audio-guides`, {
@@ -1331,14 +1345,24 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
                 const endLockCnt = shots.filter((s) => s.keyframe_end || (s.keyframe_end_mode && s.keyframe_end_mode !== 'none')).length;
                 const audioGuideCnt = shots.filter((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none')).length;
                 const videoDriveCnt = shots.filter((s) => s.h3_mode === 'video_drive').length;
+                const localCodeCnt = shots.filter((s) => ['hyperframes', 'remotion', 'blender_3d', 'local_clip', 'image_kenburns'].includes(s.video_provider) || (s.overlays || []).length > 0).length;
                 const estMin = Math.max(0, Math.round(pendingCnt * 2.2));
                 const estCu = (pendingCnt * 0.16).toFixed(2);
                 return (
                   <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3">
                     <div className="flex items-center justify-between text-sm flex-wrap gap-2">
                       <span>当前阶段：<strong className="text-indigo-400">{labelOf(PHASE_LABELS, st?.phase || 'draft')}</strong></span>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span>{doneCnt} / {shots.length} 镜 ({pct}%)</span>
+                        {localCodeCnt > 0 && (
+                          <button
+                            type="button"
+                            onClick={triggerLocalCodeRender}
+                            className="px-3 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 text-sky-100 border border-sky-500/40 text-xs font-medium cursor-pointer"
+                          >
+                            💻 本地 0 算力渲染代码/标注镜头 ({localCodeCnt})
+                          </button>
+                        )}
                         {doneCnt > 0 && (
                           <button
                             type="button"

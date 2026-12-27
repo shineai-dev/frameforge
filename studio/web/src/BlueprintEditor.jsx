@@ -1941,6 +1941,100 @@ export default function BlueprintEditor({
                           onSubmitZhRevision={onSubmitZhPromptRevision ? (payload) => onSubmitZhPromptRevision('shot_video', s.id, `分镜视频提示词 · ${s.id} (${s.title || ''})`, payload) : undefined}
                           onOpenHistory={onOpenHistory}
                         />
+
+                        {/* Phase 2.2 Code Animation Script & Precision Vector Overlays */}
+                        {(['hyperframes', 'remotion', 'blender_3d', 'local_clip'].includes(s.video_provider) || (s.overlays || []).length > 0) && (
+                          <div className="rounded-xl bg-sky-950/20 border border-sky-500/30 p-3 space-y-2.5 text-xs">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="text-sky-200 font-medium">💻 代码动画脚本与精准矢量标注（0 算力本地引擎）</span>
+                              <button
+                                type="button"
+                                onClick={() => mutate((d) => {
+                                  d.shots[idx].overlays = d.shots[idx].overlays || [];
+                                  d.shots[idx].overlays.push({
+                                    type: 'circle',
+                                    start_sec: 0.5,
+                                    end_sec: Math.min(3.5, Number(s.duration_sec || 5)),
+                                    target: { x: 0.5, y: 0.5, rx: 0.14, ry: 0.14 },
+                                    label: '重点标注',
+                                  });
+                                })}
+                                className="px-2 py-0.5 rounded bg-sky-600/30 hover:bg-sky-600/50 text-sky-100 border border-sky-500/40 text-[11px] cursor-pointer"
+                              >
+                                + 添加圈选/箭头/标注
+                              </button>
+                            </div>
+                            {['hyperframes', 'blender_3d'].includes(s.video_provider) && (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                <input
+                                  value={s.code_script || ''}
+                                  onChange={(e) => mutate((d) => { d.shots[idx].code_script = e.target.value; })}
+                                  placeholder={s.video_provider === 'blender_3d' ? `shots/${s.id}/scene.py` : `shots/${s.id}/scene.html`}
+                                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-slate-200"
+                                />
+                                {s.video_provider === 'blender_3d' && (
+                                  <select
+                                    value={s.blender_mode || '3d'}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].blender_mode = e.target.value; })}
+                                    className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100"
+                                  >
+                                    <option value="3d">Blender 3D 程序化动画</option>
+                                    <option value="2d_grease_pencil">Blender 2D Grease Pencil 动画</option>
+                                    <option value="previs">Blender 3D 白模预演（可转 video_drive）</option>
+                                  </select>
+                                )}
+                              </div>
+                            )}
+                            {(s.overlays || []).length > 0 && (
+                              <div className="space-y-1.5">
+                                {s.overlays.map((ov, ovIdx) => (
+                                  <div key={ovIdx} className="grid grid-cols-12 gap-1.5 items-center bg-slate-950/70 border border-slate-800 rounded-lg p-1.5 text-[11px]">
+                                    <select
+                                      value={ov.type || 'circle'}
+                                      onChange={(e) => mutate((d) => { d.shots[idx].overlays[ovIdx].type = e.target.value; })}
+                                      className="col-span-2 bg-slate-900 border border-slate-700 rounded px-1.5 py-1"
+                                    >
+                                      <option value="circle">⭕ 圈选</option>
+                                      <option value="arrow">➡ 箭头</option>
+                                      <option value="callout">💬 标注框</option>
+                                      <option value="spotlight">🔦 聚光灯</option>
+                                      <option value="zoom">🔍 缩放卡片</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      step="0.2"
+                                      value={ov.start_sec ?? 0}
+                                      onChange={(e) => mutate((d) => { d.shots[idx].overlays[ovIdx].start_sec = Number(e.target.value) || 0; })}
+                                      className="col-span-2 bg-slate-900 border border-slate-700 rounded px-1.5 py-1"
+                                      title="入点(秒)"
+                                    />
+                                    <input
+                                      type="number"
+                                      step="0.2"
+                                      value={ov.end_sec ?? 3}
+                                      onChange={(e) => mutate((d) => { d.shots[idx].overlays[ovIdx].end_sec = Number(e.target.value) || 1; })}
+                                      className="col-span-2 bg-slate-900 border border-slate-700 rounded px-1.5 py-1"
+                                      title="出点(秒)"
+                                    />
+                                    <input
+                                      value={ov.label || ''}
+                                      onChange={(e) => mutate((d) => { d.shots[idx].overlays[ovIdx].label = e.target.value; })}
+                                      placeholder="标注文字"
+                                      className="col-span-5 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => mutate((d) => { d.shots[idx].overlays.splice(ovIdx, 1); })}
+                                      className="col-span-1 text-rose-400 text-center cursor-pointer"
+                                    >
+                                      删
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
