@@ -67,6 +67,62 @@ class TestPhase2CodeEngines(unittest.TestCase):
             self.assertTrue((work / "shots" / "shot_01" / "final.mp4").is_file())
             self.assertGreater((work / "shots" / "shot_01" / "final.mp4").stat().st_size, 1000)
 
+    def test_multi_provider_tts_system_config_and_duration_calibration(self) -> None:
+        import base64
+        import os
+        from unittest.mock import MagicMock, patch
+        import tts_engine as te
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            cfg_p = tdir / "config.json"
+            cfg_p.write_text(json.dumps({"tts": {"provider": "system_offline"}}), encoding="utf-8")
+            work = tdir / "tts_work"
+            work.mkdir()
+            sb = {
+                "version": "1.0",
+                "work_id": "tts-work",
+                "title": "本地 TTS 配音测试",
+                "resolution": {"width": 640, "height": 360, "fps": 12},
+                "audio": {"mode": "local_tts", "subtitles": False},
+                "cast": [{"id": "narrator", "name": "旁白", "voice_provider": "local_tts", "voice_sample_line": "欢迎来到科普频道。"}],
+                "shots": [{"id": "shot_01", "duration_sec": 5, "video_provider": "hyperframes", "dialogue": "大家好，这是一段测试自动反推分镜时长的中文解说词。", "prompt": "card"}],
+            }
+            (work / "storyboard.json").write_text(json.dumps(sb, ensure_ascii=False), encoding="utf-8")
+
+            old_env = os.environ.get("FRAMEFORGE_CONFIG")
+            os.environ["FRAMEFORGE_CONFIG"] = str(cfg_p)
+            try:
+                res = te.generate_work_tts(work, sync_durations=True)
+                self.assertTrue(res["ok"])
+                self.assertEqual(res["provider"], "system_offline")
+                self.assertTrue((work / "cast" / "narrator_voice.wav").is_file())
+                self.assertTrue((work / "shots" / "shot_01" / "tts.wav").is_file())
+                updated = json.loads((work / "storyboard.json").read_text(encoding="utf-8"))
+                self.assertGreater(updated["shots"][0]["target_duration_sec"], 1.5)
+
+                # Verify Google Gemini TTS L16 PCM -> 24kHz WAV decoding path
+                fake_pcm = b"\x00\x00" * 24000  # 1.0s mono 24kHz 16-bit PCM
+                fake_resp = MagicMock()
+                fake_resp.read.return_value = json.dumps({
+                    "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(fake_pcm).decode("ascii")}}]}}]
+                }).encode("utf-8")
+                fake_resp.__enter__.return_value = fake_resp
+                with patch("urllib.request.urlopen", return_value=fake_resp):
+                    g_out = tdir / "gemini_out.wav"
+                    g_res = te.synthesize_text(
+                        "Hello Gemini TTS",
+                        g_out,
+                        tts_cfg={"provider": "google_gemini_tts", "google_api_key": "test-key", "google_gemini_voice": "Kore"},
+                    )
+                self.assertEqual(g_res["provider_used"], "google_gemini_tts:Kore")
+                self.assertAlmostEqual(g_res["duration_sec"], 1.0, places=1)
+            finally:
+                if old_env is None:
+                    os.environ.pop("FRAMEFORGE_CONFIG", None)
+                else:
+                    os.environ["FRAMEFORGE_CONFIG"] = old_env
+
 
 if __name__ == "__main__":
     unittest.main()

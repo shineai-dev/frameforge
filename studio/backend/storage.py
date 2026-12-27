@@ -85,6 +85,19 @@ def default_config() -> dict[str, Any]:
             "gdrive_sync_dir": "",
             "gdrive_rclone_remote": "",
         },
+        "tts": {
+            "provider": "edge_tts",  # edge_tts | google_gemini_tts | google_cloud_tts | openai_compat | system_offline
+            "voice": "zh-CN-XiaoxiaoNeural",
+            "rate": "+0%",
+            "google_api_key": "",
+            "google_gemini_model": "gemini-2.5-flash-preview-tts",
+            "google_gemini_voice": "Kore",
+            "google_cloud_voice": "cmn-CN-Wavenet-A",
+            "openai_base_url": "https://api.openai.com/v1",
+            "openai_api_key": "",
+            "openai_model": "tts-1",
+            "openai_voice": "alloy",
+        },
     }
 
 
@@ -98,6 +111,8 @@ def load_config() -> dict[str, Any]:
                 cfg["server"].update(saved["server"])
             if isinstance(saved.get("storage"), dict):
                 cfg["storage"].update(saved["storage"])
+            if isinstance(saved.get("tts"), dict):
+                cfg["tts"].update(saved["tts"])
         except Exception:
             pass
     return cfg
@@ -109,6 +124,8 @@ def save_config(partial: dict[str, Any]) -> dict[str, Any]:
         cfg["server"].update(partial["server"])
     if isinstance(partial.get("storage"), dict):
         cfg["storage"].update(partial["storage"])
+    if isinstance(partial.get("tts"), dict):
+        cfg["tts"].update(partial["tts"])
     cp = get_config_path()
     cp.parent.mkdir(parents=True, exist_ok=True)
     cp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

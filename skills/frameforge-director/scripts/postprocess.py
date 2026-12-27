@@ -694,6 +694,21 @@ def postprocess_work(
             trim_start_sec=t_in,
             trim_end_sec=t_out,
         )
+        tts_wav = shot_dir / "tts.wav"
+        if (sb.get("audio") or {}).get("mode") == "local_tts" and tts_wav.is_file():
+            mux_dst = tmp_dir / f"{sid}_tts.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", str(norm_dst), "-i", str(tts_wav),
+                    "-filter_complex", f"[1:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:{dur:.6f}[at]",
+                    "-map", "0:v:0", "-map", "[at]",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                    str(mux_dst),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            norm_dst = mux_dst
         norm_clips.append(norm_dst)
         durations.append(dur)
         shot_clips[sid] = norm_dst

@@ -81,6 +81,7 @@ When the user wants to remake or remix an existing video, ask them to choose bet
     - **Gate 2A & 2B** ↔ **Tab ② 定妆、定音与关键帧**（`01` 角色定妆与定音 / `02` 背景音乐定调 / `03` 逐镜关键帧与音频驱动）
     - **Gate 3 (Stage 1 / 2 / 3)** ↔ **Tab ③ 渲染进度**（`01` 背景音乐实时试听 / `02` 角色声纹锚点试听 / `03` 分镜视频实时预览）
     - **Gate 4** ↔ **Tab ④ 成片交付与账单**
+  - **System-Configured TTS (`studio_generate_tts`)**: Whenever a work uses `audio.mode: "local_tts"` or `cast[].voice_provider: "local_tts"`, call `studio_generate_tts(work_id)` (automatically uses the user's TTS provider configured in Studio Settings: Edge TTS / Google Gemini TTS / Google Cloud TTS / OpenAI-compatible / offline fallback, and auto-calibrates shot durations to real speech length).
   - **Always paste that clickable URL directly in your reply to the user** so they can review live SSE progress, listen to BGM/voices, watch `compare.mp4`, or submit inline shot reroll feedback from their browser.
   - **Episodic Series & Shared Asset Library (`studio_list_series`, `studio_create_series`, `studio_promote_work_to_series`, `studio_get_series`, `studio_create_next_episode`, `studio_sync_series_assets`)**:
     - Promote any approved standalone work into Episode 1 of a Series (`studio_promote_work_to_series`) to extract its cast portraits, locked `.wav` voices, scenes, props, and frozen `style_anchor` into `series/<id>/assets/`.

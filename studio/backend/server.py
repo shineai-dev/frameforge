@@ -61,6 +61,7 @@ from series_manager import (
 from video_md import lint_storyboard, render_video_md, validate_storyboard
 from video_remake import analyze_audio_for_mv, slice_audio_guides
 from code_engines import probe_engines, render_work_local_shots
+from tts_engine import generate_work_tts
 
 
 class EventBus:
@@ -1084,6 +1085,23 @@ class StudioHandler(BaseHTTPRequestHandler):
                 wdir = get_work_dir(wid)
                 res = render_work_local_shots(wdir, only_shots=body.get("only_shots"))
                 BUS.publish("progress_updated", {"work_id": wid, "local_rendered": res.get("count", 0)})
+                self._send_json(res)
+                return
+
+            m_tts_post = re.match(r"^/api/works/([^/]+)/generate-tts$", path)
+            if m_tts_post:
+                wid = m_tts_post.group(1)
+                wdir = get_work_dir(wid)
+                if body.get("sync_durations", True):
+                    _save_storyboard_snapshot(wdir, reason="before_generate_tts")
+                res = generate_work_tts(
+                    wdir,
+                    provider_override=body.get("provider"),
+                    sync_durations=bool(body.get("sync_durations", True)),
+                    only_shots=body.get("only_shots"),
+                )
+                BUS.publish("storyboard_updated", {"work_id": wid, "tts_generated": True})
+                BUS.publish("progress_updated", {"work_id": wid, "tts_generated": True})
                 self._send_json(res)
                 return
 

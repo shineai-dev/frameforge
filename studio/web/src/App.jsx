@@ -640,6 +640,20 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
     }
   };
 
+  const triggerGenerateTts = async () => {
+    try {
+      showToast('正在调用系统配置的 TTS 供应方生成配音并校准分镜时长…');
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/generate-tts`, {
+        method: 'POST',
+        body: JSON.stringify({ sync_durations: true }),
+      });
+      showToast(`TTS 生成完成（${res.provider}）：${(res.cast_voices || []).length} 个角色声纹，${(res.shots || []).length} 镜配音已对齐时长！`);
+      onReload();
+    } catch (err) {
+      showToast(`TTS 生成失败：${err.message}`);
+    }
+  };
+
   const triggerSliceAudioGuides = async (forceAll = false) => {
     try {
       const res = await api(`/api/works/${encodeURIComponent(wid)}/slice-audio-guides`, {
@@ -1346,6 +1360,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
                 const audioGuideCnt = shots.filter((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none')).length;
                 const videoDriveCnt = shots.filter((s) => s.h3_mode === 'video_drive').length;
                 const localCodeCnt = shots.filter((s) => ['hyperframes', 'remotion', 'blender_3d', 'local_clip', 'image_kenburns'].includes(s.video_provider) || (s.overlays || []).length > 0).length;
+                const needsLocalTts = sb.audio?.mode === 'local_tts' || (sb.cast || []).some((c) => c.voice_provider === 'local_tts');
                 const estMin = Math.max(0, Math.round(pendingCnt * 2.2));
                 const estCu = (pendingCnt * 0.16).toFixed(2);
                 return (
@@ -1354,6 +1369,15 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSerie
                       <span>当前阶段：<strong className="text-indigo-400">{labelOf(PHASE_LABELS, st?.phase || 'draft')}</strong></span>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span>{doneCnt} / {shots.length} 镜 ({pct}%)</span>
+                        {needsLocalTts && (
+                          <button
+                            type="button"
+                            onClick={triggerGenerateTts}
+                            className="px-3 py-1 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-100 border border-emerald-500/40 text-xs font-medium cursor-pointer"
+                          >
+                            🎙️ 一键生成系统 TTS 配音并校准时长
+                          </button>
+                        )}
                         {localCodeCnt > 0 && (
                           <button
                             type="button"
@@ -1924,22 +1948,25 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
 
 function SettingsView({ config, onSaved }) {
   const [st, setSt] = useState(config?.storage || {});
+  const [tts, setTts] = useState(config?.tts || { provider: 'edge_tts' });
   useEffect(() => {
     if (config?.storage) setSt(config.storage);
+    if (config?.tts) setTts(config.tts);
   }, [config]);
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const updated = await api('/api/config', { method: 'PUT', body: JSON.stringify({ storage: st }) });
+    const updated = await api('/api/config', { method: 'PUT', body: JSON.stringify({ storage: st, tts }) });
     onSaved(updated);
   };
 
   return (
-    <form onSubmit={handleSave} className="max-w-2xl mx-auto rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-white">过程文件与成品存储配置</h1>
-        <p className="text-xs text-slate-400 mt-1">支持本地磁盘、局域网 NAS（含本地热缓存 + 归档）或 Google Drive（桌面同步盘 / rclone）</p>
-      </div>
+    <form onSubmit={handleSave} className="max-w-2xl mx-auto space-y-5">
+      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
+        <div>
+          <h1 className="text-xl font-bold text-white">系统与存储设置</h1>
+          <p className="text-xs text-slate-400 mt-1">支持本地磁盘、局域网 NAS（含本地热缓存 + 归档）或 Google Drive（桌面同步盘 / rclone）</p>
+        </div>
 
       <div>
         <label className="block text-xs text-slate-400 mb-1">存储模式</label>
@@ -1995,9 +2022,94 @@ function SettingsView({ config, onSaved }) {
           <div>局域网访问地址：<code className="text-indigo-300">{config.lan_url}</code>（手机 / 平板 / 同 Wi-Fi 设备可直接打开）</div>
         )}
       </div>
+      </div>
+
+      {/* Multi-Provider TTS Configuration Card (Used by both Studio UI & studio_generate_tts MCP!) */}
+      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-white">🎙️ TTS 语音合成供应方配置（MCP 与工作台共用）</h2>
+          <p className="text-xs text-slate-400 mt-1">
+            配置后，前端一键生成配音与 Agent 调用 <code className="text-indigo-300">studio_generate_tts</code> MCP 工具时将自动使用这里的供应方
+          </p>
+        </div>
+
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">默认 TTS 供应方</label>
+          <select
+            value={tts.provider || 'edge_tts'}
+            onChange={(e) => setTts({ ...tts, provider: e.target.value })}
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
+          >
+            <option value="edge_tts">Edge TTS（微软免费高音质中英文，免 Key）</option>
+            <option value="google_gemini_tts">Google Gemini TTS（gemini-2.5-flash-preview-tts）</option>
+            <option value="google_cloud_tts">Google Cloud Text-to-Speech（Wavenet / Neural2）</option>
+            <option value="openai_compat">OpenAI 兼容接口（OpenAI / Kokoro-FastAPI / CosyVoice / Fish-Speech）</option>
+            <option value="system_offline">纯离线兜底（Windows SAPI 本地语音，零网络依赖）</option>
+          </select>
+        </div>
+
+        {tts.provider === 'edge_tts' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="block text-slate-400 mb-1">默认音色（Voice）</label>
+              <input value={tts.voice || ''} onChange={(e) => setTts({ ...tts, voice: e.target.value })} placeholder="zh-CN-XiaoxiaoNeural" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">语速调整（Rate）</label>
+              <input value={tts.rate || '+0%'} onChange={(e) => setTts({ ...tts, rate: e.target.value })} placeholder="+0%" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+            </div>
+          </div>
+        )}
+
+        {(tts.provider === 'google_gemini_tts' || tts.provider === 'google_cloud_tts') && (
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block text-slate-400 mb-1">Google API Key（也可留空读取系统环境变量 GEMINI_API_KEY / GOOGLE_API_KEY）</label>
+              <input type="password" value={tts.google_api_key || ''} onChange={(e) => setTts({ ...tts, google_api_key: e.target.value })} placeholder="AIza..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+            </div>
+            {tts.provider === 'google_gemini_tts' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1">Gemini TTS 模型</label>
+                  <input value={tts.google_gemini_model || 'gemini-2.5-flash-preview-tts'} onChange={(e) => setTts({ ...tts, google_gemini_model: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">预置音色（Kore / Puck / Charon / Fenrir / Aoede…）</label>
+                  <input value={tts.google_gemini_voice || 'Kore'} onChange={(e) => setTts({ ...tts, google_gemini_voice: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-slate-400 mb-1">Google Cloud Voice 名称</label>
+                <input value={tts.google_cloud_voice || 'cmn-CN-Wavenet-A'} onChange={(e) => setTts({ ...tts, google_cloud_voice: e.target.value })} placeholder="cmn-CN-Wavenet-A" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+              </div>
+            )}
+          </div>
+        )}
+
+        {tts.provider === 'openai_compat' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="md:col-span-2">
+              <label className="block text-slate-400 mb-1">API Base URL（支持本地 Kokoro / CosyVoice / OpenAI 兼容网关）</label>
+              <input value={tts.openai_base_url || ''} onChange={(e) => setTts({ ...tts, openai_base_url: e.target.value })} placeholder="https://api.openai.com/v1" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">API Key（本地服务可留空）</label>
+              <input type="password" value={tts.openai_api_key || ''} onChange={(e) => setTts({ ...tts, openai_api_key: e.target.value })} placeholder="sk-..." className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">模型名 & 音色</label>
+              <div className="grid grid-cols-2 gap-2">
+                <input value={tts.openai_model || 'tts-1'} onChange={(e) => setTts({ ...tts, openai_model: e.target.value })} placeholder="tts-1" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 font-mono text-slate-100" />
+                <input value={tts.openai_voice || 'alloy'} onChange={(e) => setTts({ ...tts, openai_voice: e.target.value })} placeholder="alloy" className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 font-mono text-slate-100" />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">
-        保存存储配置
+        保存全部系统配置（存储 + TTS 供应方）
       </button>
     </form>
   );

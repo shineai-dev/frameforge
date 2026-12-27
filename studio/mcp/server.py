@@ -269,6 +269,20 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "studio_generate_tts",
+        "description": "Generate local_tts cast voice anchors and per-shot narrations using the TTS provider configured in Studio System Settings (Edge TTS, Google Gemini TTS, Google Cloud TTS, OpenAI-compatible, or offline fallback), optionally auto-calibrating shot durations.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "provider": {"type": "string", "description": "Optional override; omit to use the system-configured TTS provider."},
+                "sync_durations": {"type": "boolean", "default": True},
+                "only_shots": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
 ]
 
 
@@ -415,6 +429,16 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
             "overwrite_local": bool(args.get("overwrite_local")),
         })
         res["studio_url"] = _deep_link(url, wid, "design")
+        return res
+    if name == "studio_generate_tts":
+        wid = args["work_id"]
+        payload: dict[str, Any] = {"sync_durations": bool(args.get("sync_durations", True))}
+        if args.get("provider"):
+            payload["provider"] = args["provider"]
+        if args.get("only_shots"):
+            payload["only_shots"] = args["only_shots"]
+        res = _http_json(url, "POST", f"/api/works/{wid}/generate-tts", payload)
+        res["studio_url"] = _deep_link(url, wid, "storyboard")
         return res
 
     raise ValueError(f"Unknown tool: {name}")
