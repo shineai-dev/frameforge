@@ -152,6 +152,20 @@ def get_work_dir(work_id: str, cfg: dict[str, Any] | None = None) -> Path:
     return get_works_root(cfg) / safe_id
 
 
+def get_series_root(cfg: dict[str, Any] | None = None) -> Path:
+    works_root = get_works_root(cfg)
+    sdir = works_root.parent / "series"
+    sdir.mkdir(parents=True, exist_ok=True)
+    return sdir
+
+
+def get_series_dir(series_id: str, cfg: dict[str, Any] | None = None) -> Path:
+    safe_id = Path(series_id).name
+    if not safe_id or safe_id in (".", ".."):
+        raise ValueError(f"Invalid series_id: {series_id!r}")
+    return get_series_root(cfg) / safe_id
+
+
 def archive_work(work_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Sync/archive a work folder to configured NAS or Google Drive target."""
     c = cfg or load_config()

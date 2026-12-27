@@ -230,6 +230,62 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                     end_res = mcp_srv.handle_tool_call("studio_end_review", {"work_id": "mcp-test-work"}, base_url=base_url)
                     self.assertTrue(end_res["ok"])
 
+                    # 2.5. Verify Phase 2.6 Episodic Series: promote work -> Ep 1, create Ep 2 inheriting assets, update asset -> outdated -> sync
+                    ep1_dir = works_dir / "mcp-test-work"
+                    (ep1_dir / "cast").mkdir(exist_ok=True)
+                    (ep1_dir / "cast" / "hero.jpg").write_bytes(b"fake-jpg")
+                    (ep1_dir / "cast" / "hero_voice.wav").write_bytes(b"RIFF0000WAVE")
+                    sb_ep1 = json.loads((ep1_dir / "storyboard.json").read_text(encoding="utf-8"))
+                    sb_ep1["cast"] = [{"id": "hero", "name": "主角", "image_path": "cast/hero.jpg", "voice_path": "cast/hero_voice.wav", "voice_provider": "local_file"}]
+                    sb_ep1["scenes"] = [{"id": "office", "name": "办公室", "time_of_day": "夜晚"}]
+                    (ep1_dir / "storyboard.json").write_text(json.dumps(sb_ep1, ensure_ascii=False), encoding="utf-8")
+
+                    prom = mcp_srv.handle_tool_call(
+                        "studio_promote_work_to_series",
+                        {"work_id": "mcp-test-work", "series_id": "hero-series", "title": "主角连续剧"},
+                        base_url=base_url,
+                    )
+                    self.assertEqual(prom["series_id"], "hero-series")
+                    self.assertEqual(len(prom["episodes"]), 1)
+                    self.assertEqual(len(prom["series"]["cast"]), 1)
+
+                    ep2 = mcp_srv.handle_tool_call(
+                        "studio_create_next_episode",
+                        {"series_id": "hero-series", "title": "第二集：新危机", "outline": "主角回到办公室"},
+                        base_url=base_url,
+                    )
+                    self.assertTrue(ep2["ok"])
+                    self.assertEqual(ep2["episode_number"], 2)
+                    self.assertEqual(ep2["inherited_cast"], 1)
+                    self.assertEqual(ep2["inherited_scenes"], 1)
+                    self.assertTrue((works_dir / ep2["work_id"] / "cast" / "hero.jpg").is_file())
+                    self.assertTrue((works_dir / ep2["work_id"] / "cast" / "hero_voice.wav").is_file())
+
+                    # Update series shared assets -> bumps asset_version to 2 -> ep2 becomes outdated -> sync restores synced
+                    s_cur = mcp_srv.handle_tool_call("studio_get_series", {"series_id": "hero-series"}, base_url=base_url)["series"]
+                    s_cur["props"] = [{"id": "keycard", "name": "门禁卡"}]
+                    req_sput = urllib.request.Request(
+                        f"{base_url}/api/series/hero-series",
+                        data=json.dumps(s_cur).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="PUT",
+                    )
+                    with urllib.request.urlopen(req_sput, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+
+                    ep2_det = mcp_srv.handle_tool_call("studio_get_work", {"work_id": ep2["work_id"]}, base_url=base_url)
+                    self.assertEqual(ep2_det["series_sync"]["status"], "outdated")
+                    sync_res = mcp_srv.handle_tool_call("studio_sync_series_assets", {"work_id": ep2["work_id"]}, base_url=base_url)
+                    self.assertEqual(sync_res["prop_count"], 1)
+                    ep2_after = mcp_srv.handle_tool_call("studio_get_work", {"work_id": ep2["work_id"]}, base_url=base_url)
+                    self.assertEqual(ep2_after["series_sync"]["status"], "synced")
+
+                    # Global assets endpoint returns aggregated characters & props
+                    with urllib.request.urlopen(f"{base_url}/api/global-assets", timeout=5) as resp:
+                        ga = json.loads(resp.read().decode("utf-8"))
+                        self.assertGreaterEqual(len(ga["characters"]), 1)
+                        self.assertGreaterEqual(len(ga["props"]), 1)
+
                     # 3. Verify stdio JSON-RPC 2.0 handshake works cleanly
                     rpc_in = (
                         json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"

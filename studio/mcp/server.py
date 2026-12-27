@@ -200,6 +200,75 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "studio_list_series",
+        "description": "List all episodic Series projects in FrameForge Studio (with episode counts, shared asset counts, and clickable URL).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "studio_create_series",
+        "description": "Create a new episodic Series project (Series Bible + Shared Asset Library + Episode Outline Tree, optionally splitting a pasted novel/outline).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+                "series_id": {"type": "string"},
+                "title": {"type": "string"},
+                "logline": {"type": "string"},
+                "worldview": {"type": "string"},
+                "outline_text": {"type": "string", "description": "Optional multi-episode outline or novel text to auto-split into episodes."},
+                "recipe": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "studio_promote_work_to_series",
+        "description": "Promote an existing standalone FrameForge Work into Episode 1 of a new Series and extract its cast portraits, voices, scenes, props, and style into the Series Shared Asset Library.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "series_id": {"type": "string"},
+                "title": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "studio_get_series",
+        "description": "Fetch full Series detail (Series Bible, Shared Asset Library, Continuity Ledger, Episode directory with sync status, and clickable URL).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["series_id"],
+            "properties": {"series_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "studio_create_next_episode",
+        "description": "Create the next Episode Work under a Series, automatically inheriting shared cast portraits, locked voices, scenes, props, and frozen style anchor.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["series_id"],
+            "properties": {
+                "series_id": {"type": "string"},
+                "episode_number": {"type": "integer"},
+                "title": {"type": "string"},
+                "outline": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "studio_sync_series_assets",
+        "description": "Sync the latest shared assets (cast/voices/scenes/props/style_anchor) from a parent Series into an Episode Work.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["work_id"],
+            "properties": {
+                "work_id": {"type": "string"},
+                "overwrite_local": {"type": "boolean", "default": False},
+            },
+        },
+    },
 ]
 
 
@@ -313,6 +382,40 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         if args.get("archive_work_id"):
             return _http_json(url, "POST", f"/api/works/{args['archive_work_id']}/archive", {})
         return _http_json(url, "GET", "/api/config")
+    if name == "studio_list_series":
+        res = _http_json(url, "GET", "/api/series")
+        res["studio_url"] = f"{url}/#/series"
+        return res
+    if name == "studio_create_series":
+        res = _http_json(url, "POST", "/api/series", args)
+        res["studio_url"] = f"{url}/#/series/{res['series_id']}"
+        return res
+    if name == "studio_promote_work_to_series":
+        wid = args["work_id"]
+        res = _http_json(url, "POST", f"/api/works/{wid}/promote-to-series", {
+            k: args[k] for k in ("series_id", "title") if k in args
+        })
+        res["studio_url"] = f"{url}/#/series/{res['series_id']}"
+        return res
+    if name == "studio_get_series":
+        sid = args["series_id"]
+        res = _http_json(url, "GET", f"/api/series/{sid}")
+        res["studio_url"] = f"{url}/#/series/{sid}"
+        return res
+    if name == "studio_create_next_episode":
+        sid = args["series_id"]
+        res = _http_json(url, "POST", f"/api/series/{sid}/episodes", {
+            k: args[k] for k in ("episode_number", "title", "outline") if k in args
+        })
+        res["studio_url"] = _deep_link(url, res["work_id"], "design")
+        return res
+    if name == "studio_sync_series_assets":
+        wid = args["work_id"]
+        res = _http_json(url, "POST", f"/api/works/{wid}/sync-series-assets", {
+            "overwrite_local": bool(args.get("overwrite_local")),
+        })
+        res["studio_url"] = _deep_link(url, wid, "design")
+        return res
 
     raise ValueError(f"Unknown tool: {name}")
 

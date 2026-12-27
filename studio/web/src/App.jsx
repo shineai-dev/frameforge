@@ -1,9 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import BlueprintEditor from './BlueprintEditor';
+import GlobalAssetsView from './GlobalAssetsView';
 import LeftSidebar from './LeftSidebar';
 import RegenerateModal from './RegenerateModal';
 import RevisionSidebar from './RevisionSidebar';
 import SectionHeader from './SectionHeader';
+import { SeriesDetailView, SeriesListView } from './SeriesView';
 import TimelineView from './TimelineView';
 import {
   AUDIO_GUIDE_MODE_LABELS,
@@ -37,6 +39,12 @@ function parseHashRoute() {
   if (m) {
     return { view: 'work', workId: decodeURIComponent(m[1]), tab: params.get('tab') || 'design' };
   }
+  const ms = pathPart.match(/^\/series\/([^/]+)$/);
+  if (ms) {
+    return { view: 'series_detail', seriesId: decodeURIComponent(ms[1]) };
+  }
+  if (pathPart === '/series') return { view: 'series' };
+  if (pathPart === '/assets') return { view: 'assets' };
   if (pathPart === '/recipes') return { view: 'recipes' };
   if (pathPart === '/create') return { view: 'create' };
   if (pathPart === '/settings') return { view: 'settings' };
@@ -66,6 +74,7 @@ export default function App() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [config, setConfig] = useState(null);
   const [works, setWorks] = useState([]);
+  const [seriesList, setSeriesList] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [workDetail, setWorkDetail] = useState(null);
   const [toast, setToast] = useState('');
@@ -87,13 +96,15 @@ export default function App() {
 
   const loadGlobals = useCallback(async () => {
     try {
-      const [cfg, wk, rec] = await Promise.all([
+      const [cfg, wk, ser, rec] = await Promise.all([
         api('/api/config'),
         api('/api/works'),
+        api('/api/series'),
         api('/api/recipes'),
       ]);
       setConfig(cfg);
       setWorks(wk.works || []);
+      setSeriesList(ser.series || []);
       setRecipes(rec.recipes || []);
     } catch (err) {
       console.error(err);
@@ -134,7 +145,7 @@ export default function App() {
       const cur = parseHashRoute();
       if (cur.view === 'work' && cur.workId) loadWork(cur.workId);
     };
-    ['progress_updated', 'storyboard_updated', 'work_created', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
+    ['progress_updated', 'storyboard_updated', 'work_created', 'series_updated', 'recipe_updated', 'feedback_updated', 'revisions_updated', 'review_updated', 'postprocess_done', 'config_updated'].forEach((ev) => {
       es.addEventListener(ev, refresh);
     });
     es.onerror = () => setSseConnected(false);
@@ -171,6 +182,8 @@ export default function App() {
           <nav className="flex items-center gap-1 bg-slate-900/90 border border-slate-800 rounded-full p-1">
             {[
               { id: 'works', label: '项目库', hash: '#/' },
+              { id: 'series', label: '连续剧', hash: '#/series' },
+              { id: 'assets', label: '资产库', hash: '#/assets' },
               { id: 'recipes', label: '配方模板', hash: '#/recipes' },
               { id: 'create', label: '新建作品', hash: '#/create' },
               { id: 'settings', label: '存储设置', hash: '#/settings' },
@@ -179,7 +192,9 @@ export default function App() {
                 key={item.id}
                 onClick={() => navigate(item.hash)}
                 className={`px-3.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
-                  route.view === item.id || (item.id === 'works' && route.view === 'work')
+                  route.view === item.id ||
+                  (item.id === 'works' && route.view === 'work') ||
+                  (item.id === 'series' && route.view === 'series_detail')
                     ? 'bg-indigo-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-100'
                 }`}
@@ -221,6 +236,32 @@ export default function App() {
 
       <main className={`flex-1 w-full mx-auto px-5 py-6 ${route.view === 'work' ? 'max-w-[1680px]' : 'max-w-7xl'}`}>
         {route.view === 'works' && <WorksView works={works} onOpen={(id) => navigate(`#/works/${id}?tab=design`)} onNew={() => navigate('#/create')} />}
+        {route.view === 'series' && (
+          <SeriesListView
+            seriesList={seriesList}
+            api={api}
+            onOpenSeries={(sid) => navigate(`#/series/${encodeURIComponent(sid)}`)}
+            onReload={loadGlobals}
+            showToast={showToast}
+          />
+        )}
+        {route.view === 'series_detail' && (
+          <SeriesDetailView
+            seriesId={route.seriesId}
+            api={api}
+            onBack={() => navigate('#/series')}
+            onOpenWork={(wid) => navigate(`#/works/${encodeURIComponent(wid)}?tab=design`)}
+            showToast={showToast}
+          />
+        )}
+        {route.view === 'assets' && (
+          <GlobalAssetsView
+            api={api}
+            onOpenSeries={(sid) => navigate(`#/series/${encodeURIComponent(sid)}`)}
+            onOpenWork={(wid) => navigate(`#/works/${encodeURIComponent(wid)}?tab=design`)}
+            showToast={showToast}
+          />
+        )}
         {route.view === 'work' && (
           <WorkDetailView
             detail={workDetail}
@@ -228,7 +269,8 @@ export default function App() {
             activeTab={route.tab}
             onTab={(t) => navigate(`#/works/${route.workId}?tab=${t}`)}
             onBack={() => navigate('#/')}
-            onReload={() => loadWork(route.workId)}
+            onOpenSeries={(sid) => navigate(`#/series/${encodeURIComponent(sid)}`)}
+            onReload={() => { loadWork(route.workId); loadGlobals(); }}
             showToast={showToast}
           />
         )}
@@ -319,7 +361,7 @@ function WorksView({ works, onOpen, onNew }) {
   );
 }
 
-function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, showToast }) {
+function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onOpenSeries, onReload, showToast }) {
   const [viewMode, setViewMode] = useState('steps'); // 'steps' | 'timeline'
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -698,6 +740,33 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
     }
   };
 
+  const triggerPromoteToSeries = async () => {
+    try {
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/promote-to-series`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      showToast(`已将本作品升级为连续剧「${res.series?.title || res.series_id}」第 1 集！`);
+      onReload();
+      onOpenSeries?.(res.series_id);
+    } catch (err) {
+      showToast(`升级连续剧失败：${err.message}`);
+    }
+  };
+
+  const triggerSyncFromSeries = async () => {
+    try {
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/sync-series-assets`, {
+        method: 'POST',
+        body: JSON.stringify({ overwrite_local: false }),
+      });
+      showToast(`已从连续剧资产库同步至 v${res.asset_version}（角色 ${res.cast_count} · 场景 ${res.scene_count} · 道具 ${res.prop_count}）`);
+      onReload();
+    } catch (err) {
+      showToast(`同步项目资产失败：${err.message}`);
+    }
+  };
+
   return (
     <div className="flex flex-col lg:flex-row gap-5 items-start">
       {/* LEFT SIDEBAR: Production Outline & Asset Tree (Plan A) */}
@@ -717,6 +786,42 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
 
       {/* CENTER MAIN WORKSPACE */}
       <div className="flex-1 min-w-0 w-full space-y-5">
+      {detail.series_sync && (
+        <div className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center justify-between gap-3 flex-wrap ${
+          detail.series_sync.status === 'outdated'
+            ? 'bg-amber-950/35 border-amber-500/45 text-amber-200'
+            : 'bg-indigo-950/30 border-indigo-500/35 text-indigo-200'
+        }`}>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span>
+              📺 隶属连续剧 <strong>{detail.series_sync.series_title}</strong> · 第 {detail.series_sync.episode_number} 集
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-black/30 text-[11px]">
+              {detail.series_sync.status === 'outdated'
+                ? `项目资产库已更新至 v${detail.series_sync.series_asset_version}（本集 v${detail.series_sync.work_asset_version}）`
+                : `已与项目资产库同步 (v${detail.series_sync.series_asset_version})`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {detail.series_sync.status === 'outdated' && (
+              <button
+                type="button"
+                onClick={triggerSyncFromSeries}
+                className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/45 text-amber-100 border border-amber-400/50 font-medium cursor-pointer"
+              >
+                🔄 一键同步项目最新资产
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenSeries?.(detail.series_sync.series_id)}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+            >
+              进入连续剧中心 →
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <button onClick={onBack} className="text-xs text-indigo-400 hover:text-indigo-300 mb-1 cursor-pointer">← 返回项目库</button>
@@ -733,6 +838,16 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {!detail.series_sync && (
+            <button
+              type="button"
+              onClick={triggerPromoteToSeries}
+              title="将本单集升级为连续剧第 1 集，自动沉淀角色定妆、声纹、场景与道具到项目共享资产库"
+              className="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-xs font-medium cursor-pointer"
+            >
+              📺 升级为连续剧（第 1 集）
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openRegenFor({

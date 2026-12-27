@@ -81,6 +81,10 @@ When the user wants to remake or remix an existing video, ask them to choose bet
     - **Gate 3 (Stage 1 / 2 / 3)** ↔ **Tab ③ 渲染进度**（`01` 背景音乐实时试听 / `02` 角色声纹锚点试听 / `03` 分镜视频实时预览）
     - **Gate 4** ↔ **Tab ④ 成片交付与账单**
   - **Always paste that clickable URL directly in your reply to the user** so they can review live SSE progress, listen to BGM/voices, watch `compare.mp4`, or submit inline shot reroll feedback from their browser.
+  - **Episodic Series & Shared Asset Library (`studio_list_series`, `studio_create_series`, `studio_promote_work_to_series`, `studio_get_series`, `studio_create_next_episode`, `studio_sync_series_assets`)**:
+    - Promote any approved standalone work into Episode 1 of a Series (`studio_promote_work_to_series`) to extract its cast portraits, locked `.wav` voices, scenes, props, and frozen `style_anchor` into `series/<id>/assets/`.
+    - Start Episode N+1 with `studio_create_next_episode(series_id)` (automatically inherits shared assets + reads `ledger.json` continuity/anti-repetition log so cast faces & voices never drift across episodes).
+    - If `series_sync.status == "outdated"` on an episode work, call `studio_sync_series_assets(work_id)` before Gate 2/3.
 - If `frameforge-studio` MCP is not installed, fall back seamlessly to local `preview.py` static `output/studio.html`.
 
 ---

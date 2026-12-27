@@ -8,6 +8,9 @@
   "properties": {
     "version": { "type": "string", "const": "1.0" },
     "work_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-_]{1,63}$" },
+    "series_id": { "type": "string", "description": "Optional parent Series ID when this Work is an episode referencing a Series Shared Asset Library." },
+    "episode_number": { "type": "integer", "minimum": 1 },
+    "asset_version": { "type": "integer", "minimum": 0, "description": "Synced asset_version from parent Series." },
     "title": { "type": "string", "minLength": 1 },
     "recipe": { "type": "string", "description": "Optional recipe template name under references/recipes/ (e.g. comedy-short-drama, video-drive-remake)" },
     "logline": { "type": "string" },

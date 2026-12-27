@@ -39,11 +39,24 @@ from storage import (
     BUILTIN_RECIPES_DIR,
     archive_work,
     detect_lan_ip,
+    get_series_dir,
     get_user_recipes_dir,
     get_work_dir,
     get_works_root,
     load_config,
     save_config,
+)
+from series_manager import (
+    create_next_episode,
+    create_series,
+    get_series_detail,
+    list_all_series,
+    list_global_assets,
+    merge_series_episodes,
+    promote_work_to_series,
+    sync_work_from_series,
+    update_series,
+    update_series_ledger,
 )
 from video_md import lint_storyboard, render_video_md, validate_storyboard
 from video_remake import analyze_audio_for_mv, slice_audio_guides
@@ -467,6 +480,21 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         if rmd_p.is_file():
             ref_info["rhythm_md_preview"] = rmd_p.read_text(encoding="utf-8", errors="ignore")[:4000]
 
+    series_sync: dict[str, Any] | None = None
+    if sb.get("series_id"):
+        parent_s = get_series_detail(sb["series_id"])
+        if parent_s:
+            s_ver = int(parent_s["series"].get("asset_version") or 1)
+            w_ver = int(sb.get("asset_version") or 0)
+            series_sync = {
+                "series_id": sb["series_id"],
+                "series_title": parent_s["series"].get("title", sb["series_id"]),
+                "episode_number": sb.get("episode_number") or 1,
+                "series_asset_version": s_ver,
+                "work_asset_version": w_ver,
+                "status": "synced" if w_ver >= s_ver else "outdated",
+            }
+
     return {
         "work_id": work_id,
         "work_dir": str(wdir),
@@ -477,6 +505,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "feedback": fb,
         "revisions": _load_revisions(wdir),
         "review_session": _compute_review_state(wdir),
+        "series_sync": series_sync,
         "lint_warnings": lint_storyboard(sb),
         "audio_analysis": _read_json(wdir / "audio_analysis.json"),
         "assets": assets,
@@ -634,6 +663,33 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"works": list_all_works()})
             return
 
+        if path == "/api/global-assets":
+            self._send_json(list_global_assets())
+            return
+
+        if path == "/api/series":
+            self._send_json({"series": list_all_series()})
+            return
+
+        m_sf = re.match(r"^/api/series/([^/]+)/files/(.+)$", path)
+        if m_sf:
+            sdir = get_series_dir(m_sf.group(1)).resolve()
+            target = (sdir / m_sf.group(2)).resolve()
+            if sdir not in target.parents and target != sdir:
+                self._send_json({"error": "Forbidden path"}, 403)
+                return
+            self._serve_file_with_range(target)
+            return
+
+        m_ser = re.match(r"^/api/series/([^/]+)$", path)
+        if m_ser:
+            detail = get_series_detail(m_ser.group(1))
+            if not detail:
+                self._send_json({"error": "Series not found"}, 404)
+            else:
+                self._send_json(detail)
+            return
+
         m_wf = re.match(r"^/api/works/([^/]+)/files/(.+)$", path)
         if m_wf:
             wdir = get_work_dir(m_wf.group(1)).resolve()
@@ -785,6 +841,22 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "item": updated, "revisions": rev})
                 return
 
+            m_ser_put = re.match(r"^/api/series/([^/]+)$", path)
+            if m_ser_put:
+                sid = m_ser_put.group(1)
+                detail = update_series(sid, body)
+                BUS.publish("series_updated", {"series_id": sid})
+                self._send_json(detail)
+                return
+
+            m_led_put = re.match(r"^/api/series/([^/]+)/ledger$", path)
+            if m_led_put:
+                sid = m_led_put.group(1)
+                led = update_series_ledger(sid, body)
+                BUS.publish("series_updated", {"series_id": sid, "ledger": True})
+                self._send_json({"ok": True, "ledger": led})
+                return
+
             self._send_json({"error": "Not found"}, 404)
         except Exception as exc:
             self._send_json({"error": str(exc)}, 400)
@@ -839,6 +911,52 @@ class StudioHandler(BaseHTTPRequestHandler):
                     rec["lessons"].append(lesson)
                 saved = save_recipe(rec)
                 self._send_json(saved)
+                return
+
+            if path == "/api/series":
+                detail = create_series(body)
+                BUS.publish("series_updated", {"series_id": detail["series_id"], "created": True})
+                self._send_json(detail, 201)
+                return
+
+            m_ser_ep = re.match(r"^/api/series/([^/]+)/episodes$", path)
+            if m_ser_ep:
+                sid = m_ser_ep.group(1)
+                res = create_next_episode(
+                    sid,
+                    episode_number=body.get("episode_number"),
+                    title=body.get("title"),
+                    outline=body.get("outline"),
+                )
+                BUS.publish("series_updated", {"series_id": sid, "work_id": res["work_id"]})
+                BUS.publish("work_created", {"work_id": res["work_id"]})
+                self._send_json(res, 201)
+                return
+
+            m_ser_mrg = re.match(r"^/api/series/([^/]+)/merge$", path)
+            if m_ser_mrg:
+                sid = m_ser_mrg.group(1)
+                res = merge_series_episodes(sid)
+                BUS.publish("series_updated", {"series_id": sid, "merged": True})
+                self._send_json(res)
+                return
+
+            m_prom = re.match(r"^/api/works/([^/]+)/promote-to-series$", path)
+            if m_prom:
+                wid = m_prom.group(1)
+                detail = promote_work_to_series(wid, series_id=body.get("series_id"), title=body.get("title"))
+                BUS.publish("series_updated", {"series_id": detail["series_id"], "promoted_from": wid})
+                BUS.publish("storyboard_updated", {"work_id": wid})
+                self._send_json(detail, 201)
+                return
+
+            m_sync_ser = re.match(r"^/api/works/([^/]+)/sync-series-assets$", path)
+            if m_sync_ser:
+                wid = m_sync_ser.group(1)
+                _save_storyboard_snapshot(get_work_dir(wid), reason="before_series_sync")
+                res = sync_work_from_series(wid, overwrite_local=bool(body.get("overwrite_local")))
+                BUS.publish("storyboard_updated", {"work_id": wid, "synced_series": res["series_id"]})
+                self._send_json(res)
                 return
 
             if path == "/api/works":
