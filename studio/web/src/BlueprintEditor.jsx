@@ -600,8 +600,8 @@ export default function BlueprintEditor({
                     {onAnalyzeAudio && (
                       <button
                         type="button"
-                        title="用本地 Whisper 词级句界 + 纯 NumPy 重拍检测自动规划不拦腰斩歌词的 4–9s 切点并切片（0 算力）"
-                        onClick={() => onAnalyzeAudio(true)}
+                        title="本地 0 算力分析歌曲 BPM、歌词句界与重拍切点，并弹出预览方案（可选择直接校准时长或交给 Agent 重拆/合并分镜）"
+                        onClick={() => onAnalyzeAudio()}
                         className="w-full px-3 py-1.5 rounded-lg bg-indigo-600/35 hover:bg-indigo-600/55 text-indigo-100 border border-indigo-500/45 font-medium cursor-pointer text-center whitespace-nowrap"
                       >
                         🎼 智能分析歌词句界与重拍切点

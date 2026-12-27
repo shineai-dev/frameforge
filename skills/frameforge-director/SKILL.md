@@ -60,7 +60,7 @@ When the user wants to remake or remix an existing video, ask them to choose bet
      python <SKILL_DIR>/scripts/video_remake.py import-rea --rea-dir works/<id>/rea_out --work works/<id> --work-id <id> --title "<Title>" --source <ref.mp4> [--trim-start 0] [--trim-end <clean_end>]
      ```
    - Read `rea_out/VIDEO.md` + the imported `storyboard.json`, then semantically author the new `cast[]`, character/weapon/style swap `video_drive` prompts, `moments`, and `continuity`.
-   - Proceed through **Gate 2A (new cast portraits) → Gate 3 (`h3_mode: "video_drive"`, optional Representative-Scene Gate on the `representative: true` shot first!) → Gate 3.5 (5-min hot review) → Gate 4 (`setpts` exact beat sync + `source_audio` BGM mix + side-by-side `output/compare.mp4` + Release QA)**.
+   - Proceed through **Gate 2A (new cast portraits) → Gate 3 (`h3_mode: "video_drive"`, optional Representative-Scene Gate on the `representative: true` shot first!) → Gate 3.5 (2-min hot review, extendable up to 5 min) → Gate 4 (`setpts` exact beat sync + `source_audio` BGM mix + side-by-side `output/compare.mp4` + Release QA)**.
 
 ---
 
@@ -222,19 +222,19 @@ Whenever a work needs **cloud-generated** Stage 1 AI BGM (`bgm_segments[].provid
 
 ---
 
-## Gate 3.5: Pre-Shutdown Hot Review & Warm Reroll Window (Max 5-Min Auto-Timeout)
+## Gate 3.5: Pre-Shutdown Hot Review & Warm Reroll Window (Default 2-Min Sliding Auto-Timeout, Max 5-Min Extend)
 
 **Do NOT immediately delete the L4 runtime the instant Gate 3 finishes.** While the L4 GPU and loaded ComfyUI models are still warm in VRAM (avoiding a ~2.5 min cold re-bootstrap if a shot needs fixing):
 
-1. Refresh `output/studio.html --tab progress` and notify the user that all shots are now playable in Tab 3, and **L4 is being held warm for up to 5 minutes** for quick inspection.
-2. Schedule a **5-minute safety auto-timeout** using the `schedule` tool (`DurationSeconds: 300`, `TimerCondition: "any"`, `Prompt: "Gate 3.5 5-minute hot-review timeout reached: immediately release L4 GPU and proceed to Gate 4"`), then stop calling tools and wait:
+1. Call `studio_start_review(work_id, gate="gate_3_5", duration_sec=120)` (or refresh `output/studio.html --tab progress`) and notify the user that all shots are now playable in Tab ③ & the Multi-Track Timeline, and **L4 is being held warm for 2 minutes** (extendable up to 5 min, or click「先关机，慢慢改」to release GPU immediately).
+2. Schedule a **2-minute safety auto-timeout** using the `schedule` tool (`DurationSeconds: 120`, `TimerCondition: "any"`, `Prompt: "Gate 3.5 2-minute hot-review timeout reached: check studio_check_review and either wait/execute revisions or immediately release L4 GPU and proceed to Gate 4"`), then stop calling tools and wait:
    - **If the user confirms all shots look good** → immediately release L4 and proceed to **Gate 4**.
-   - **If the user asks for more review time** (e.g. "再等 5 分钟") → schedule a new timer for the requested duration and keep waiting.
+   - **If the user asks for more review time** (e.g. "再等 2 分钟", max 5 min) → schedule a new timer for the requested duration and keep waiting.
    - **If the user flags specific shots with feedback** (e.g. `shot_06` 切人了) → update `storyboard.json` prompt/seed (and keyframe if needed) → run **warm hot-reroll** on the SAME live L4 runtime (**0s bootstrap, 0s model reload**):
      - Dual-MCP: `upload --only shot_XX --config-only` (or omit `--config-only` if keyframe/audio changed; resets remote `state.json`, skips Stage 2 voices & untouched shots) → launch `run_local.py` → `sync`
      - `colab-cli`: `colab upload` updated `storyboard.json` & `job_config.json` → `colab exec` `run_local.py` → `colab download` updated `raw.mp4`
-     - Refresh Tab 3 and **re-enter Gate 3.5** with a fresh 5-minute hot-review timer!
-   - **If 5 minutes pass with no user reply** → the safety timer fires automatically → **immediately release L4** (preventing idle CU burn) and proceed to **Gate 4**.
+     - Refresh Tab ③ and **re-enter Gate 3.5** with a fresh 2-minute hot-review timer!
+   - **If 2 minutes pass with no new revisions or user reply** → the safety timer fires automatically → **immediately release L4** (preventing idle CU burn) and proceed to **Gate 4**.
 
 ---
 

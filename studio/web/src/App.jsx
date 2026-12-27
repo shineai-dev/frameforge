@@ -328,6 +328,7 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
   const [alignMode, setAlignMode] = useState('whisper');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyList, setHistoryList] = useState([]);
+  const [audioPlanModal, setAudioPlanModal] = useState(null);
   const [castViewTab, setCastViewTab] = useState({}); // { [cid]: 'sheet' | 'clean' }
 
   // Lifted Blueprint Draft State (controlled from Right Sidebar's top Director Console across all tabs!)
@@ -601,18 +602,51 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
     }
   };
 
-  const triggerAnalyzeAudio = async (apply = true) => {
+  const triggerAnalyzeAudio = async () => {
     try {
       showToast('正在本地 0 算力分析歌曲 BPM、重拍与歌词句界…');
       const res = await api(`/api/works/${encodeURIComponent(wid)}/analyze-audio`, {
         method: 'POST',
-        body: JSON.stringify({ apply }),
+        body: JSON.stringify({ apply: false }),
       });
-      showToast(`分析完成：BPM≈${res.bpm}，规划 ${res.segment_count} 段切点（已校准 ${res.applied_shots} 镜并切片）`);
+      setAudioPlanModal(res);
       onReload();
     } catch (err) {
       showToast(`音频分析失败：${err.message}`);
     }
+  };
+
+  const applyAudioPlanDirect = async () => {
+    try {
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/analyze-audio`, {
+        method: 'POST',
+        body: JSON.stringify({ apply: true }),
+      });
+      setAudioPlanModal(null);
+      showToast(`已按切点校准 ${res.applied_shots} 镜时长并重切 audio_guide.wav（已自动备份历史快照）`);
+      onReload();
+    } catch (err) {
+      showToast(`应用切点失败：${err.message}`);
+    }
+  };
+
+  const submitAudioPlanToAgent = async () => {
+    if (!audioPlanModal) return;
+    const lines = (audioPlanModal.segments || []).map(
+      (seg) => `- ${seg.shot_id} [${seg.start_sec.toFixed(2)}s–${seg.end_sec.toFixed(2)}s, ${seg.duration_sec.toFixed(2)}s, ${seg.has_vocals ? '人声' : '纯音乐'}]: ${seg.lyrics || '（纯音乐段落）'}`
+    );
+    await addRevisionItem({
+      target_type: 'script',
+      target_id: 'mv_audio_cuts',
+      target_label: `MV 歌词句界与重拍切点重拆（BPM ${audioPlanModal.bpm}，推荐 ${audioPlanModal.segment_count} 段）`,
+      mode: 'ai_revise',
+      prompt: '',
+      comment: [
+        `请根据本地音频分析结果（BPM ≈ ${audioPlanModal.bpm}，总长 ${audioPlanModal.total_duration_sec}s，当前分镜 ${shots.length} 镜 vs 推荐 ${audioPlanModal.segment_count} 段），合理合并或重拆现有分镜，使每个分镜的画面提示词、台词/歌词与精确起止时间完全对齐，并同步执行 slice-audio-guides：`,
+        ...lines,
+      ].join('\n'),
+    });
+    setAudioPlanModal(null);
   };
 
   const submitZhPromptRevision = async (targetType, targetId, targetLabel, { origZh, editedZh, currentEn }) => {
@@ -1435,6 +1469,82 @@ function WorkDetailView({ detail, recipes, activeTab, onTab, onBack, onReload, s
         onClose={() => setRegenModal(null)}
         onConfirm={addRevisionItem}
       />
+
+      {/* MV Audio Cut Preview & 2-Choice Alignment Modal */}
+      {audioPlanModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setAudioPlanModal(null)}
+        >
+          <div
+            className="w-full max-w-3xl rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-4 shadow-2xl max-h-[84vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white">🎼 MV 歌词句界与重拍切点分析预览</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  BPM ≈ <strong className="text-indigo-300">{audioPlanModal.bpm}</strong> · 总长 {audioPlanModal.total_duration_sec}s · 推荐 <strong className="text-fuchsia-300">{audioPlanModal.segment_count}</strong> 段（当前已有 <strong className="text-white">{shots.length}</strong> 镜）
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAudioPlanModal(null)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer"
+              >
+                关闭
+              </button>
+            </div>
+
+            <div className="overflow-y-auto space-y-1.5 flex-1 text-xs">
+              {(audioPlanModal.segments || []).map((seg, i) => {
+                const curShot = shots[i];
+                return (
+                  <div key={seg.shot_id} className="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2 flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-indigo-300 font-semibold">{seg.shot_id}</span>
+                        <span className="font-mono text-slate-300">{seg.start_sec.toFixed(2)}s – {seg.end_sec.toFixed(2)}s（{seg.duration_sec.toFixed(2)}s）</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] ${seg.has_vocals ? 'bg-fuchsia-500/20 text-fuchsia-200' : 'bg-slate-800 text-slate-300'}`}>
+                          {seg.has_vocals ? '🎤 人声段' : '🎵 纯音乐段'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        识别歌词：{seg.lyrics || '（纯音乐前奏/间奏/尾奏）'}
+                      </div>
+                    </div>
+                    <div className="text-right text-[11px] text-slate-400 shrink-0">
+                      {curShot ? `原 ${curShot.id}: ${curShot.target_duration_sec || curShot.duration_sec}s` : '（新增段）'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1">
+              <div>• <strong className="text-indigo-300">方案 A（直接校准时长并切片）</strong>：不改现有分镜提示词，只把推荐时长覆盖进现有分镜并重切 WAV（适合镜数一致、仅微调毫秒时；覆盖前会自动留存历史快照）。</div>
+              <div>• <strong className="text-fuchsia-300">方案 B（交给 Agent 按新切点重拆/合并）</strong>：把上述切点表和歌词提交到右侧修订队列，由 Agent 统筹合并或重拆分镜并同步对齐画面提示词（推荐在镜数不一致或已写完提示词时使用）。</div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={applyAudioPlanDirect}
+                className="px-3.5 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-xs font-medium text-indigo-100 cursor-pointer"
+              >
+                方案 A：直接校准现有分镜时长并切片
+              </button>
+              <button
+                type="button"
+                onClick={submitAudioPlanToAgent}
+                className="px-4 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-xs font-medium text-white cursor-pointer"
+              >
+                方案 B：生成修订意见交给 Agent 重拆/合并
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Blueprint & Prompt History Snapshot Modal (1-Click Rollback) */}
       {historyOpen && (
