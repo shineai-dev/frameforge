@@ -1,6 +1,6 @@
 # FrameForge 开发计划与演进路线（Development Plan & Roadmap）
 
-> 更新日期：2026-12-23 · 当前状态：**Phase 1（v1.0）全部完成并实战验收，准备进入 Phase 2 扩展阶段**
+> 更新日期：2026-12-27 · 当前状态：**Phase 1（v1.0）及 Phase 2 核心模块（2.1 / 2.2 / 2.3 / 2.6 / MV 音频驱动 / 多 Agent 门铃协作 / 分镜组一镜到底）已完成开发与自动化单测，待用户实战验收后逐项勾选**
 
 ---
 
@@ -15,6 +15,7 @@
 | **v1.0 精修｜零漂移拼接 & 可选 Whisper 自动打轴** | ✅ 已完成 | 修复硬切音频 `acrossfade` 累计漂移（实测 `0.000s` 误差）、新增 `bilingual / single / none` 三档可选 ASS 硬字幕与无字母版保留、接入可选本地离线 `faster-whisper` 毫秒级自动打轴、回归测试全绿。 |
 | **v1.1｜自包含可发布 Skill & 双云端驱动（`colab-cli` + 双 MCP）** | ✅ 已完成 | 唯一源码直落 `skills/frameforge-director/`（零构建支持 `npx skills add` + `.agents/skills.json` 本地自动发现）；新增 `colab_cli_driver.py`（排队抢卡 + 4 分钟心跳保活 + `colab usage` CU 核验）与 Gate 0 双驱动自动探测/交互选型；补充 GitHub Actions CI（测试 + Gitleaks）。 |
 | **Phase 2.1｜导演级强化蓝图、`recipes/` 配方与 `rea-video` 锁动作重制** | ✅ 已完成 | 强化 `storyboard.json`（`recipe`/`rhythm`/`moments`/`remake` + 逐镜 `camera`/`lighting`/`action_beats`/`sound_cues`/`continuity`/`representative`）并落地 2 套实战配方；打通 `h3_mode="video_drive"`（`LoadVideo→GetVideoComponents→ref_videos.ref_video_0`）与 `type=="output"` 严格过滤；新增 `video_remake.py`（4–9s 驱动切片 + `import-rea` 混合编译器）；升级 `postprocess.py` 支持 `setpts` 毫秒卡点、`source_audio` 原 BGM 混音、并排对比 `compare.mp4` 与 Release QA 质检。 |
+| **Phase 2.2–2.3 & 2.6｜代码动画/3D白模、多供应方TTS、连续剧项目与多Agent门铃** | 🧪 已开发待实战验收 | 落地 `code_engines.py`（HyperFrames / Three.js 3D 白模 / Blender 2D/3D / 矢量叠层）、`tts_engine.py`（Edge/Google Gemini/Google Cloud/OpenAI 兼容可配置 TTS）、`audio_guide` MV 对口型与重拍切镜、全量中英双语提示词与多角度角色设定卡、5-Tab 项目/作品双模式升格（第 1 集 vs 样片 Pilot）、`shot_groups[]` 分镜组母白模一键切片、以及独立 `frameforge-worker` MCP + 持久化门铃断点游标与零 token 后台哨兵 `doorbell_watch.py`。 |
 
 ---
 

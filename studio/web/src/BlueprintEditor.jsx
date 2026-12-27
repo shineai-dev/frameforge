@@ -44,6 +44,7 @@ export default function BlueprintEditor({
   onOpenRegen,
   onSliceAudioGuides,
   onAnalyzeAudio,
+  onSliceGroupPrevis,
   onSubmitZhPromptRevision,
   onOpenHistory,
 }) {
@@ -75,8 +76,24 @@ export default function BlueprintEditor({
   const scenes = draft.scenes || [];
   const propsList = draft.props || [];
   const bgmSegments = draft.bgm_segments || [];
+  const shotGroups = draft.shot_groups || [];
   const shots = draft.shots || [];
   const repGate = draft.render_options?.representative_gate !== false;
+
+  const addShotGroup = () => {
+    const idx = shotGroups.length + 1;
+    mutate((d) => {
+      d.shot_groups = d.shot_groups || [];
+      d.shot_groups.push({
+        id: `grp_${String(idx).padStart(2, '0')}`,
+        title: `一镜到底连续组 ${idx}`,
+        mode: 'continuous_oner',
+        previs_engine: 'threejs_previs',
+        previs_master_video: `groups/grp_${String(idx).padStart(2, '0')}/master_previs.mp4`,
+        auto_chain_continuity: true,
+      });
+    });
+  };
 
   const addScene = () => {
     const idx = scenes.length + 1;
@@ -423,7 +440,7 @@ export default function BlueprintEditor({
                     </td>
                     <td className="p-3 text-slate-100 font-medium">{s.title}</td>
                     <td className="p-3 whitespace-nowrap">{s.target_duration_sec || s.duration_sec}秒</td>
-                    <td className="p-3 text-slate-300 max-w-md">{s.dialogue || s.camera || s.prompt?.slice(0, 80) || '—'}</td>
+                    <td className="p-3 text-slate-300 max-w-md">{s.dialogue || s.camera_zh || s.camera || s.prompt_zh?.slice(0, 80) || s.prompt?.slice(0, 80) || '—'}</td>
                     <td className="p-3 text-right whitespace-nowrap">
                       <button
                         type="button"
@@ -1319,6 +1336,137 @@ export default function BlueprintEditor({
             </div>
           </section>
 
+          {/* [06.5] Shot Groups (Continuous Oner / Shared Master Previs) */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="06B"
+              tone="cyan"
+              title="分镜组管理（一镜到底 / 共享 3D 母白模）"
+              subtitle="把 20–60 秒一镜到底拆成多个 8–10 秒子分镜，共享同一条连续 3D 白模并一键切片锁连续（可选）"
+              className=""
+              actions={
+                <button
+                  type="button"
+                  onClick={addShotGroup}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/45 text-cyan-200 border border-cyan-500/40 text-xs cursor-pointer"
+                >
+                  + 新建分镜组
+                </button>
+              }
+            />
+            {shotGroups.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-800 px-4 py-3 text-xs text-slate-500">
+                当前未配置分镜组（所有分镜平铺独立）。如需制作 30 秒以上一镜到底并共享一条完整 3D 白模，可点击右上角「+ 新建分镜组」。
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {shotGroups.map((g, gIdx) => {
+                  const members = shots.filter((sh) => sh.group_id === g.id);
+                  const totalDur = members.reduce((acc, sh) => acc + Number(sh.target_duration_sec || sh.duration_sec || 0), 0);
+                  return (
+                    <div key={g.id || gIdx} className="rounded-2xl bg-[#131722] border border-cyan-500/35 p-4 space-y-3 text-xs">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                        <div className="md:col-span-2">
+                          <label className="block text-slate-400 mb-1">分镜组 ID</label>
+                          <input
+                            value={g.id || ''}
+                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].id = e.target.value; })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-cyan-300"
+                          />
+                        </div>
+                        <div className="md:col-span-4">
+                          <label className="block text-slate-400 mb-1">分镜组标题</label>
+                          <input
+                            value={g.title || ''}
+                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].title = e.target.value; })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                          />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="block text-slate-400 mb-1">组模式</label>
+                          <select
+                            value={g.mode || 'continuous_oner'}
+                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].mode = e.target.value; })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                          >
+                            <option value="continuous_oner">🎬 一镜到底连续组（无硬切）</option>
+                            <option value="scene_sequence">🎞️ 同场次连续序列</option>
+                          </select>
+                        </div>
+                        <div className="md:col-span-3 flex items-center justify-end gap-2">
+                          <span className="text-slate-400">{members.length} 子镜 · {totalDur.toFixed(1)}s</span>
+                          <button
+                            type="button"
+                            onClick={() => mutate((d) => { d.shot_groups.splice(gIdx, 1); })}
+                            className="px-2 py-1 rounded bg-rose-950/50 text-rose-300 border border-rose-500/30 cursor-pointer"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+                        <div className="md:col-span-6">
+                          <label className="block text-slate-400 mb-1">整组共享 3D 母白模路径（previs_master_video）</label>
+                          <input
+                            value={g.previs_master_video || ''}
+                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].previs_master_video = e.target.value; })}
+                            placeholder="如 groups/grp_01/master_previs.mp4"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                          />
+                        </div>
+                        <label className="md:col-span-3 inline-flex items-center gap-2 text-slate-300 pt-4 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={g.auto_chain_continuity !== false}
+                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].auto_chain_continuity = e.target.checked; })}
+                          />
+                          自动锁连续（prev_tail + 无硬切）
+                        </label>
+                        <div className="md:col-span-3 flex justify-end pt-4">
+                          {onSliceGroupPrevis && (
+                            <button
+                              type="button"
+                              disabled={!g.previs_master_video || members.length === 0}
+                              onClick={() => onSliceGroupPrevis(g.id, g.previs_master_video)}
+                              className="px-3 py-1.5 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-100 border border-cyan-500/40 font-medium cursor-pointer disabled:opacity-40"
+                            >
+                              ✂️ 一键切片母白模 ({members.length} 镜)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800/80">
+                        <span className="text-slate-400">归属子分镜（点击勾选/取消）：</span>
+                        {shots.map((sh, sIdx) => {
+                          const inGrp = sh.group_id === g.id;
+                          return (
+                            <button
+                              key={sh.id}
+                              type="button"
+                              onClick={() => mutate((d) => {
+                                if (d.shots[sIdx].group_id === g.id) delete d.shots[sIdx].group_id;
+                                else d.shots[sIdx].group_id = g.id;
+                              })}
+                              className={`px-2 py-0.5 rounded font-mono cursor-pointer border ${
+                                inGrp
+                                  ? 'bg-cyan-600/35 border-cyan-400 text-cyan-100'
+                                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {sh.id}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* [07] Director-Grade Detailed Shot Cards */}
           <section className="space-y-3">
             <SectionHeader
@@ -1363,6 +1511,11 @@ export default function BlueprintEditor({
                         <span className="font-mono text-xs px-2 py-0.5 rounded bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 shrink-0">
                           {s.id}
                         </span>
+                        {s.group_id && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-600/25 text-cyan-200 border border-cyan-500/40 font-mono shrink-0">
+                            🎬 {shotGroups.find((g) => g.id === s.group_id)?.title || s.group_id}
+                          </span>
+                        )}
                         {s.representative && (
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
                             ⭐ 先验代表镜
@@ -1387,9 +1540,9 @@ export default function BlueprintEditor({
 
                     {!isOpen && (
                       <div className="px-4 pb-3 text-xs text-slate-400 grid grid-cols-1 md:grid-cols-3 gap-2 border-t border-slate-800/60 pt-2">
-                        <div className="truncate"><strong className="text-slate-300">运镜：</strong>{s.camera || '—'}</div>
+                        <div className="truncate"><strong className="text-slate-300">运镜：</strong>{s.camera_zh || s.camera || '—'}</div>
                         <div className="truncate"><strong className="text-slate-300">台词：</strong>{s.dialogue || '（无对白）'}</div>
-                        <div className="truncate"><strong className="text-slate-300">收势/连贯：</strong>{beats.end || s.continuity || '—'}</div>
+                        <div className="truncate"><strong className="text-slate-300">收势/连贯：</strong>{s.action_beats_zh?.end || beats.end || s.continuity_zh || s.continuity || '—'}</div>
                       </div>
                     )}
 

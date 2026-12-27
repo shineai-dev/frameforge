@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import BilingualPromptField from './BilingualPromptField';
 import SectionHeader from './SectionHeader';
 
 export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showToast }) {
@@ -45,9 +46,9 @@ export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showTo
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-white">连续剧 / 项目中心（Series）</h1>
+          <h1 className="text-2xl font-bold text-white">项目库（多集工程）</h1>
           <p className="text-xs text-slate-400 mt-1">
-            管理全剧圣经、分集大纲（随时可改）、项目级共享资产库（角色/声纹/场景/道具）与剧情状态账本；单集可直接引用项目资产零重复定妆
+            管理全剧圣经、分集大纲（随时可改）、项目级共享资产库（角色/声纹/场景/道具）与剧情状态账本；支持从独立作品升格或样片孵化
           </p>
         </div>
         <button
@@ -55,15 +56,15 @@ export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showTo
           onClick={() => setCreateOpen(true)}
           className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium cursor-pointer"
         >
-          + 新建连续剧 / 导入长文本拆集
+          + 新建项目 / 导入长文本拆集
         </button>
       </div>
 
       {seriesList.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-800 p-14 text-center space-y-2 text-slate-400 text-sm">
-          <div>暂无连续剧项目。</div>
+          <div>暂无多集项目。</div>
           <div className="text-xs text-slate-500">
-            你可以点击右上角「新建连续剧」，或在任意单集作品顶部点击「📺 升级为连续剧（第 1 集）」一键把短视频升格为连载！
+            你可以点击右上角「+ 新建项目」，或在任意独立作品顶部点击「📺 升级为项目」（可选作为第 1 集或作为样片沿用资产）！
           </div>
         </div>
       ) : (
@@ -78,9 +79,14 @@ export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showTo
                 {s.cover ? (
                   <img src={s.cover} alt={s.title} className="w-full h-full object-contain" />
                 ) : (
-                  <span className="text-xs text-slate-600">暂无剧集封面</span>
+                  <span className="text-xs text-slate-600">暂无项目封面</span>
                 )}
-                <div className="absolute top-2.5 right-2.5 flex gap-1.5">
+                <div className="absolute top-2.5 right-2.5 flex gap-1.5 flex-wrap justify-end">
+                  {s.has_pilot && (
+                    <span className="px-2 py-0.5 text-[11px] rounded-full bg-cyan-600/90 text-white font-medium">
+                      🎞️ 含样片
+                    </span>
+                  )}
                   <span className="px-2 py-0.5 text-[11px] rounded-full bg-indigo-600/90 text-white font-medium">
                     共 {s.episode_count} 集（已成片 {s.done_episodes}）
                   </span>
@@ -316,7 +322,7 @@ export function SeriesDetailView({ seriesId, api, onBack, onOpenWork, showToast 
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <button type="button" onClick={onBack} className="text-xs text-indigo-400 hover:underline mb-1 cursor-pointer">
-            ← 返回连续剧列表
+            ← 返回项目列表
           </button>
           <h1 className="text-2xl font-bold text-white">{draft.title}</h1>
           <div className="text-xs text-slate-400 mt-1 flex items-center gap-3 flex-wrap">
@@ -390,12 +396,15 @@ export function SeriesDetailView({ seriesId, api, onBack, onOpenWork, showToast 
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-slate-400 mb-1">全剧冻结画风（去画师名、可观察描述）</label>
-                <textarea
+                <BilingualPromptField
+                  label="全剧冻结画风（去画师名、可观察描述）"
                   rows={2}
-                  value={draft.style_anchor?.description || ''}
-                  onChange={(e) => setDraft({ ...draft, style_anchor: { ...(draft.style_anchor || {}), description: e.target.value } })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100"
+                  enValue={draft.style_anchor?.description || ''}
+                  zhValue={draft.style_anchor?.description_zh || ''}
+                  onChangeEn={(val) => setDraft({ ...draft, style_anchor: { ...(draft.style_anchor || {}), description: val } })}
+                  onChangeZh={(val) => setDraft({ ...draft, style_anchor: { ...(draft.style_anchor || {}), description_zh: val } })}
+                  placeholderZh="全剧视觉画风中文描述（所有分集自动继承）"
+                  placeholderEn="Frozen series visual style anchor in English"
                 />
               </div>
             </div>

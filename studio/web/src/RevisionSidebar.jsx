@@ -265,7 +265,7 @@ export default function RevisionSidebar({
         ) : (
           <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-300 font-medium">本地离线修订（0 CU）</span>
+              <span className="text-slate-300 font-medium">本地审片与修订（0 CU · 门铃双向通知）</span>
               <button
                 type="button"
                 onClick={onOpenScriptRevise}
@@ -278,13 +278,21 @@ export default function RevisionSidebar({
                 {renderedShotCount > 0 ? '⚠️ 重写整片剧本' : '✏️ AI 修订剧本'}
               </button>
             </div>
-            {pendingItems.length > 0 && (
+            {pendingItems.length > 0 ? (
               <button
                 type="button"
                 onClick={() => onReviewAction('submit_round')}
                 className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
               >
-                🚀 提交第 {curRoundNum} 次修订 ({pendingItems.length} 项) 给 Agent
+                🚀 提交第 {curRoundNum} 次修订 ({pendingItems.length} 项) 并按铃唤醒导演
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onReviewAction('finish_review')}
+                className="w-full py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                ✅ 审定通过 · 按铃通知导演下一步
               </button>
             )}
           </div>

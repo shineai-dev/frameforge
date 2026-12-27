@@ -125,6 +125,7 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["work_id"],
             "properties": {
                 "work_id": {"type": "string"},
+                "group_id": {"type": "string", "description": "Optional Shot Group ID (e.g. grp_oner_01) to extract group metadata and all member shots."},
                 "shot_id": {"type": "string", "description": "Optional shot ID (e.g. shot_01) to extract detailed shot fields."},
             },
         },
@@ -226,10 +227,12 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
 
     if name == "worker_get_brief":
         wid = args["work_id"]
+        group_id = str(args.get("group_id") or "").strip()
         shot_id = str(args.get("shot_id") or "").strip()
         detail = _http_json(url, "GET", f"/api/works/{wid}")
         sb = detail.get("storyboard") or {}
         shots = sb.get("shots") or []
+        groups = sb.get("shot_groups") or []
         out: dict[str, Any] = {
             "work_id": wid,
             "work_dir": detail.get("work_dir", ""),
@@ -238,6 +241,7 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
             "resolution": sb.get("resolution") or {},
             "style": sb.get("style", ""),
             "style_anchor": sb.get("style_anchor") or {},
+            "shot_groups": groups,
             "cast": [
                 {
                     "id": c.get("id", ""),
@@ -257,12 +261,16 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
             ],
             "tasks": detail.get("tasks") or [],
         }
+        if group_id:
+            out["group"] = next((g for g in groups if g.get("id") == group_id), None)
+            out["group_shots"] = [s for s in shots if s.get("group_id") == group_id]
         if shot_id:
             out["shot"] = next((s for s in shots if s.get("id") == shot_id), None)
-        else:
+        elif not group_id:
             out["shots_summary"] = [
                 {
                     "id": s.get("id", ""),
+                    "group_id": s.get("group_id", ""),
                     "title": s.get("title", ""),
                     "duration_sec": s.get("duration_sec", 0),
                     "engine": s.get("engine", ""),

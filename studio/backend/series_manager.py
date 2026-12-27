@@ -194,6 +194,8 @@ def list_all_series() -> list[dict[str, Any]]:
         asset_ver = int(sd.get("asset_version") or 1)
         eps = [_summarize_episode_work(ep, asset_ver) for ep in (sd.get("episodes") or [])]
         assets = _series_assets_map(sub, sd)
+        pilot_wid = str(sd.get("pilot_work_id") or "").strip()
+        pilot_sum = _summarize_episode_work({"episode_number": 0, "title": "样片", "work_id": pilot_wid}, asset_ver) if pilot_wid else None
         cover = ""
         if assets["style_anchor_image"]:
             cover = f"/api/series/{sub.name}/files/{assets['style_anchor_image']}"
@@ -204,12 +206,16 @@ def list_all_series() -> list[dict[str, Any]]:
             cover = f"/api/series/{sub.name}/files/{first_img}"
         elif eps and eps[0].get("cover"):
             cover = eps[0]["cover"]
+        elif pilot_sum and pilot_sum.get("cover"):
+            cover = pilot_sum["cover"]
 
         items.append({
             "series_id": sub.name,
             "title": sd.get("title") or sub.name,
             "logline": sd.get("logline") or "",
             "worldview": sd.get("worldview") or "",
+            "pilot_work_id": pilot_wid,
+            "has_pilot": bool(pilot_wid),
             "episode_count": len(eps),
             "done_episodes": sum(1 for e in eps if e["has_final"]),
             "cast_count": len(sd.get("cast") or []),

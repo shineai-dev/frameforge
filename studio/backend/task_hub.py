@@ -544,9 +544,10 @@ def create_task(work_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         task: dict[str, Any] = {
             "id": tid,
             "work_id": work_id,
+            "group_id": str(payload.get("group_id") or "").strip(),
             "shot_id": str(payload.get("shot_id") or "").strip(),
             "kind": kind,
-            "title": str(payload.get("title") or f"{kind} ({payload.get('shot_id') or 'work'})").strip(),
+            "title": str(payload.get("title") or f"{kind} ({payload.get('group_id') or payload.get('shot_id') or 'work'})").strip(),
             "brief": str(payload.get("brief") or "").strip(),
             "acceptance_criteria": str(payload.get("acceptance_criteria") or "").strip(),
             "status": "open",

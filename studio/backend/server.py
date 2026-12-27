@@ -193,6 +193,9 @@ def summarize_work(wdir: Path) -> dict[str, Any] | None:
     return {
         "work_id": wdir.name,
         "title": sb.get("title", wdir.name),
+        "series_id": sb.get("series_id") or "",
+        "episode_number": sb.get("episode_number"),
+        "episode_role": sb.get("episode_role") or ("pilot" if sb.get("series_id") and int(sb.get("episode_number") or 0) == 0 else ""),
         "recipe": sb.get("recipe", "custom"),
         "logline": sb.get("logline", ""),
         "resolution": sb.get("resolution", {}),
@@ -1025,6 +1028,68 @@ class StudioHandler(BaseHTTPRequestHandler):
                 res = merge_series_episodes(sid)
                 BUS.publish("series_updated", {"series_id": sid, "merged": True})
                 self._send_json(res)
+                return
+
+            m_grp_slice = re.match(r"^/api/works/([^/]+)/groups/([^/]+)/slice-previs$", path)
+            if m_grp_slice:
+                wid, gid = m_grp_slice.group(1), m_grp_slice.group(2)
+                wdir = get_work_dir(wid)
+                sb = _read_json(wdir / "storyboard.json")
+                if not isinstance(sb, dict):
+                    self._send_json({"error": "Work not found"}, 404)
+                    return
+                grp = next((g for g in (sb.get("shot_groups") or []) if g.get("id") == gid), None)
+                if not grp:
+                    self._send_json({"error": f"Shot group not found: {gid}"}, 404)
+                    return
+                master_rel = str(body.get("previs_master_video") or grp.get("previs_master_video") or "").strip()
+                if not master_rel:
+                    self._send_json({"error": "previs_master_video is required on this shot group"}, 400)
+                    return
+                master_p = Path(master_rel) if Path(master_rel).is_absolute() else (wdir / master_rel)
+                if not master_p.is_file():
+                    self._send_json({"error": f"Master previs video not found: {master_p}"}, 404)
+                    return
+                members = [s for s in (sb.get("shots") or []) if s.get("group_id") == gid]
+                if not members:
+                    self._send_json({"error": f"No shots assigned to group {gid}"}, 400)
+                    return
+                _save_storyboard_snapshot(wdir, reason=f"before_slice_group_{gid}")
+                auto_chain = grp.get("auto_chain_continuity", True)
+                cursor_sec = 0.0
+                sliced = []
+                for idx_m, s in enumerate(members):
+                    dur = max(0.5, float(s.get("duration_sec") or 5.0))
+                    out_rel = f"shots/{s['id']}/drive.mp4"
+                    out_p = wdir / out_rel
+                    out_p.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y",
+                            "-ss", f"{cursor_sec:.3f}",
+                            "-t", f"{dur:.3f}",
+                            "-i", str(master_p),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                            "-pix_fmt", "yuv420p", "-an",
+                            str(out_p),
+                        ],
+                        check=True,
+                        capture_output=True,
+                    )
+                    s["drive_video"] = out_rel
+                    s["h3_mode"] = "video_drive"
+                    if auto_chain:
+                        if idx_m > 0:
+                            s["keyframe_start_mode"] = "prev_tail"
+                        if idx_m < len(members) - 1:
+                            s["transition_out"] = "continue"
+                    sliced.append({"shot_id": s["id"], "start_sec": round(cursor_sec, 3), "duration_sec": dur, "drive_video": out_rel})
+                    cursor_sec += dur
+                grp["previs_master_video"] = master_rel
+                _write_json(wdir / "storyboard.json", sb)
+                (wdir / "VIDEO.md").write_text(render_video_md(sb), encoding="utf-8")
+                BUS.publish("storyboard_updated", {"work_id": wid, "group_id": gid})
+                self._send_json({"ok": True, "group_id": gid, "sliced": sliced, "storyboard": sb})
                 return
 
             m_prom = re.match(r"^/api/works/([^/]+)/promote-to-series$", path)

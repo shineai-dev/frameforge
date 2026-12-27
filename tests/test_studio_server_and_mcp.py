@@ -630,6 +630,50 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         )
                         self.assertEqual(ep1["episode_number"], 1)
                         self.assertEqual(ep1["inherited_cast"], 1)
+
+                        # 9. Verify summarize_work returns series_id & episode_role, and Shot Groups slice-previs slices master video & locks continuity
+                        w_list = director_mcp.handle_tool_call("studio_list_works", {}, base_url=base_url)["works"]
+                        relay_sum = next(w for w in w_list if w["work_id"] == "relay-demo")
+                        self.assertEqual(relay_sum["series_id"], "pilot-proj")
+                        self.assertEqual(relay_sum["episode_role"], "pilot")
+
+                        grp_wdir = Path(ep1["work_dir"]) if ep1.get("work_dir") else Path(director_mcp.handle_tool_call("studio_get_work", {"work_id": ep1["work_id"]}, base_url=base_url)["work_dir"])
+                        (grp_wdir / "groups" / "grp_01").mkdir(parents=True, exist_ok=True)
+                        master_mp4 = grp_wdir / "groups" / "grp_01" / "master_previs.mp4"
+                        subprocess.run(
+                            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=gray:s=320x180:d=4.0", "-pix_fmt", "yuv420p", str(master_mp4)],
+                            check=True, capture_output=True,
+                        )
+                        ep1_sb = director_mcp.handle_tool_call("studio_get_work", {"work_id": ep1["work_id"]}, base_url=base_url)["storyboard"]
+                        ep1_sb["shot_groups"] = [{
+                            "id": "grp_01",
+                            "title": "一镜到底测试组",
+                            "mode": "continuous_oner",
+                            "previs_master_video": "groups/grp_01/master_previs.mp4",
+                            "auto_chain_continuity": True,
+                        }]
+                        ep1_sb["shots"] = [
+                            {"id": "shot_01", "group_id": "grp_01", "duration_sec": 2, "video_provider": "colab_h3", "h3_mode": "ref2va", "prompt": "s1"},
+                            {"id": "shot_02", "group_id": "grp_01", "duration_sec": 2, "video_provider": "colab_h3", "h3_mode": "ref2va", "prompt": "s2"},
+                        ]
+                        director_mcp.handle_tool_call("studio_update_storyboard", {"work_id": ep1["work_id"], "storyboard": ep1_sb}, base_url=base_url)
+
+                        req_sl = urllib.request.Request(
+                            f"{base_url}/api/works/{ep1['work_id']}/groups/grp_01/slice-previs",
+                            data=b"{}",
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_sl, timeout=15) as resp:
+                            sl_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(sl_res["ok"])
+                            self.assertEqual(len(sl_res["sliced"]), 2)
+                            shots_after = sl_res["storyboard"]["shots"]
+                            self.assertEqual(shots_after[0]["h3_mode"], "video_drive")
+                            self.assertEqual(shots_after[0]["transition_out"], "continue")
+                            self.assertEqual(shots_after[1]["keyframe_start_mode"], "prev_tail")
+                            self.assertTrue((grp_wdir / "shots" / "shot_01" / "drive.mp4").is_file())
+                            self.assertTrue((grp_wdir / "shots" / "shot_02" / "drive.mp4").is_file())
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()

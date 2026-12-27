@@ -296,6 +296,7 @@ TOOLS: list[dict[str, Any]] = [
                 "kind": {"type": "string", "enum": ["threejs_previs", "blender_3d"], "description": "White-model previs task kind (currently supported: threejs_previs, blender_3d)."},
                 "brief": {"type": "string", "description": "Clear instructions & output path requirements for the specialist agent."},
                 "title": {"type": "string"},
+                "group_id": {"type": "string", "description": "Optional Shot Group ID (e.g. grp_oner_01) to dispatch a whole continuous multi-shot white-model previs as one task."},
                 "shot_id": {"type": "string"},
                 "acceptance_criteria": {"type": "string"},
             },
@@ -500,7 +501,7 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         return res
     if name == "studio_create_task":
         wid = args["work_id"]
-        payload = {k: args[k] for k in ("kind", "title", "shot_id", "brief", "acceptance_criteria") if k in args}
+        payload = {k: args[k] for k in ("kind", "title", "group_id", "shot_id", "brief", "acceptance_criteria") if k in args}
         res = _http_json(url, "POST", f"/api/works/{wid}/tasks", payload)
         res["studio_url"] = _deep_link(url, wid, "progress")
         return res

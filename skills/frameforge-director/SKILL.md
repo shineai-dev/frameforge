@@ -148,6 +148,9 @@ Every one of the 5 media layers supports the same 3 tiers — **Local source** /
 
 ## Gate 2B: Shot Keyframes & Continuity Review (0 CU)
 
+- **Multi-Shot Continuous Groups (`shot_groups[]` — Long-Take / Oner Previs)**:
+  - For a 20–60s continuous one-take split into multiple 8–10s sub-shots, define an optional `shot_groups[]` entry (`id`, `title`, `mode: "continuous_oner"`, `previs_master_video: "groups/<gid>/master_previs.mp4"`, `auto_chain_continuity: true`) and assign `group_id` on each member shot.
+  - Dispatch the entire 30s white-model previs as ONE task (`studio_create_task(work_id, kind="threejs_previs", group_id=...)`), then slice the master previs video into per-shot `drive.mp4` clips & lock continuity (`prev_tail` + `transition_out="continue"`) in one click via Studio or `POST /api/works/<wid>/groups/<gid>/slice-previs`.
 - **Three Shot-Continuity & Keyframe Patterns (Pick per shot as needed)**:
   1. **Independent First + Last Frame (`fl2va` or `ref2va` + `keyframe_end_mode: "ai_generate"`)**: Only for standalone shots or full scene-change transitions that need a custom closing frame — generate BOTH `shots/<sid>/keyframe_start.jpg` and `shots/<sid>/keyframe_end.jpg`.
   2. **Runtime Tail-Frame Extend (`h3_mode: "motion_extend"`, `keyframe_start_mode: "prev_tail"`)**: For strongly continuous same-scene shots, do **NOT** pre-draw `keyframe_start` for the next shot — `official_proxy_runner.py` automatically extracts the previous shot's actual last video frame at runtime and feeds it as the next shot's opening frame.

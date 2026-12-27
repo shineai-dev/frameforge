@@ -32,6 +32,7 @@ VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "agent_audio", "local_f
 VALID_TRANSITIONS = {"cut", "continue", "dissolve", "crossfade", "fade_black", "flash_white", "l_cut"}
 VALID_AUDIO_GUIDE_MODES = {"none", "slice_vocals", "slice_source_audio", "local_file"}
 VALID_AUDIO_GUIDE_INTENTS = {"none", "lip_sync", "beat_sync"}
+VALID_GROUP_MODES = {"continuous_oner", "scene_sequence"}
 
 BLOCK_RE = re.compile(
     r"```json\s+frameforge-storyboard\s*\r?\n(.*?)\r?\n```",
@@ -98,6 +99,19 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
         errors.append("shots must be a non-empty list")
         return errors
 
+    group_ids: set[str] = set()
+    for g_idx, g in enumerate(data.get("shot_groups") or []):
+        gid = g.get("id")
+        if not isinstance(gid, str) or not gid.strip():
+            errors.append(f"shot_groups[{g_idx}]: id is required")
+            continue
+        if gid in group_ids:
+            errors.append(f"Duplicate shot_group id: {gid}")
+        group_ids.add(gid)
+        gmode = g.get("mode", "continuous_oner")
+        if gmode not in VALID_GROUP_MODES:
+            errors.append(f"shot_groups[{gid}]: invalid mode {gmode!r}")
+
     shot_ids: set[str] = set()
     for idx, s in enumerate(shots):
         sid = s.get("id", "")
@@ -148,6 +162,13 @@ def validate_storyboard(data: dict[str, Any]) -> list[str]:
                 errors.append(f"{sid}: scene_ref must be a single scene id string (1 scene per shot)")
             elif scene_ids and sc_ref not in scene_ids:
                 errors.append(f"{sid}: unknown scene_ref {sc_ref!r}")
+
+        g_ref = s.get("group_id")
+        if g_ref:
+            if not isinstance(g_ref, str):
+                errors.append(f"{sid}: group_id must be a string")
+            elif group_ids and g_ref not in group_ids:
+                errors.append(f"{sid}: unknown group_id {g_ref!r}")
 
         for pref in s.get("prop_refs", []) or []:
             if prop_ids and pref not in prop_ids:

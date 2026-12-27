@@ -546,6 +546,8 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
   const [promoteMode, setPromoteMode] = useState('episode_1');
   const [promoteTitle, setPromoteTitle] = useState('');
   const [promoting, setPromoting] = useState(false);
+  const [rejectingTaskId, setRejectingTaskId] = useState('');
+  const [rejectFeedback, setRejectFeedback] = useState('');
   const lastServerSbSigRef = useRef('');
   const lastWorkIdRef = useRef('');
 
@@ -840,26 +842,37 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
     }
   };
 
-  const reviewAgentTask = async (taskId, decision) => {
-    let feedback = '';
-    if (decision === 'request_changes') {
-      const typed = window.prompt('请输入打回修改意见（提交后将立即按门铃唤醒专职子 Agent 返工）：', '');
-      if (typed === null) return;
-      feedback = typed.trim();
-      if (!feedback) {
-        showToast('请填写具体修改意见后再打回');
-        return;
-      }
+  const reviewAgentTask = async (taskId, decision, inlineFeedback = '') => {
+    const feedback = decision === 'request_changes' ? (inlineFeedback || '').trim() : '';
+    if (decision === 'request_changes' && !feedback) {
+      showToast('请先填写具体打回修改意见');
+      return;
     }
     try {
       await api(`/api/works/${encodeURIComponent(wid)}/tasks/${encodeURIComponent(taskId)}/review`, {
         method: 'POST',
         body: JSON.stringify({ decision, feedback }),
       });
+      setRejectingTaskId('');
+      setRejectFeedback('');
       showToast(decision === 'approve' ? '已验收通过该子 Agent 工单' : '已打回修改并按响门铃唤醒子 Agent');
       onReload();
     } catch (err) {
       showToast(`工单审阅操作失败：${err.message}`);
+    }
+  };
+
+  const triggerSliceGroupPrevis = async (groupId, previsMasterVideo) => {
+    try {
+      showToast(`正在按子分镜时长切片分镜组 ${groupId} 母白模…`);
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/groups/${encodeURIComponent(groupId)}/slice-previs`, {
+        method: 'POST',
+        body: JSON.stringify({ previs_master_video: previsMasterVideo }),
+      });
+      showToast(`已切分 ${(res.sliced || []).length} 个子分镜白模驱动片段并锁定连续衔接！`);
+      onReload();
+    } catch (err) {
+      showToast(`分镜组切片失败：${err.message}`);
     }
   };
 
@@ -1071,7 +1084,7 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
               onClick={() => onOpenSeries?.(detail.series_sync.series_id)}
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
             >
-              进入连续剧中心 →
+              进入所属项目 →
             </button>
           </div>
         </div>
@@ -1140,7 +1153,12 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
       )}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <button onClick={onBack} className="text-xs text-indigo-400 hover:text-indigo-300 mb-1 cursor-pointer">← 返回项目库</button>
+          <button
+            onClick={() => (detail.series_sync?.series_id ? onOpenSeries?.(detail.series_sync.series_id) : onBack())}
+            className="text-xs text-indigo-400 hover:text-indigo-300 mb-1 cursor-pointer"
+          >
+            {detail.series_sync?.series_id ? '← 返回所属项目' : '← 返回作品库'}
+          </button>
           <h1 className="text-2xl font-bold text-white">{sb.title}</h1>
           <div className="text-xs text-slate-400 mt-1 flex flex-wrap gap-3">
             <span>规格：{formatResolutionLabel(sb.resolution)}</span>
@@ -1293,6 +1311,7 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
               onOpenRegen={openRegenFor}
               onSliceAudioGuides={triggerSliceAudioGuides}
               onAnalyzeAudio={triggerAnalyzeAudio}
+              onSliceGroupPrevis={triggerSliceGroupPrevis}
               onSubmitZhPromptRevision={submitZhPromptRevision}
               onOpenHistory={openHistoryModal}
             />
@@ -1832,7 +1851,7 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => reviewAgentTask(t.id, 'request_changes')}
+                                  onClick={() => { setRejectingTaskId(t.id); setRejectFeedback(''); }}
                                   className="px-2.5 py-1 rounded-lg bg-rose-600/25 hover:bg-rose-600/45 text-rose-100 border border-rose-500/40 text-xs cursor-pointer"
                                 >
                                   🔁 打回修改
@@ -1840,6 +1859,30 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
                               </div>
                             )}
                           </div>
+                          {rejectingTaskId === t.id && (
+                            <div className="rounded-lg bg-rose-950/35 border border-rose-500/40 p-2.5 flex items-center gap-2 flex-wrap">
+                              <input
+                                value={rejectFeedback}
+                                onChange={(e) => setRejectFeedback(e.target.value)}
+                                placeholder="填写具体打回意见（提交后瞬间按响子 Agent 门铃返工）…"
+                                className="flex-1 min-w-[200px] bg-slate-950 border border-rose-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => reviewAgentTask(t.id, 'request_changes', rejectFeedback)}
+                                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium cursor-pointer"
+                              >
+                                确认打回并按铃
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => { setRejectingTaskId(''); setRejectFeedback(''); }}
+                                className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs cursor-pointer"
+                              >
+                                取消
+                              </button>
+                            </div>
+                          )}
                           {t.brief && <div className="text-xs text-slate-400">{t.brief}</div>}
                           {t.latest_summary && (
                             <div className="text-xs text-slate-200 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5">
