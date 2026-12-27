@@ -1972,6 +1972,16 @@ export default function BlueprintEditor({
                                   placeholder={s.video_provider === 'blender_3d' ? `shots/${s.id}/scene.py` : `shots/${s.id}/scene.html`}
                                   className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-slate-200"
                                 />
+                                {s.video_provider === 'hyperframes' && (
+                                  <select
+                                    value={s.hyperframes_mode || '2d_motion'}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].hyperframes_mode = e.target.value; })}
+                                    className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100"
+                                  >
+                                    <option value="2d_motion">HTML / CSS / GSAP 2D 动效与排版</option>
+                                    <option value="threejs_previs">Three.js 3D 白模预演（免装 Blender，可转 video_drive）</option>
+                                  </select>
+                                )}
                                 {s.video_provider === 'blender_3d' && (
                                   <select
                                     value={s.blender_mode || '3d'}

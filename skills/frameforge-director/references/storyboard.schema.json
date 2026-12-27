@@ -431,6 +431,12 @@
             "enum": ["3d", "2d_grease_pencil", "previs"],
             "default": "3d",
             "description": "Blender script template mode: 3d procedural, 2d_grease_pencil 2D animation, or previs white-model."
+          },
+          "hyperframes_mode": {
+            "type": "string",
+            "enum": ["2d_motion", "threejs_previs"],
+            "default": "2d_motion",
+            "description": "HyperFrames HTML template mode: 2d_motion (HTML/CSS/SVG/GSAP) or threejs_previs (zero-Blender Three.js 3D white-model previs)."
           }
         }
       }

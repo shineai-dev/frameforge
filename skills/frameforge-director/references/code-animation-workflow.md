@@ -11,8 +11,9 @@ python <SKILL_DIR>/scripts/code_engines.py probe
 
 ## 2. Three Code-Driven Engines (0 CU)
 
-### A. HyperFrames (`video_provider: "hyperframes"`) — Exact Text, UI, Charts, Formulas
+### A. HyperFrames (`video_provider: "hyperframes"`) — Exact Text, UI, Charts, Formulas & Three.js 3D White-Model Previs
 - Author a deterministic HTML/CSS/SVG/GSAP/Three.js scene at `works/<id>/shots/<sid>/scene.html` (set `shots[].code_script` if using a custom path).
+- **Zero-Blender Three.js 3D White-Model Previs**: Set `hyperframes_mode: "threejs_previs"` (or run `code_engines.py scaffold-threejs-previs --out works/<id>/shots/<sid>/scene.html`) to generate a browser-rendered 3D clay/white-model long-take previs without installing Blender, then slice via `video_remake.py slice-drive` for MiniMax-H3 `video_drive`!
 - Implement `window.__ffSetTime(t)` (where `t` is seconds from `0.0` to `duration_sec`) so frame-by-frame capture is 100% deterministic at exact `fps` (never rely on wall-clock `requestAnimationFrame` alone).
 - Runner automatically uses `hyperframes` CLI → Playwright deterministic capture → FFmpeg fallback.
 

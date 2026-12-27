@@ -313,20 +313,109 @@ def scaffold_hyperframes_html(out_path: Path, shot: dict[str, Any], res: dict[st
     return out_path
 
 
+def scaffold_threejs_previs_html(out_path: Path, shot: dict[str, Any], res: dict[str, Any]) -> Path:
+    """Create a deterministic Three.js 3D white-model previs scene (zero Blender install required)."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    w, h = int(res.get("width", 1280)), int(res.get("height", 720))
+    dur = float(shot.get("target_duration_sec") or shot.get("duration_sec", 5.0))
+    brief = (shot.get("prompt_zh") or shot.get("prompt") or shot.get("title") or "").replace("<", "&lt;")[:140]
+    html = f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {{ margin: 0; padding: 0; width: {w}px; height: {h}px; overflow: hidden; background: #1e222a; }}
+  canvas {{ display: block; width: {w}px; height: {h}px; }}
+</style>
+</head>
+<body>
+<!-- FrameForge Three.js 3D White-Model Previs: {brief} -->
+<script type="module">
+  import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
+
+  const W = {w}, H = {h}, DUR = {dur:.3f};
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x232730);
+  scene.fog = new THREE.Fog(0x232730, 12, 36);
+
+  const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
+  const renderer = new THREE.WebGLRenderer({{ antialias: true, preserveDrawingBuffer: true }});
+  renderer.setSize(W, H, false);
+  renderer.shadowMap.enabled = true;
+  document.body.appendChild(renderer.domElement);
+
+  const clayMat = new THREE.MeshStandardMaterial({{ color: 0xd8dce3, roughness: 0.85, metalness: 0.05 }});
+  const actorMat = new THREE.MeshStandardMaterial({{ color: 0xf1f5f9, roughness: 0.7 }});
+  const accentMat = new THREE.MeshStandardMaterial({{ color: 0x94a3b8, roughness: 0.8 }});
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.9));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+  dirLight.position.set(6, 10, 6);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+
+  // Ground plane & perspective grid
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({{ color: 0x303642, roughness: 0.95 }}));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  scene.add(new THREE.GridHelper(30, 30, 0x64748b, 0x3f4756));
+
+  // Architectural white-box reference pillars / doorway
+  for (const x of [-3.5, 3.5]) {{
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.6, 0.8), accentMat);
+    pillar.position.set(x, 1.8, -2.5);
+    pillar.castShadow = true;
+    scene.add(pillar);
+  }}
+
+  // Hero white-model humanoid blockout (torso + head)
+  const actor = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.85, 8, 16), actorMat);
+  torso.position.y = 0.95;
+  torso.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), clayMat);
+  head.position.y = 1.65;
+  head.castShadow = true;
+  actor.add(torso, head);
+  scene.add(actor);
+
+  window.__ffSetTime = function(t) {{
+    const u = Math.min(1, Math.max(0, t / Math.max(0.1, DUR)));
+    // Smooth hero walk + orbiting push-in camera
+    actor.position.set(0, 0, -2.0 + u * 3.0);
+    const angle = -0.35 + u * 0.7;
+    const radius = 6.2 - u * 2.2;
+    camera.position.set(Math.sin(angle) * radius, 2.2 - u * 0.35, actor.position.z + Math.cos(angle) * radius);
+    camera.lookAt(actor.position.x, 1.35, actor.position.z);
+    renderer.render(scene, camera);
+  }};
+  window.__ffSetTime(0);
+</script>
+</body>
+</html>
+"""
+    out_path.write_text(html, encoding="utf-8")
+    return out_path
+
+
 def render_hyperframes_shot(
     work_dir: Path,
     shot: dict[str, Any],
     res: dict[str, Any],
     out_mp4: Path,
 ) -> dict[str, Any]:
-    """Render a hyperframes HTML/CSS/JS shot deterministically (CLI -> Playwright -> FFmpeg fallback)."""
+    """Render a hyperframes HTML/CSS/JS/Three.js shot deterministically (CLI -> Playwright -> FFmpeg fallback)."""
     sid = shot["id"]
     w, h, fps = int(res.get("width", 1280)), int(res.get("height", 720)), int(res.get("fps", 24))
     dur = float(shot.get("target_duration_sec") or shot.get("duration_sec", 5.0))
     html_rel = shot.get("code_script") or f"shots/{sid}/scene.html"
     html_path = Path(html_rel) if Path(html_rel).is_absolute() else (work_dir / html_rel)
     if not html_path.is_file():
-        scaffold_hyperframes_html(html_path, shot, res)
+        if shot.get("hyperframes_mode") == "threejs_previs":
+            scaffold_threejs_previs_html(html_path, shot, res)
+        else:
+            scaffold_hyperframes_html(html_path, shot, res)
 
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     hf_cli = shutil.which("hyperframes")
@@ -620,6 +709,13 @@ def main() -> int:
     p_bl.add_argument("--mode", choices=["3d", "2d_grease_pencil", "previs"], default="3d")
     p_bl.add_argument("--prompt", default="")
 
+    p_3j = sub.add_parser("scaffold-threejs-previs", help="Generate a starter Three.js 3D white-model previs HTML scene (no Blender needed)")
+    p_3j.add_argument("--out", required=True)
+    p_3j.add_argument("--width", type=int, default=1280)
+    p_3j.add_argument("--height", type=int, default=720)
+    p_3j.add_argument("--duration", type=float, default=6.0)
+    p_3j.add_argument("--prompt", default="")
+
     p_rw = sub.add_parser("render-work", help="Render all local/code shots and overlays in a FrameForge work")
     p_rw.add_argument("--work", required=True)
     p_rw.add_argument("--only", nargs="*", default=None)
@@ -631,6 +727,14 @@ def main() -> int:
     if args.cmd == "scaffold-blender":
         p = scaffold_blender_script(Path(args.out), mode=args.mode, prompt=args.prompt)
         print(f"[OK] Scaffolded Blender ({args.mode}) script -> {p}")
+        return 0
+    if args.cmd == "scaffold-threejs-previs":
+        p = scaffold_threejs_previs_html(
+            Path(args.out),
+            {"duration_sec": args.duration, "prompt": args.prompt},
+            {"width": args.width, "height": args.height},
+        )
+        print(f"[OK] Scaffolded Three.js 3D white-model previs -> {p}")
         return 0
     if args.cmd == "render-work":
         render_work_local_shots(Path(args.work), only_shots=args.only)

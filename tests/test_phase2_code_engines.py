@@ -27,10 +27,14 @@ class TestPhase2CodeEngines(unittest.TestCase):
             p3d = ce.scaffold_blender_script(tdir / "s3d.py", mode="3d", prompt="Rotating hero cube")
             p2d = ce.scaffold_blender_script(tdir / "s2d.py", mode="2d_grease_pencil")
             pprev = ce.scaffold_blender_script(tdir / "sprev.py", mode="previs")
+            p3js = ce.scaffold_threejs_previs_html(tdir / "previs.html", {"duration_sec": 6, "prompt": "Walk"}, {"width": 1280, "height": 720})
 
             self.assertIn("bpy.ops.render.render(animation=True)", p3d.read_text(encoding="utf-8"))
             self.assertIn("grease_pencils", p2d.read_text(encoding="utf-8"))
             self.assertIn("BLENDER_WORKBENCH", pprev.read_text(encoding="utf-8"))
+            t3js = p3js.read_text(encoding="utf-8")
+            self.assertIn("THREE.PerspectiveCamera", t3js)
+            self.assertIn("window.__ffSetTime", t3js)
 
     def test_render_hyperframes_and_vector_overlays_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
