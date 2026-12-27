@@ -212,7 +212,7 @@ export function SeriesDetailView({ seriesId, api, onBack, onOpenWork, showToast 
     return <div className="text-center py-20 text-slate-400 text-sm">正在加载连续剧项目…</div>;
   }
 
-  const { episodes = [], assets = {} } = detail;
+  const { episodes = [], assets = {}, pilot = null } = detail;
   const playableEps = episodes.filter((e) => e.has_final && e.final_url);
 
   const saveSeries = async () => {
@@ -401,6 +401,32 @@ export function SeriesDetailView({ seriesId, api, onBack, onOpenWork, showToast 
             </div>
           </section>
 
+          {pilot && pilot.work_id && (
+            <section className="rounded-2xl bg-cyan-950/25 border border-cyan-500/35 p-4 flex items-center justify-between gap-4 flex-wrap text-xs">
+              <div className="flex items-center gap-3">
+                {pilot.cover && (
+                  <img src={pilot.cover} alt="pilot" className="w-20 h-12 rounded-lg object-cover border border-slate-700 bg-black" />
+                )}
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-semibold">🎞️ 项目样片（Pilot）</span>
+                    <strong className="text-slate-100 text-sm">{pilot.title || pilot.work_id}</strong>
+                  </div>
+                  <div className="text-slate-400 mt-1">
+                    本项目已沿用此样片的角色定妆、声纹、场景、道具与画风锚点（{pilot.done_shots || 0}/{pilot.shot_count || 0} 镜）· 正片集数独立从第 1 集起算
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenWork(pilot.work_id)}
+                className="px-3 py-1.5 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-100 border border-cyan-500/40 font-medium cursor-pointer"
+              >
+                打开样片参考 →
+              </button>
+            </section>
+          )}
+
           <section className="space-y-3">
             <SectionHeader
               badge="02"
@@ -413,6 +439,11 @@ export function SeriesDetailView({ seriesId, api, onBack, onOpenWork, showToast 
                 </button>
               }
             />
+            {(draft.episodes || []).length === 0 && (
+              <div className="rounded-2xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-400">
+                正片分集尚未开拍。点击右上角「+ 续拍下一集（自动继承资产）」即可直接沿用样片资产从 <strong>EP 01</strong> 正式开始！
+              </div>
+            )}
             <div className="space-y-3">
               {(draft.episodes || []).map((ep, idx) => {
                 const live = episodes.find((x) => Number(x.episode_number) === Number(ep.episode_number)) || {};

@@ -1030,8 +1030,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             m_prom = re.match(r"^/api/works/([^/]+)/promote-to-series$", path)
             if m_prom:
                 wid = m_prom.group(1)
-                detail = promote_work_to_series(wid, series_id=body.get("series_id"), title=body.get("title"))
-                BUS.publish("series_updated", {"series_id": detail["series_id"], "promoted_from": wid})
+                detail = promote_work_to_series(
+                    wid,
+                    series_id=body.get("series_id"),
+                    title=body.get("title"),
+                    mode=str(body.get("mode") or "episode_1"),
+                )
+                BUS.publish("series_updated", {"series_id": detail["series_id"], "promoted_from": wid, "mode": body.get("mode") or "episode_1"})
                 BUS.publish("storyboard_updated", {"work_id": wid})
                 self._send_json(detail, 201)
                 return

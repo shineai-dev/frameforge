@@ -606,6 +606,30 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         (w_cast / "lineup.jpg").write_bytes(b"fake-lineup")
                         det = director_mcp.handle_tool_call("studio_get_work", {"work_id": "relay-demo"}, base_url=base_url)
                         self.assertEqual(det["assets"]["cast_lineup_image"], "cast/lineup.jpg")
+
+                        # 8. Verify promote-to-series mode="pilot": extracts assets, sets pilot_work_id, formal episodes start at EP 1
+                        pilot_sb = det["storyboard"]
+                        pilot_sb["cast"] = [{"id": "hero", "name": "主角", "image_path": "cast/hero.jpg"}]
+                        (w_cast / "hero.jpg").write_bytes(b"pilot-hero")
+                        director_mcp.handle_tool_call("studio_update_storyboard", {"work_id": "relay-demo", "storyboard": pilot_sb}, base_url=base_url)
+
+                        prom_pilot = director_mcp.handle_tool_call(
+                            "studio_promote_work_to_series",
+                            {"work_id": "relay-demo", "series_id": "pilot-proj", "title": "样片孵化项目", "mode": "pilot"},
+                            base_url=base_url,
+                        )
+                        self.assertEqual(prom_pilot["series"]["pilot_work_id"], "relay-demo")
+                        self.assertEqual(prom_pilot["episodes"], [])
+                        self.assertEqual(prom_pilot["pilot"]["work_id"], "relay-demo")
+                        self.assertEqual(len(prom_pilot["series"]["cast"]), 1)
+
+                        ep1 = director_mcp.handle_tool_call(
+                            "studio_create_next_episode",
+                            {"series_id": "pilot-proj", "title": "正片第一集"},
+                            base_url=base_url,
+                        )
+                        self.assertEqual(ep1["episode_number"], 1)
+                        self.assertEqual(ep1["inherited_cast"], 1)
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()

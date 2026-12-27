@@ -232,12 +232,19 @@ def get_series_detail(series_id: str) -> dict[str, Any] | None:
     ledger = _read_json(sdir / "ledger.json") or _default_ledger()
     asset_ver = int(sd.get("asset_version") or 1)
     episodes = [_summarize_episode_work(ep, asset_ver) for ep in (sd.get("episodes") or [])]
+    pilot_wid = str(sd.get("pilot_work_id") or "").strip()
+    pilot_summary = (
+        _summarize_episode_work({"episode_number": 0, "title": "先导样片（Pilot）", "work_id": pilot_wid}, asset_ver)
+        if pilot_wid
+        else None
+    )
     assets = _series_assets_map(sdir, sd)
     return {
         "series_id": series_id,
         "series_dir": str(sdir),
         "series": sd,
         "ledger": ledger,
+        "pilot": pilot_summary,
         "episodes": episodes,
         "assets": assets,
     }
@@ -322,8 +329,18 @@ def promote_work_to_series(
     work_id: str,
     series_id: str | None = None,
     title: str | None = None,
+    mode: str = "episode_1",
 ) -> dict[str, Any]:
-    """Promote an existing standalone Work into Episode 1 of a new Series & extract its shared assets."""
+    """Promote an existing standalone Work into a new Series & extract its shared assets.
+
+    mode:
+      - 'episode_1' (default): bind this work as Episode 1 of the new Series.
+      - 'pilot': attach this work as the Series Pilot / Reference Sample (pilot_work_id),
+        extracting all cast/voice/scene/prop/style assets while leaving Episode 1 open for formal production.
+    """
+    norm_mode = str(mode or "episode_1").strip().lower()
+    if norm_mode not in ("episode_1", "pilot"):
+        raise ValueError("mode must be 'episode_1' or 'pilot'")
     wdir = get_work_dir(work_id)
     sb = _read_json(wdir / "storyboard.json")
     if not isinstance(sb, dict):
@@ -407,10 +424,11 @@ def promote_work_to_series(
         shared_props.append(npr)
 
     now = datetime.now(timezone.utc).isoformat()
+    is_pilot = norm_mode == "pilot"
     sd: dict[str, Any] = {
         "version": "1.0",
         "series_id": sid,
-        "title": (title or f"{sb.get('title', work_id)}（连续剧）").strip(),
+        "title": (title or f"{sb.get('title', work_id)}（项目）").strip(),
         "logline": sb.get("logline") or "",
         "worldview": "",
         "recipe": sb.get("recipe") or "comedy-short-drama",
@@ -421,7 +439,8 @@ def promote_work_to_series(
         "cast": shared_cast,
         "scenes": shared_scenes,
         "props": shared_props,
-        "episodes": [
+        "pilot_work_id": work_id if is_pilot else "",
+        "episodes": [] if is_pilot else [
             {
                 "episode_number": 1,
                 "title": sb.get("title") or "第 1 集",
@@ -437,9 +456,9 @@ def promote_work_to_series(
 
     ledger = _default_ledger()
     ledger["entries"].append({
-        "episode_number": 1,
+        "episode_number": 0 if is_pilot else 1,
         "work_id": work_id,
-        "title": sb.get("title") or "第 1 集",
+        "title": f"样片：{sb.get('title') or work_id}" if is_pilot else (sb.get("title") or "第 1 集"),
         "summary": sb.get("logline") or "",
         "character_states": ", ".join(c.get("name", c.get("id", "")) for c in shared_cast),
         "unresolved_hooks": "",
@@ -447,9 +466,10 @@ def promote_work_to_series(
     })
     _write_json(sdir / "ledger.json", ledger)
 
-    # Link episode 1 work back to series
+    # Link work back to series (one-way upgrade: either Episode 1 or Pilot reference)
     sb["series_id"] = sid
-    sb["episode_number"] = 1
+    sb["episode_number"] = 0 if is_pilot else 1
+    sb["episode_role"] = "pilot" if is_pilot else "episode"
     sb["asset_version"] = 1
     _write_json(wdir / "storyboard.json", sb)
 

@@ -224,7 +224,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "studio_promote_work_to_series",
-        "description": "Promote an existing standalone FrameForge Work into Episode 1 of a new Series and extract its cast portraits, voices, scenes, props, and style into the Series Shared Asset Library.",
+        "description": "Promote an existing standalone FrameForge Work into a new multi-episode Series/Project and extract its cast portraits, voices, scenes, props, and style into the Shared Asset Library. Supports mode='episode_1' (work becomes Episode 1) or mode='pilot' (work becomes Pilot/Reference Sample while formal episodes start at Episode 1).",
         "inputSchema": {
             "type": "object",
             "required": ["work_id"],
@@ -232,6 +232,7 @@ TOOLS: list[dict[str, Any]] = [
                 "work_id": {"type": "string"},
                 "series_id": {"type": "string"},
                 "title": {"type": "string"},
+                "mode": {"type": "string", "enum": ["episode_1", "pilot"], "default": "episode_1"},
             },
         },
     },
@@ -464,7 +465,7 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
     if name == "studio_promote_work_to_series":
         wid = args["work_id"]
         res = _http_json(url, "POST", f"/api/works/{wid}/promote-to-series", {
-            k: args[k] for k in ("series_id", "title") if k in args
+            k: args[k] for k in ("series_id", "title", "mode") if k in args
         })
         res["studio_url"] = f"{url}/#/series/{res['series_id']}"
         return res

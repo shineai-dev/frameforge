@@ -542,6 +542,10 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
   const [rawJsonText, setRawJsonText] = useState('');
   const [rawJsonError, setRawJsonError] = useState('');
   const [hasServerSbUpdate, setHasServerSbUpdate] = useState(false);
+  const [promoteModalOpen, setPromoteModalOpen] = useState(false);
+  const [promoteMode, setPromoteMode] = useState('episode_1');
+  const [promoteTitle, setPromoteTitle] = useState('');
+  const [promoting, setPromoting] = useState(false);
   const lastServerSbSigRef = useRef('');
   const lastWorkIdRef = useRef('');
 
@@ -973,17 +977,34 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
     }
   };
 
-  const triggerPromoteToSeries = async () => {
+  const openPromoteModal = () => {
+    setPromoteMode('episode_1');
+    setPromoteTitle(`${sb.title || wid}（项目）`);
+    setPromoteModalOpen(true);
+  };
+
+  const confirmPromoteToSeries = async () => {
+    setPromoting(true);
     try {
       const res = await api(`/api/works/${encodeURIComponent(wid)}/promote-to-series`, {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          title: promoteTitle.trim() || undefined,
+          mode: promoteMode,
+        }),
       });
-      showToast(`已将本作品升级为连续剧「${res.series?.title || res.series_id}」第 1 集！`);
+      setPromoteModalOpen(false);
+      showToast(
+        promoteMode === 'pilot'
+          ? `已升级为项目「${res.series?.title || res.series_id}」并设为样片（资产已沉淀，正片可从第 1 集开拍）！`
+          : `已升级为项目「${res.series?.title || res.series_id}」第 1 集！`
+      );
       onReload();
       onOpenSeries?.(res.series_id);
     } catch (err) {
-      showToast(`升级连续剧失败：${err.message}`);
+      showToast(`升级项目失败：${err.message}`);
+    } finally {
+      setPromoting(false);
     }
   };
 
@@ -1027,7 +1048,7 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
         }`}>
           <div className="flex items-center gap-2 flex-wrap">
             <span>
-              📺 隶属连续剧 <strong>{detail.series_sync.series_title}</strong> · 第 {detail.series_sync.episode_number} 集
+              📺 隶属项目 <strong>{detail.series_sync.series_title}</strong> · {sb.episode_role === 'pilot' || Number(detail.series_sync.episode_number) === 0 ? '🎞️ 先导样片（Pilot）' : `第 ${detail.series_sync.episode_number} 集`}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-black/30 text-[11px]">
               {detail.series_sync.status === 'outdated'
@@ -1055,6 +1076,68 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
           </div>
         </div>
       )}
+      {promoteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPromoteModalOpen(false)}>
+          <div className="w-full max-w-lg rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-4 text-xs" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-white">📺 升级为多集项目</h2>
+                <p className="text-slate-400 mt-0.5">单集升级为项目后不可逆，将自动提取当前角色定妆、锁定声纹、场景、道具与画风到项目共享资产库。</p>
+              </div>
+              <button type="button" onClick={() => setPromoteModalOpen(false)} className="px-2 py-1 rounded bg-slate-800 text-slate-300 cursor-pointer">✕</button>
+            </div>
+
+            <div>
+              <label className="block text-slate-400 mb-1">新项目名称</label>
+              <input
+                value={promoteTitle}
+                onChange={(e) => setPromoteTitle(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-slate-400">选择当前作品在新项目中的定位：</label>
+              <button
+                type="button"
+                onClick={() => setPromoteMode('episode_1')}
+                className={`w-full text-left rounded-xl border p-3 transition cursor-pointer ${
+                  promoteMode === 'episode_1'
+                    ? 'bg-indigo-950/50 border-indigo-500 text-white'
+                    : 'bg-[#0d111a] border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className="font-semibold text-sm">🎬 作为项目第 1 集（EP 01）</div>
+                <div className="text-slate-400 mt-1">当前作品直接归入正片第 1 集，后续点「续拍下一集」将从第 2 集开始并继承全部资产。</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPromoteMode('pilot')}
+                className={`w-full text-left rounded-xl border p-3 transition cursor-pointer ${
+                  promoteMode === 'pilot'
+                    ? 'bg-cyan-950/50 border-cyan-500 text-white'
+                    : 'bg-[#0d111a] border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className="font-semibold text-sm">🎞️ 作为项目先导样片（Pilot），沿用其资产资源</div>
+                <div className="text-slate-400 mt-1">提取全部角色/声纹/场景/道具/画风沉淀到项目库；本作品作为样片参考保留，不占集数，正片直接从第 1 集正式开拍。</div>
+              </button>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button type="button" onClick={() => setPromoteModalOpen(false)} className="px-3.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">取消</button>
+              <button
+                type="button"
+                disabled={promoting}
+                onClick={confirmPromoteToSeries}
+                className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium cursor-pointer disabled:opacity-50"
+              >
+                {promoting ? '升级中…' : (promoteMode === 'pilot' ? '确认升级（作为样片）' : '确认升级（作为第 1 集）')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <button onClick={onBack} className="text-xs text-indigo-400 hover:text-indigo-300 mb-1 cursor-pointer">← 返回项目库</button>
@@ -1074,11 +1157,11 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
           {!detail.series_sync && (
             <button
               type="button"
-              onClick={triggerPromoteToSeries}
-              title="将本单集升级为连续剧第 1 集，自动沉淀角色定妆、声纹、场景与道具到项目共享资产库"
+              onClick={openPromoteModal}
+              title="将本独立作品升级为多集项目（可选作为第 1 集或作为样片沿用资产，单向不可逆）"
               className="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-xs font-medium cursor-pointer"
             >
-              📺 升级为连续剧（第 1 集）
+              📺 升级为项目
             </button>
           )}
           <button
