@@ -75,6 +75,7 @@ def main() -> int:
                 body={
                     "agent_name": args.agent,
                     "kinds": kinds_list,
+                    "work_id": args.work,
                     "transport": "doorbell_watch",
                 },
                 timeout=10.0,

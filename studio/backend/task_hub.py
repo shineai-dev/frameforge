@@ -137,6 +137,7 @@ def _fire_webhook_async(agent_name: str, callback_url: str, payload: dict[str, A
 def register_worker(
     agent_name: str,
     kinds: list[str] | None = None,
+    work_id: str = "",
     callback_url: str = "",
     transport: str = "doorbell_watch",
     description: str = "",
@@ -146,8 +147,8 @@ def register_worker(
         raise ValueError("agent_name is required")
     raw_kinds = [str(k).strip() for k in (kinds or []) if str(k).strip()]
     clean_kinds = [normalize_worker_kind(k) for k in raw_kinds] if raw_kinds else list(SUPPORTED_WORKER_KINDS)
-    # deduplicate preserving order
     clean_kinds = list(dict.fromkeys(clean_kinds))
+    wid = (work_id or "").strip()
     now = _now_iso()
     with _LOCK:
         workers = _read_workers()
@@ -156,6 +157,8 @@ def register_worker(
         rec: dict[str, Any] = {
             "agent_name": name,
             "kinds": clean_kinds,
+            "work_id": wid,
+            "scope": "work" if wid else "global",
             "callback_url": cb,
             "transport": (transport or ("webhook" if cb else "doorbell_watch")).strip(),
             "description": (description or "").strip(),
@@ -213,6 +216,9 @@ def _ring_registered_workers(event_type: str, work_id: str, task: dict[str, Any]
         for name, w in workers.items():
             w_kinds = w.get("kinds") or []
             kind_match = (not w_kinds) or (kind in w_kinds)
+            w_wid = str(w.get("work_id") or "").strip()
+            if w_wid and w_wid != work_id:
+                continue
             if task.get("status") == "changes_requested" and assignee and name != assignee:
                 continue
             if not kind_match:
@@ -479,6 +485,9 @@ class TaskDoorbell:
 
         workers_out = []
         for w in list_workers():
+            w_wid = str(w.get("work_id") or "").strip()
+            if work_id and w_wid and w_wid != work_id:
+                continue
             lid = f"worker:{w['agent_name']}"
             c_seq = int((cursors.get(lid) or {}).get("cursor_seq") or 0)
             w_kinds = set(w.get("kinds") or [])
@@ -487,9 +496,12 @@ class TaskDoorbell:
                 if int(e["seq"]) > c_seq
                 and e.get("status") in ("open", "changes_requested")
                 and (not w_kinds or e.get("kind") in w_kinds)
+                and (not w_wid or e.get("work_id") == w_wid)
             )
             workers_out.append({
                 **w,
+                "work_id": w_wid,
+                "scope": "work" if w_wid else "global",
                 "listener_id": lid,
                 "cursor_seq": c_seq,
                 "unread_count": unread,

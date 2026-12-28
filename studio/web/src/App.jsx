@@ -79,6 +79,7 @@ export default function App() {
   const [workers, setWorkers] = useState([]);
   const [doorbellOverview, setDoorbellOverview] = useState({ latest_seq: 0, supported_worker_kinds: ['threejs_previs', 'blender_3d'], directors: [], workers: [] });
   const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
+  const [agentDrawerScope, setAgentDrawerScope] = useState('work'); // 'work' | 'all'
   const [workDetail, setWorkDetail] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -290,34 +291,63 @@ export default function App() {
         </div>
       </header>
 
-      {agentDrawerOpen && (
+      {agentDrawerOpen && (() => {
+        const curWid = route.view === 'work' ? route.workId : '';
+        const filterByWork = Boolean(curWid && agentDrawerScope === 'work');
+        const shownDirectors = filterByWork
+          ? (doorbellOverview.directors || []).filter((d) => !d.work_id || d.work_id === curWid)
+          : (doorbellOverview.directors || []);
+        const shownWorkers = filterByWork
+          ? (doorbellOverview.workers || []).filter((w) => !w.work_id || w.work_id === curWid)
+          : (doorbellOverview.workers || []);
+        return (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setAgentDrawerOpen(false)}>
           <div className="w-full max-w-2xl rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-4 max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3 flex-wrap">
               <div>
-                <h2 className="text-base font-bold text-white">🔌 全局 Agent 通道与门铃状态</h2>
+                <h2 className="text-base font-bold text-white">🔌 Agent 通道与门铃状态</h2>
                 <p className="text-xs text-slate-400 mt-0.5">
                   双向通知门铃总序号 <span className="font-mono text-cyan-300">seq #{doorbellOverview.latest_seq || 0}</span> · 服务端持久化断点游标防漏消息
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setAgentDrawerOpen(false)}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer"
-              >
-                关闭
-              </button>
+              <div className="flex items-center gap-2">
+                {curWid && (
+                  <div className="inline-flex rounded-lg bg-slate-950 border border-slate-700 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setAgentDrawerScope('work')}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer ${agentDrawerScope === 'work' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                    >
+                      当前作品
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgentDrawerScope('all')}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer ${agentDrawerScope === 'all' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                    >
+                      全部全局
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAgentDrawerOpen(false)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer"
+                >
+                  关闭
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">
               <div className="text-xs font-semibold text-indigo-300">🎬 主 Agent（导演双向审片与派单通道）</div>
-              {(doorbellOverview.directors || []).length === 0 ? (
+              {shownDirectors.length === 0 ? (
                 <div className="text-xs text-slate-500 rounded-xl bg-[#0d111a] border border-slate-800 p-3">
                   当前暂无活跃的主 Agent 门铃监听（当导演开启审片或挂起 <code className="text-slate-300">doorbell_watch.py --role director</code> 后自动显示）。
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {(doorbellOverview.directors || []).map((d) => (
+                  {shownDirectors.map((d) => (
                     <div key={d.listener_id} className="rounded-xl bg-[#0d111a] border border-slate-800 p-3 flex items-center justify-between gap-2 flex-wrap text-xs">
                       <div className="flex items-center gap-2 flex-wrap">
                         <strong className="font-mono text-slate-100">{d.listener_id}</strong>
@@ -341,21 +371,28 @@ export default function App() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-semibold text-cyan-300">🤖 已注册专职子 Agent（Worker 通道）</span>
+                <span className="text-xs font-semibold text-cyan-300">🤖 已注册专职子 Agent（支持单作品专属或全局公共池）</span>
                 <span className="text-[11px] text-slate-400">
-                  当前唯一支持任务类型：<code className="text-cyan-300">3D 白模预演（threejs_previs / blender_3d）</code>
+                  支持类型：<code className="text-cyan-300">3D 白模预演（threejs_previs / blender_3d）</code>
                 </span>
               </div>
-              {(doorbellOverview.workers || []).length === 0 ? (
+              {shownWorkers.length === 0 ? (
                 <div className="text-xs text-slate-500 rounded-xl bg-[#0d111a] border border-slate-800 p-3">
-                  暂无已注册的子 Agent。外部白模 Agent 挂载 <code className="text-cyan-300">frameforge-worker</code> MCP 并调用 <code className="text-cyan-300">worker_register</code> 后会实时出现在这里。
+                  暂无已注册的子 Agent。外部白模 Agent 挂载 <code className="text-cyan-300">frameforge-worker</code> MCP 并调用 <code className="text-cyan-300">worker_register</code>（可选传 <code className="text-cyan-300">work_id</code> 绑定单作品，留空则为全局池）后会实时出现在这里。
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {(doorbellOverview.workers || []).map((w) => (
+                  {shownWorkers.map((w) => (
                     <div key={w.agent_name} className="rounded-xl bg-[#0d111a] border border-slate-800 p-3 flex items-center justify-between gap-2 flex-wrap text-xs">
                       <div className="flex items-center gap-2 flex-wrap">
                         <strong className="font-mono text-slate-100">{w.agent_name}</strong>
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                          w.work_id
+                            ? 'bg-indigo-950/60 border-indigo-500/40 text-indigo-200 font-mono'
+                            : 'bg-slate-800 border-slate-700 text-slate-300'
+                        }`}>
+                          {w.work_id ? `🎯 专属: ${w.work_id}` : '🌐 全局池'}
+                        </span>
                         <span className={`px-2 py-0.5 rounded border ${
                           w.doorbell_state === 'listening' ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
                             : w.doorbell_state === 'ringing' ? 'bg-amber-950/70 border-amber-500/50 text-amber-200'
@@ -381,7 +418,8 @@ export default function App() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-indigo-600 text-white text-sm px-4 py-2.5 rounded-xl shadow-lg border border-indigo-400/40">

@@ -44,6 +44,7 @@ TOOLS: list[dict[str, Any]] = [
                     "items": {"type": "string", "enum": ["threejs_previs", "blender_3d"]},
                     "description": "Supported white-model previs task kinds this worker accepts (currently limited to threejs_previs, blender_3d).",
                 },
+                "work_id": {"type": "string", "description": "Optional work_id to dedicate this worker to a single work; omit or leave empty to join the global worker pool."},
                 "callback_url": {"type": "string", "description": "Optional HTTP POST Webhook URL for server-initiated active push wakeup (zero polling)."},
                 "transport": {"type": "string", "enum": ["doorbell_watch", "webhook", "mcp_poll"], "default": "doorbell_watch"},
                 "description": {"type": "string", "description": "Optional short description of this specialist's capabilities."},
@@ -165,17 +166,20 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         kinds = args.get("kinds") or []
         if isinstance(kinds, str):
             kinds = [k.strip() for k in kinds.split(",") if k.strip()]
+        wid = str(args.get("work_id") or "").strip()
         res = _http_json(url, "POST", "/api/workers/register", {
             "agent_name": str(args["agent_name"]),
             "kinds": kinds,
+            "work_id": wid,
             "callback_url": str(args.get("callback_url") or ""),
             "transport": str(args.get("transport") or ("webhook" if args.get("callback_url") else "doorbell_watch")),
             "description": str(args.get("description") or ""),
         })
         kinds_arg = f" --kinds {','.join(kinds)}" if kinds else ""
+        work_arg = f' --work "{wid}"' if wid else ""
         watch_script = MCP_DIR / "doorbell_watch.py"
         res["zero_token_watch_cmd"] = (
-            f'python "{watch_script}" --url "{url}" --role worker --agent "{args["agent_name"]}"{kinds_arg} --since-seq {res.get("seq", 0)}'
+            f'python "{watch_script}" --url "{url}" --role worker --agent "{args["agent_name"]}"{kinds_arg}{work_arg} --since-seq {res.get("seq", 0)}'
         )
         return res
 

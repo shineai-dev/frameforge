@@ -430,6 +430,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "shot_keyframes_end": {},
         "shot_audio_guides": {},
         "shot_videos": {},
+        "group_previs_videos": {},
     }
     sa_img = (sb.get("style_anchor") or {}).get("image_path") or ""
     if sa_img and (wdir / sa_img).is_file():
@@ -475,6 +476,11 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         pr_id = pr.get("id")
         if pr_id and pr.get("image_path") and (wdir / pr["image_path"]).is_file():
             assets["prop_images"][pr_id] = pr["image_path"]
+    for g in sb.get("shot_groups") or []:
+        gid = g.get("id")
+        mp = str(g.get("previs_master_video") or "").strip()
+        if gid and mp and (wdir / mp).is_file():
+            assets["group_previs_videos"][gid] = mp
     for b in sb.get("bgm_segments", []):
         bid = b["id"]
         for ext in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
@@ -1270,6 +1276,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 res = register_worker(
                     agent_name=str(body.get("agent_name") or ""),
                     kinds=body.get("kinds") or [],
+                    work_id=str(body.get("work_id") or ""),
                     callback_url=str(body.get("callback_url") or ""),
                     transport=str(body.get("transport") or "doorbell_watch"),
                     description=str(body.get("description") or ""),

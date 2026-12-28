@@ -1336,146 +1336,22 @@ export default function BlueprintEditor({
             </div>
           </section>
 
-          {/* [06.5] Shot Groups (Continuous Oner / Shared Master Previs) */}
-          <section className="space-y-3">
-            <SectionHeader
-              badge="06B"
-              tone="cyan"
-              title="分镜组管理（一镜到底 / 共享 3D 母白模）"
-              subtitle="把 20–60 秒一镜到底拆成多个 8–10 秒子分镜，共享同一条连续 3D 白模并一键切片锁连续（可选）"
-              className=""
-              actions={
-                <button
-                  type="button"
-                  onClick={addShotGroup}
-                  className="px-3 py-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/45 text-cyan-200 border border-cyan-500/40 text-xs cursor-pointer"
-                >
-                  + 新建分镜组
-                </button>
-              }
-            />
-            {shotGroups.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-800 px-4 py-3 text-xs text-slate-500">
-                当前未配置分镜组（所有分镜平铺独立）。如需制作 30 秒以上一镜到底并共享一条完整 3D 白模，可点击右上角「+ 新建分镜组」。
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {shotGroups.map((g, gIdx) => {
-                  const members = shots.filter((sh) => sh.group_id === g.id);
-                  const totalDur = members.reduce((acc, sh) => acc + Number(sh.target_duration_sec || sh.duration_sec || 0), 0);
-                  return (
-                    <div key={g.id || gIdx} className="rounded-2xl bg-[#131722] border border-cyan-500/35 p-4 space-y-3 text-xs">
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-                        <div className="md:col-span-2">
-                          <label className="block text-slate-400 mb-1">分镜组 ID</label>
-                          <input
-                            value={g.id || ''}
-                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].id = e.target.value; })}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-cyan-300"
-                          />
-                        </div>
-                        <div className="md:col-span-4">
-                          <label className="block text-slate-400 mb-1">分镜组标题</label>
-                          <input
-                            value={g.title || ''}
-                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].title = e.target.value; })}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                          />
-                        </div>
-                        <div className="md:col-span-3">
-                          <label className="block text-slate-400 mb-1">组模式</label>
-                          <select
-                            value={g.mode || 'continuous_oner'}
-                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].mode = e.target.value; })}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                          >
-                            <option value="continuous_oner">🎬 一镜到底连续组（无硬切）</option>
-                            <option value="scene_sequence">🎞️ 同场次连续序列</option>
-                          </select>
-                        </div>
-                        <div className="md:col-span-3 flex items-center justify-end gap-2">
-                          <span className="text-slate-400">{members.length} 子镜 · {totalDur.toFixed(1)}s</span>
-                          <button
-                            type="button"
-                            onClick={() => mutate((d) => { d.shot_groups.splice(gIdx, 1); })}
-                            className="px-2 py-1 rounded bg-rose-950/50 text-rose-300 border border-rose-500/30 cursor-pointer"
-                          >
-                            删除
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-                        <div className="md:col-span-6">
-                          <label className="block text-slate-400 mb-1">整组共享 3D 母白模路径（previs_master_video）</label>
-                          <input
-                            value={g.previs_master_video || ''}
-                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].previs_master_video = e.target.value; })}
-                            placeholder="如 groups/grp_01/master_previs.mp4"
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
-                          />
-                        </div>
-                        <label className="md:col-span-3 inline-flex items-center gap-2 text-slate-300 pt-4 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={g.auto_chain_continuity !== false}
-                            onChange={(e) => mutate((d) => { d.shot_groups[gIdx].auto_chain_continuity = e.target.checked; })}
-                          />
-                          自动锁连续（prev_tail + 无硬切）
-                        </label>
-                        <div className="md:col-span-3 flex justify-end pt-4">
-                          {onSliceGroupPrevis && (
-                            <button
-                              type="button"
-                              disabled={!g.previs_master_video || members.length === 0}
-                              onClick={() => onSliceGroupPrevis(g.id, g.previs_master_video)}
-                              className="px-3 py-1.5 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-100 border border-cyan-500/40 font-medium cursor-pointer disabled:opacity-40"
-                            >
-                              ✂️ 一键切片母白模 ({members.length} 镜)
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800/80">
-                        <span className="text-slate-400">归属子分镜（点击勾选/取消）：</span>
-                        {shots.map((sh, sIdx) => {
-                          const inGrp = sh.group_id === g.id;
-                          return (
-                            <button
-                              key={sh.id}
-                              type="button"
-                              onClick={() => mutate((d) => {
-                                if (d.shots[sIdx].group_id === g.id) delete d.shots[sIdx].group_id;
-                                else d.shots[sIdx].group_id = g.id;
-                              })}
-                              className={`px-2 py-0.5 rounded font-mono cursor-pointer border ${
-                                inGrp
-                                  ? 'bg-cyan-600/35 border-cyan-400 text-cyan-100'
-                                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-                              }`}
-                            >
-                              {sh.id}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* [07] Director-Grade Detailed Shot Cards */}
+          {/* [07] Director-Grade Detailed Shot Cards (with Scheme A Nested Composite White-Model Shot Groups) */}
           <section className="space-y-3">
             <SectionHeader
               badge="07"
               title="导演级分镜明细"
-              subtitle={`共 ${shots.length} 镜`}
+              subtitle={`共 ${shots.length} 镜${shotGroups.length > 0 ? ` · 含 ${shotGroups.length} 个白模分镜组` : ''}`}
               className=""
               actions={
                 <>
+                  <button
+                    type="button"
+                    onClick={addShotGroup}
+                    className="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-xs text-cyan-200 border border-cyan-500/35 cursor-pointer"
+                  >
+                    + 新建白模分镜组
+                  </button>
                   <button
                     type="button"
                     onClick={() => onOpenRegen({
@@ -1497,8 +1373,8 @@ export default function BlueprintEditor({
               }
             />
 
-            <div className="space-y-3">
-              {shots.map((s, idx) => {
+            {(() => {
+              const renderShotCard = (s, idx) => {
                 const isOpen = Boolean(expandedShots[s.id]);
                 const beats = s.action_beats || {};
                 return (
@@ -2265,8 +2141,178 @@ export default function BlueprintEditor({
                     )}
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              const renderGroupContainer = (g, gIdx, memberItems) => {
+                const totalDur = memberItems.reduce((acc, it) => acc + Number(it.s.target_duration_sec || it.s.duration_sec || 0), 0);
+                const isOner = (g.mode || 'continuous_oner') === 'continuous_oner';
+                const masterRel = assets?.group_previs_videos?.[g.id] || '';
+                return (
+                  <div key={`grp-${g.id}-${gIdx}`} className="rounded-2xl bg-cyan-950/15 border border-cyan-500/40 border-l-4 border-l-cyan-400 p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[260px]">
+                        <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-semibold">
+                          🎬 复合白模分镜组
+                        </span>
+                        <input
+                          value={g.id || ''}
+                          onChange={(e) => mutate((d) => { d.shot_groups[gIdx].id = e.target.value; })}
+                          className="w-24 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-cyan-300"
+                        />
+                        <input
+                          value={g.title || ''}
+                          onChange={(e) => mutate((d) => { d.shot_groups[gIdx].title = e.target.value; })}
+                          className="flex-1 min-w-[160px] bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 font-medium"
+                        />
+                        <select
+                          value={g.mode || 'continuous_oner'}
+                          onChange={(e) => mutate((d) => {
+                            const nextMode = e.target.value;
+                            d.shot_groups[gIdx].mode = nextMode;
+                            d.shot_groups[gIdx].auto_chain_continuity = nextMode === 'continuous_oner';
+                          })}
+                          className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-100"
+                        >
+                          <option value="continuous_oner">🔗 一镜到底（无硬切 + 自动 prev_tail）</option>
+                          <option value="scene_sequence">✂️ 同场景多机位（切机位不锁 prev_tail）</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-cyan-200/80 font-mono">{memberItems.length} 子镜 · {totalDur.toFixed(1)}s</span>
+                        <button
+                          type="button"
+                          onClick={() => mutate((d) => {
+                            const gid = d.shot_groups[gIdx]?.id;
+                            d.shot_groups.splice(gIdx, 1);
+                            (d.shots || []).forEach((sh) => { if (sh.group_id === gid) delete sh.group_id; });
+                          })}
+                          className="px-2 py-1 rounded bg-rose-950/50 text-rose-300 border border-rose-500/30 cursor-pointer"
+                        >
+                          解散组
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center bg-[#0d111a]/80 border border-slate-800 rounded-xl p-2.5">
+                      <div className={masterRel ? 'md:col-span-5 space-y-1.5' : 'md:col-span-7 space-y-1.5'}>
+                        <label className="block text-slate-400">整组共享 3D 母白模路径（previs_master_video）</label>
+                        <input
+                          value={g.previs_master_video || ''}
+                          onChange={(e) => mutate((d) => { d.shot_groups[gIdx].previs_master_video = e.target.value; })}
+                          placeholder="如 groups/grp_01/master_previs.mp4"
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                        />
+                        <div className="flex items-center gap-3 flex-wrap pt-0.5">
+                          <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={g.auto_chain_continuity !== false}
+                              onChange={(e) => mutate((d) => { d.shot_groups[gIdx].auto_chain_continuity = e.target.checked; })}
+                            />
+                            切片时自动锁连续（prev_tail + 无硬切）
+                          </label>
+                          {onSliceGroupPrevis && (
+                            <button
+                              type="button"
+                              disabled={!g.previs_master_video || memberItems.length === 0}
+                              onClick={() => onSliceGroupPrevis(g.id, g.previs_master_video)}
+                              className="px-2.5 py-1 rounded-lg bg-cyan-600/35 hover:bg-cyan-600/55 text-cyan-100 border border-cyan-500/45 font-medium cursor-pointer disabled:opacity-40"
+                            >
+                              ✂️ 一键切片母白模 ({memberItems.length} 镜)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {masterRel ? (
+                        <div className="md:col-span-7 flex items-center gap-2">
+                          <video
+                            src={fileUrl(workId, masterRel)}
+                            controls
+                            muted
+                            className="w-full max-h-36 rounded-lg bg-black border border-slate-700 object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="md:col-span-5 text-[11px] text-slate-500 border border-dashed border-slate-800 rounded-lg p-3 text-center">
+                          母白模生成后将直接在此内嵌预览（支持本地 Three.js/Blender 渲染或派单给白模子 Agent）
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-slate-400">组内子分镜（点选增减）：</span>
+                      {shots.map((sh, sIdx) => {
+                        const inGrp = sh.group_id === g.id;
+                        return (
+                          <button
+                            key={sh.id}
+                            type="button"
+                            onClick={() => mutate((d) => {
+                              if (d.shots[sIdx].group_id === g.id) delete d.shots[sIdx].group_id;
+                              else d.shots[sIdx].group_id = g.id;
+                            })}
+                            className={`px-2 py-0.5 rounded font-mono cursor-pointer border ${
+                              inGrp
+                                ? 'bg-cyan-600/35 border-cyan-400 text-cyan-100'
+                                : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {sh.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {memberItems.length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        {memberItems.map((it, mIdx) => (
+                          <React.Fragment key={it.s.id || it.idx}>
+                            {renderShotCard(it.s, it.idx)}
+                            {mIdx < memberItems.length - 1 && (
+                              <div className="flex items-center justify-center">
+                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] border ${
+                                  isOner
+                                    ? 'bg-cyan-950/70 border-cyan-500/40 text-cyan-200'
+                                    : 'bg-slate-900 border-slate-700 text-slate-300'
+                                }`}>
+                                  {isOner ? '↓ 🔗 一镜到底 · 自动 prev_tail 无硬切衔接 ↓' : '↓ ✂️ 同场景切机位 · 独立首帧/硬切 ↓'}
+                                </span>
+                              </div>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              // Build ordered blocks: empty groups first, then shots in timeline order grouping consecutive/same-group shots
+              const renderedGroupIds = new Set();
+              const blocks = [];
+              shotGroups.forEach((g, gIdx) => {
+                const hasMembers = shots.some((sh) => sh.group_id === g.id);
+                if (!hasMembers) {
+                  renderedGroupIds.add(g.id);
+                  blocks.push(renderGroupContainer(g, gIdx, []));
+                }
+              });
+              shots.forEach((s, idx) => {
+                const gid = s.group_id;
+                const gIdx = gid ? shotGroups.findIndex((g) => g.id === gid) : -1;
+                if (gid && gIdx >= 0) {
+                  if (renderedGroupIds.has(gid)) return;
+                  renderedGroupIds.add(gid);
+                  const memberItems = shots
+                    .map((sh, sIdx) => ({ s: sh, idx: sIdx }))
+                    .filter((it) => it.s.group_id === gid);
+                  blocks.push(renderGroupContainer(shotGroups[gIdx], gIdx, memberItems));
+                } else {
+                  blocks.push(renderShotCard(s, idx));
+                }
+              });
+              return <div className="space-y-3">{blocks}</div>;
+            })()}
           </section>
         </>
       )}

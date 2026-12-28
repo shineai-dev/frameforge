@@ -674,6 +674,25 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                             self.assertEqual(shots_after[1]["keyframe_start_mode"], "prev_tail")
                             self.assertTrue((grp_wdir / "shots" / "shot_01" / "drive.mp4").is_file())
                             self.assertTrue((grp_wdir / "shots" / "shot_02" / "drive.mp4").is_file())
+
+                        # 10. Verify work-scoped vs global worker subscription isolation
+                        worker_mcp.handle_tool_call(
+                            "worker_register",
+                            {"agent_name": "other-work-agent", "kinds": ["threejs_previs"], "work_id": "other-work"},
+                            base_url=base_url,
+                        )
+                        worker_mcp.handle_tool_call(
+                            "worker_register",
+                            {"agent_name": "global-pool-agent", "kinds": ["threejs_previs"]},
+                            base_url=base_url,
+                        )
+                        scoped_task = director_mcp.handle_tool_call(
+                            "studio_create_task",
+                            {"work_id": "relay-demo", "kind": "threejs_previs", "brief": "scope isolation test"},
+                            base_url=base_url,
+                        )
+                        self.assertIn("global-pool-agent", scoped_task["notified_workers"])
+                        self.assertNotIn("other-work-agent", scoped_task["notified_workers"])
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()
