@@ -151,6 +151,15 @@ cfg = json.loads((WORK / "job_config.json").read_text(encoding="utf-8"))
 sb = json.loads((WORK / "storyboard.json").read_text(encoding="utf-8"))
 wf_ref_tpl = json.loads((WORK / "h3_ref2va.json").read_text(encoding="utf-8"))
 wf_ext_tpl = json.loads((WORK / "h3_motion_extend.json").read_text(encoding="utf-8"))
+_wf_db_path = WORK / "workflow_templates.json"
+wf_templates_db = {}
+if _wf_db_path.is_file():
+    try:
+        _raw_db = json.loads(_wf_db_path.read_text(encoding="utf-8"))
+        _items = _raw_db.get("workflow_templates", []) if isinstance(_raw_db, dict) else _raw_db
+        wf_templates_db = {t["id"]: t for t in _items if isinstance(t, dict) and t.get("id")}
+    except Exception:
+        wf_templates_db = {}
 
 phase_mode = cfg.get("phase", "all")  # all | bgm | audio | shots
 only_shots = set(cfg.get("only_shots") or [])
@@ -173,13 +182,13 @@ def save():
 save()
 
 def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None, audio_guide=None):
+    import re as _re
     QUALITY_PRESETS = {
         "fast_preview": {"steps": 6, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "megapixels": 0.4, "use_sparse_attn": True, "sparse_start_percent": 0.2},
         "balanced_cinema": {"steps": 8, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 0.6, "use_sparse_attn": True, "sparse_start_percent": 0.5},
         "action_hq": {"steps": 10, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 0.75, "use_sparse_attn": False, "sparse_start_percent": 1.0},
     }
     mode = shot.get("h3_mode", "ref2va")
-    wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
     if override_seed is not None and (not only_shots or shot["id"] in only_shots):
         seed = int(override_seed)
     else:
@@ -187,21 +196,208 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         seed = raw_seed if raw_seed >= 0 else random.randint(0, 2**31 - 1)
     q_name = shot.get("quality_preset") or (sb.get("render_options") or {}).get("quality_preset") or "fast_preview"
     qp = QUALITY_PRESETS.get(q_name, QUALITY_PRESETS["fast_preview"])
+    seconds_val = max(2, int(round(float(shot["duration_sec"]))))
+    steps_val = int(shot.get("steps") or qp["steps"])
+    cfg_val = float(shot.get("cfg") or qp["cfg"])
+    sampler_val = str(shot.get("sampler_name") or qp["sampler_name"])
+    scheduler_val = str(shot.get("scheduler") or qp["scheduler"])
+    mp_val = float(shot.get("megapixels") or qp["megapixels"])
+    sparse_pct = float(qp.get("sparse_start_percent", 0.2))
+    fname_prefix = f"frameforge/{sb['work_id']}_{shot['id']}"
+
+    # --- Unified Dynamic Workflow Template Engine (built-in & user custom ComfyUI JSON) ---
+    _db = globals().get("wf_templates_db") or {}
+    wf_tpl_id = shot.get("workflow_template_id") or (sb.get("render_options") or {}).get("workflow_template_id") or ""
+    tpl_obj = None
+    if isinstance(shot.get("workflow_json"), dict) and shot.get("workflow_json"):
+        tpl_obj = {"workflow_json": shot["workflow_json"], "params": []}
+    elif wf_tpl_id and wf_tpl_id in _db and mode != "motion_extend":
+        tpl_obj = _db[wf_tpl_id]
+
+    if tpl_obj and isinstance(tpl_obj.get("workflow_json"), dict):
+        tvars = {
+            "PROMPT": shot["prompt"],
+            "PRIMARY_IMAGE": primary_img or "",
+            "LAST_FRAME": last_frame or "",
+            "DRIVE_VIDEO": drive_video or "",
+            "AUDIO_GUIDE": audio_guide or "",
+            "SECONDS": seconds_val,
+            "SEED": seed,
+            "STEPS": steps_val,
+            "CFG": cfg_val,
+            "SAMPLER_NAME": sampler_val,
+            "SCHEDULER": scheduler_val,
+            "MEGAPIXELS": mp_val,
+            "SPARSE_START_PERCENT": sparse_pct,
+            "FILENAME_PREFIX": fname_prefix,
+            "WORK_ID": sb["work_id"],
+            "SHOT_ID": shot["id"],
+        }
+        for pdef in (tpl_obj.get("params") or []):
+            if isinstance(pdef, dict) and pdef.get("key"):
+                tvars[pdef["key"]] = pdef.get("default", "")
+        for src_p in ((sb.get("render_options") or {}).get("workflow_params") or {}, shot.get("workflow_params") or {}):
+            if isinstance(src_p, dict):
+                for pk, pv in src_p.items():
+                    if pv is not None:
+                        tvars[pk] = pv
+
+        def _render_val(v):
+            if isinstance(v, dict):
+                return {k: _render_val(val) for k, val in v.items()}
+            if isinstance(v, list):
+                return [_render_val(item) for item in v]
+            if isinstance(v, str):
+                m_exact = _re.fullmatch(r"\{\{([A-Za-z0-9_]+)\}\}", v.strip())
+                if m_exact and m_exact.group(1) in tvars:
+                    return tvars[m_exact.group(1)]
+                return _re.sub(
+                    r"\{\{([A-Za-z0-9_]+)\}\}",
+                    lambda m: str(tvars[m.group(1)]) if m.group(1) in tvars else m.group(0),
+                    v,
+                )
+            return v
+
+        wf = _render_val(copy.deepcopy(tpl_obj["workflow_json"]))
+
+        def _rewire(old_id, new_ref):
+            for _node in wf.values():
+                if not isinstance(_node, dict):
+                    continue
+                _ins = _node.get("inputs") or {}
+                for _k, _v in list(_ins.items()):
+                    if isinstance(_v, list) and len(_v) >= 1 and str(_v[0]) == str(old_id):
+                        _ins[_k] = list(new_ref)
+
+        # Auto-bypass empty LoraLoaderModelOnly so leaving lora_name blank never errors
+        for _nid, _node in list(wf.items()):
+            if isinstance(_node, dict) and _node.get("class_type") == "LoraLoaderModelOnly":
+                _ins = _node.get("inputs") or {}
+                if not str(_ins.get("lora_name") or "").strip():
+                    _upstream = _ins.get("model")
+                    if isinstance(_upstream, list):
+                        _rewire(_nid, _upstream)
+                    wf.pop(_nid, None)
+
+        # Auto-prune optional LoadImage / LoadVideo / LoadAudio when optional file is empty
+        for _nid, _node in list(wf.items()):
+            if not isinstance(_node, dict):
+                continue
+            _ct = _node.get("class_type")
+            _ins = _node.get("inputs") or {}
+            if _ct == "LoadVideo" and not str(_ins.get("file") or "").strip():
+                _comp_ids = [
+                    _cid for _cid, _cn in wf.items()
+                    if isinstance(_cn, dict) and _cn.get("class_type") == "GetVideoComponents"
+                    and isinstance((_cn.get("inputs") or {}).get("video"), list)
+                    and str(_cn["inputs"]["video"][0]) == str(_nid)
+                ]
+                for _drop in [_nid] + _comp_ids:
+                    for _on in wf.values():
+                        if isinstance(_on, dict):
+                            for _k, _v in list((_on.get("inputs") or {}).items()):
+                                if isinstance(_v, list) and len(_v) >= 1 and str(_v[0]) == str(_drop):
+                                    _on["inputs"].pop(_k, None)
+                    wf.pop(_drop, None)
+            elif _ct == "LoadImage" and _nid != "5" and not str(_ins.get("image") or "").strip():
+                for _on in wf.values():
+                    if isinstance(_on, dict):
+                        for _k, _v in list((_on.get("inputs") or {}).items()):
+                            if isinstance(_v, list) and len(_v) >= 1 and str(_v[0]) == str(_nid):
+                                _on["inputs"].pop(_k, None)
+                wf.pop(_nid, None)
+            elif _ct == "LoadAudio" and not str(_ins.get("audio") or "").strip():
+                for _gid, _gn in list(wf.items()):
+                    if isinstance(_gn, dict) and _gn.get("class_type") == "MiniMaxH3AddGuide":
+                        _gins = _gn.get("inputs") or {}
+                        if isinstance(_gins.get("audio"), list) and str(_gins["audio"][0]) == str(_nid):
+                            if isinstance(_gins.get("positive"), list):
+                                _rewire(_gid, _gins["positive"])
+                            wf.pop(_gid, None)
+                wf.pop(_nid, None)
+
+        # Attach extra cast refs, ref audios, and optional drive_video/audio_guide/last_frame on main H3 node if not already wired
+        _h3_nid = next(
+            (k for k, v in wf.items() if isinstance(v, dict) and v.get("class_type") in ("MiniMaxH3ReferenceToVideo", "MiniMaxH3ImageToVideo")),
+            None,
+        )
+        if _h3_nid:
+            _h3_node = wf[_h3_nid]
+            _h3_ins = _h3_node.setdefault("inputs", {})
+            if _h3_node.get("class_type") == "MiniMaxH3ReferenceToVideo":
+                nid = 700
+                for idx, r in enumerate(extra_refs, start=1):
+                    if f"ref_images.ref_image_{idx}" not in _h3_ins:
+                        wf[str(nid)] = {"class_type": "LoadImage", "inputs": {"image": r}}
+                        _h3_ins[f"ref_images.ref_image_{idx}"] = [str(nid), 0]
+                        nid += 1
+                for idx, audio_name in enumerate((ref_audios or [])[:3]):
+                    if f"ref_audios.ref_audio_{idx}" not in _h3_ins:
+                        aid = f"ra{idx}"
+                        wf[aid] = {"class_type": "LoadAudio", "inputs": {"audio": audio_name}}
+                        _h3_ins[f"ref_audios.ref_audio_{idx}"] = [aid, 0]
+                if drive_video and "ref_videos.ref_video_0" not in _h3_ins:
+                    wf["900"] = {"class_type": "LoadVideo", "inputs": {"file": drive_video}}
+                    wf["901"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["900", 0]}}
+                    _h3_ins["ref_videos.ref_video_0"] = ["901", 0]
+
+            # Attach audio_guide / last_frame via MiniMaxH3AddGuide if not already present in template
+            _has_audio_guide = any(
+                isinstance(n, dict) and n.get("class_type") == "MiniMaxH3AddGuide" and "audio" in (n.get("inputs") or {})
+                for n in wf.values()
+            )
+            _has_end_lock = (
+                "last_frame" in _h3_ins
+                or any(
+                    isinstance(n, dict) and n.get("class_type") == "MiniMaxH3AddGuide" and (n.get("inputs") or {}).get("frame_idx") == -1
+                    for n in wf.values()
+                )
+            )
+            _pos_targets = [
+                (k, v["inputs"]) for k, v in wf.items()
+                if isinstance(v, dict) and isinstance(v.get("inputs"), dict)
+                and isinstance(v["inputs"].get("positive"), list)
+                and str(v["inputs"]["positive"][0]) == str(_h3_nid)
+            ]
+            _cur_pos = [_h3_nid, 0]
+            if audio_guide and not _has_audio_guide:
+                wf["970"] = {"class_type": "LoadAudio", "inputs": {"audio": audio_guide}}
+                wf["980"] = {
+                    "class_type": "MiniMaxH3AddGuide",
+                    "inputs": {"positive": _cur_pos, "latent": [_h3_nid, 1], "audio_vae": ["4", 0], "audio": ["970", 0], "frame_idx": 0},
+                    "_meta": {"title": "MiniMaxH3AddGuide (Audio Guide)"},
+                }
+                _cur_pos = ["980", 0]
+            if last_frame and not _has_end_lock:
+                wf["950"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
+                wf["960"] = {
+                    "class_type": "MiniMaxH3AddGuide",
+                    "inputs": {"positive": _cur_pos, "latent": [_h3_nid, 1], "vae": ["3", 0], "image": ["950", 0], "frame_idx": -1},
+                    "_meta": {"title": "MiniMaxH3AddGuide (End Frame Lock)"},
+                }
+                _cur_pos = ["960", 0]
+            if _cur_pos != [_h3_nid, 0]:
+                for _tk, _tins in _pos_targets:
+                    _tins["positive"] = list(_cur_pos)
+
+        return wf, seed
+
+    wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
     wf["5"]["inputs"]["image"] = primary_img
-    wf["56"]["inputs"]["value"] = max(2, int(round(float(shot["duration_sec"]))))
-    wf["61"]["inputs"]["megapixels"] = float(shot.get("megapixels") or qp["megapixels"])
+    wf["56"]["inputs"]["value"] = seconds_val
+    wf["61"]["inputs"]["megapixels"] = mp_val
     wf["54"]["inputs"]["seed"] = seed
-    wf["54"]["inputs"]["steps"] = int(shot.get("steps") or qp["steps"])
-    wf["54"]["inputs"]["cfg"] = float(shot.get("cfg") or qp["cfg"])
-    wf["54"]["inputs"]["sampler_name"] = str(shot.get("sampler_name") or qp["sampler_name"])
-    wf["54"]["inputs"]["scheduler"] = str(shot.get("scheduler") or qp["scheduler"])
+    wf["54"]["inputs"]["steps"] = steps_val
+    wf["54"]["inputs"]["cfg"] = cfg_val
+    wf["54"]["inputs"]["sampler_name"] = sampler_val
+    wf["54"]["inputs"]["scheduler"] = scheduler_val
     if "59" in wf:
         if qp.get("use_sparse_attn", True):
-            wf["59"]["inputs"]["start_percent"] = float(qp.get("sparse_start_percent", 0.2))
+            wf["59"]["inputs"]["start_percent"] = sparse_pct
             wf["54"]["inputs"]["model"] = ["59", 0]
         else:
             wf["54"]["inputs"]["model"] = ["1", 0]
-    wf["16"]["inputs"]["filename_prefix"] = f"frameforge/{sb['work_id']}_{shot['id']}"
+    wf["16"]["inputs"]["filename_prefix"] = fname_prefix
 
     if mode == "fl2va":
         # Native MiniMaxH3ImageToVideo (first_frame + optional last_frame)
@@ -825,10 +1021,31 @@ def upload_job(
         "force": force,
     }
     fresh_state = {"phase": "queued", "bgm": {}, "voices": {}, "shots": {}, "done": False}
+    # Merge built-in + user custom workflow templates into one uploadable database file
+    merged_wf_templates: dict[str, dict[str, Any]] = {}
+    builtin_wf_path = SKILL_ROOT / "references" / "workflow_templates.json"
+    if builtin_wf_path.is_file():
+        try:
+            for _item in (json.loads(builtin_wf_path.read_text(encoding="utf-8")).get("workflow_templates") or []):
+                if isinstance(_item, dict) and _item.get("id"):
+                    merged_wf_templates[_item["id"]] = _item
+        except Exception:
+            pass
+    user_tpl_path = Path.home() / ".frameforge" / "user_style_templates.json"
+    if user_tpl_path.is_file():
+        try:
+            for _item in (json.loads(user_tpl_path.read_text(encoding="utf-8")).get("workflow_templates") or []):
+                if isinstance(_item, dict) and _item.get("id"):
+                    merged_wf_templates[_item["id"]] = _item
+        except Exception:
+            pass
+    wf_db_bytes = json.dumps({"workflow_templates": list(merged_wf_templates.values())}, ensure_ascii=False, indent=2).encode("utf-8")
+
     for rp, raw in [
         ("content/ff_work/storyboard.json", sb_path.read_bytes()),
         ("content/ff_work/h3_ref2va.json", (SKILL_ROOT / "references" / "h3_ref2va.json").read_bytes()),
         ("content/ff_work/h3_motion_extend.json", (SKILL_ROOT / "references" / "h3_motion_extend.json").read_bytes()),
+        ("content/ff_work/workflow_templates.json", wf_db_bytes),
         ("content/ff_work/job_config.json", json.dumps(job_cfg, ensure_ascii=False, indent=2).encode("utf-8")),
         ("content/ff_work/state.json", json.dumps(fresh_state, ensure_ascii=False).encode("utf-8")),
         ("content/ff_work/run_bgm.py", REMOTE_BGM_RUNNER_TEMPLATE.encode("utf-8")),

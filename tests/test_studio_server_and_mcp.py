@@ -694,12 +694,121 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         self.assertIn("global-pool-agent", scoped_task["notified_workers"])
                         self.assertNotIn("other-work-agent", scoped_task["notified_workers"])
 
-                        # 11. Verify built-in & custom style templates API (image_styles, video_styles, quality_presets)
+                        # 11. Verify built-in & custom style + workflow templates API (image_styles, video_styles, quality_presets, workflow_templates)
                         with urllib.request.urlopen(f"{base_url}/api/style-templates", timeout=5) as resp:
                             tpls = json.loads(resp.read().decode("utf-8"))
                             self.assertGreaterEqual(len(tpls["image_styles"]), 16)
                             self.assertGreaterEqual(len(tpls["video_styles"]), 10)
                             self.assertEqual(len(tpls["quality_presets"]), 3)
+                            self.assertGreaterEqual(len(tpls["workflow_templates"]), 5)
+                            wf_ids = {x["id"] for x in tpls["workflow_templates"]}
+                            self.assertTrue({
+                                "h3_standard_ref2va",
+                                "h3_two_pass_latent_upscale",
+                                "h3_action_lora_sigmas",
+                                "h3_rv2v_motion_transfer",
+                                "h3_fl2va_morph_transition",
+                                "h3_digital_human_lipsync",
+                            }.issubset(wf_ids))
+
+                        # Test dynamic workflow_templates CRUD + validation
+                        req_wf = urllib.request.Request(
+                            f"{base_url}/api/style-templates/workflow_templates",
+                            data=json.dumps({
+                                "id": "my_custom_wf",
+                                "name": "自定义节点图测试",
+                                "category": "自定义",
+                                "params": [{"key": "my_steps", "label": "步数", "type": "number", "default": 12}],
+                                "workflow_json": {"1": {"class_type": "KSampler", "inputs": {"steps": "{{my_steps}}", "seed": "{{SEED}}"}}},
+                            }).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_wf, timeout=5) as resp:
+                            wf_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(wf_res["ok"])
+                            self.assertTrue(any(x["id"] == "my_custom_wf" for x in wf_res["templates"]["workflow_templates"]))
+
+                        req_wf_del = urllib.request.Request(f"{base_url}/api/style-templates/workflow_templates/my_custom_wf", method="DELETE")
+                        with urllib.request.urlopen(req_wf_del, timeout=5) as resp:
+                            wf_del = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(wf_del["removed"])
+
+                        # Test official_proxy_runner build_wf dynamic template JSON rendering (two-pass, LoRA auto-bypass & injection, RV2V, FL2V)
+                        import copy as _copy
+                        import random as _random
+                        _repo_root = Path(__file__).resolve().parents[1]
+                        sys.path.insert(0, str(_repo_root / "skills" / "frameforge-director" / "scripts"))
+                        import official_proxy_runner as opr
+                        tpl_code = opr.REMOTE_RUNNER_TEMPLATE
+                        start_idx = tpl_code.index("def build_wf(")
+                        end_idx = tpl_code.index("\ncast_map = ")
+                        ns = {
+                            "copy": _copy,
+                            "random": _random,
+                            "override_seed": None,
+                            "only_shots": set(),
+                            "sb": {"work_id": "wf-unit", "render_options": {}},
+                            "wf_ref_tpl": json.loads((_repo_root / "skills" / "frameforge-director" / "references" / "h3_ref2va.json").read_text(encoding="utf-8")),
+                            "wf_ext_tpl": json.loads((_repo_root / "skills" / "frameforge-director" / "references" / "h3_motion_extend.json").read_text(encoding="utf-8")),
+                            "wf_templates_db": {x["id"]: x for x in tpls["workflow_templates"]},
+                        }
+                        exec(tpl_code[start_idx:end_idx], ns)
+                        _build_wf = ns["build_wf"]
+
+                        # (a) Two-Pass Latent Upscale renders typed dynamic params
+                        wf_2p, _ = _build_wf(
+                            {"id": "shot_01", "duration_sec": 6, "prompt": "sword clash", "seed": 77,
+                             "workflow_template_id": "h3_two_pass_latent_upscale",
+                             "workflow_params": {"upscale_factor": 1.45, "pass2_denoise": 0.3, "pass2_steps": 5}},
+                            "s1.jpg", ["hero.jpg"], ["hero_voice.wav"],
+                        )
+                        self.assertEqual(wf_2p["62"]["inputs"]["scale_by"], 1.45)
+                        self.assertEqual(wf_2p["63"]["inputs"]["denoise"], 0.3)
+                        self.assertEqual(wf_2p["63"]["inputs"]["steps"], 5)
+                        self.assertEqual(wf_2p["54"]["inputs"]["seed"], 77)
+                        self.assertIn("ref_images.ref_image_1", wf_2p["7"]["inputs"])
+                        self.assertIn("ref_audios.ref_audio_0", wf_2p["7"]["inputs"])
+
+                        # (b) Action LoRA with empty lora_name auto-bypasses LoraLoaderModelOnly cleanly
+                        wf_nolora, _ = _build_wf(
+                            {"id": "shot_02", "duration_sec": 5, "prompt": "kung fu kick", "seed": 88,
+                             "workflow_template_id": "h3_action_lora_sigmas",
+                             "workflow_params": {"lora_name": "", "action_steps": 12}},
+                            "s2.jpg", [], [],
+                        )
+                        self.assertNotIn("10", wf_nolora)
+                        self.assertEqual(wf_nolora["72"]["inputs"]["model"], ["1", 0])
+                        self.assertEqual(wf_nolora["74"]["inputs"]["steps"], 12)
+
+                        # (c) Action LoRA with non-empty lora_name keeps LoraLoaderModelOnly wired
+                        wf_lora, _ = _build_wf(
+                            {"id": "shot_02b", "duration_sec": 5, "prompt": "kung fu kick", "seed": 89,
+                             "workflow_template_id": "h3_action_lora_sigmas",
+                             "workflow_params": {"lora_name": "wushu_v1.safetensors", "lora_strength": 0.85}},
+                            "s2.jpg", [], [],
+                        )
+                        self.assertEqual(wf_lora["10"]["inputs"]["lora_name"], "wushu_v1.safetensors")
+                        self.assertEqual(wf_lora["10"]["inputs"]["strength_model"], 0.85)
+                        self.assertEqual(wf_lora["72"]["inputs"]["model"], ["10", 0])
+
+                        # (d) RV2V Motion Transfer binds drive_video + character image
+                        wf_rv2v, _ = _build_wf(
+                            {"id": "shot_03", "duration_sec": 6, "prompt": "dance transfer", "seed": 90,
+                             "workflow_template_id": "h3_rv2v_motion_transfer"},
+                            "hero.jpg", [], [], drive_video="shot_03_drive.mp4",
+                        )
+                        self.assertEqual(wf_rv2v["90"]["inputs"]["file"], "shot_03_drive.mp4")
+                        self.assertEqual(wf_rv2v["7"]["inputs"]["ref_videos.ref_video_0"], ["91", 0])
+
+                        # (e) FL2V Morph binds first_frame + last_frame
+                        wf_fl2v, _ = _build_wf(
+                            {"id": "shot_04", "duration_sec": 6, "prompt": "suit to armor morph", "seed": 91,
+                             "workflow_template_id": "h3_fl2va_morph_transition"},
+                            "s4_start.jpg", [], [], last_frame="s4_end.jpg",
+                        )
+                        self.assertEqual(wf_fl2v["7"]["class_type"], "MiniMaxH3ImageToVideo")
+                        self.assertEqual(wf_fl2v["95"]["inputs"]["image"], "s4_end.jpg")
 
                         req_st = urllib.request.Request(
                             f"{base_url}/api/style-templates/image_styles",

@@ -35,31 +35,67 @@ function StyleSwatchPreview({ palette = ['#1e293b', '#4f46e5', '#06b6d4'], previ
 }
 
 export default function StyleTemplatesView({
-  styleTemplates = { image_styles: [], video_styles: [], quality_presets: [] },
+  styleTemplates = { image_styles: [], video_styles: [], quality_presets: [], workflow_templates: [] },
   api,
   onReload,
   showToast,
   renderRecipesContent,
 }) {
-  const [subTab, setSubTab] = useState('image_styles'); // recipes | image_styles | video_styles
+  const [subTab, setSubTab] = useState('workflow_templates'); // workflow_templates | image_styles | video_styles | recipes
   const [imgCat, setImgCat] = useState('全部');
   const [vidCat, setVidCat] = useState('全部');
+  const [wfCat, setWfCat] = useState('全部');
   const [searchText, setSearchText] = useState('');
-  const [editorKind, setEditorKind] = useState(''); // '' | 'image_styles' | 'video_styles'
+  const [editorKind, setEditorKind] = useState(''); // '' | 'image_styles' | 'video_styles' | 'workflow_templates'
   const [form, setForm] = useState({});
+  const [wfJsonText, setWfJsonText] = useState('');
   const [saving, setSaving] = useState(false);
 
   const imageStyles = styleTemplates.image_styles || [];
   const videoStyles = styleTemplates.video_styles || [];
   const qualityPresets = styleTemplates.quality_presets || [];
+  const workflowTemplates = styleTemplates.workflow_templates || [];
 
   const imgCats = ['全部', ...Array.from(new Set(imageStyles.map((x) => x.category || '其他')))];
   const vidCats = ['全部', ...Array.from(new Set(videoStyles.map((x) => x.category || '其他')))];
+  const wfCats = ['全部', ...Array.from(new Set(workflowTemplates.map((x) => x.category || '其他')))];
 
   const q = searchText.trim().toLowerCase();
   const matchQuery = (x) => !q || JSON.stringify(x).toLowerCase().includes(q);
   const filteredImg = (imgCat === '全部' ? imageStyles : imageStyles.filter((x) => (x.category || '其他') === imgCat)).filter(matchQuery);
   const filteredVid = (vidCat === '全部' ? videoStyles : videoStyles.filter((x) => (x.category || '其他') === vidCat)).filter(matchQuery);
+  const filteredWf = (wfCat === '全部' ? workflowTemplates : workflowTemplates.filter((x) => (x.category || '其他') === wfCat)).filter(matchQuery);
+
+  const openNewWorkflowTemplate = () => {
+    const baseWf = workflowTemplates.find((x) => x.id === 'h3_standard_ref2va')?.workflow_json || {};
+    setEditorKind('workflow_templates');
+    setForm({
+      id: `custom_wf_${Date.now() % 10000}`,
+      name: '',
+      category: '自定义',
+      recommended_quality: 'balanced_cinema',
+      description: '',
+      prompt_guide_zh: '',
+      prompt_guide_en: '',
+      example: { preview_url: '', summary_zh: '', sample_prompt_en: '', sample_params: {} },
+      params: [{ key: 'sparse_start_percent', label: '稀疏注意力起始比例', type: 'number', default: 0.2, min: 0, max: 1, step: 0.1 }],
+    });
+    setWfJsonText(JSON.stringify(baseWf, null, 2));
+  };
+
+  const openEditWorkflowTemplate = (tpl, asClone = false) => {
+    const copy = structuredClone(tpl);
+    if (asClone) {
+      copy.id = `${copy.id}_custom_${Date.now() % 1000}`;
+      copy.name = `${copy.name} (副本)`;
+      delete copy.source;
+    }
+    copy.example = copy.example || { preview_url: '', summary_zh: '', sample_prompt_en: '', sample_params: {} };
+    copy.params = copy.params || [];
+    setEditorKind('workflow_templates');
+    setForm(copy);
+    setWfJsonText(JSON.stringify(copy.workflow_json || {}, null, 2));
+  };
 
   const openNewImageStyle = () => {
     setEditorKind('image_styles');
@@ -98,14 +134,28 @@ export default function StyleTemplatesView({
       showToast('请填写模板 ID 和名称');
       return;
     }
+    let payload = { ...form };
+    if (editorKind === 'workflow_templates') {
+      try {
+        const parsed = JSON.parse(wfJsonText || '{}');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+          showToast('ComfyUI 节点 JSON 必须是非空对象');
+          return;
+        }
+        payload.workflow_json = parsed;
+      } catch (err) {
+        showToast(`ComfyUI JSON 格式错误：${err.message}`);
+        return;
+      }
+    }
     setSaving(true);
     try {
       await api(`/api/style-templates/${editorKind}`, {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       setEditorKind('');
-      showToast('已保存自定义模板！');
+      showToast('已保存模板！');
       onReload?.();
     } catch (err) {
       showToast(`保存失败：${err.message}`);
@@ -128,15 +178,16 @@ export default function StyleTemplatesView({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-white">模板与风格库</h1>
+          <h1 className="text-2xl font-bold text-white">模板与工作流库</h1>
           <p className="text-xs text-slate-400 mt-1">
-            统一管理生图画风（{imageStyles.length} 套精选内置 + 自定义）、生视频单镜拍法（{videoStyles.length} 套，严格对齐 MiniMax-H3 官方规范）、云端画质档位与全片导演配方
+            统一模板数据库：节点级 ComfyUI 工作流（{workflowTemplates.length} 套，含动态参数 + 提示词 + 示例 + JSON）、生图风格（{imageStyles.length} 套）、单镜拍法（{videoStyles.length} 套）与全片导演配方
           </p>
         </div>
-        <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs">
+        <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs flex-wrap">
           {[
+            { id: 'workflow_templates', label: `🧩 节点工作流模板 (${workflowTemplates.length})` },
             { id: 'image_styles', label: `🎨 生图风格 (${imageStyles.length})` },
-            { id: 'video_styles', label: `🎬 生视频与画质 (${videoStyles.length})` },
+            { id: 'video_styles', label: `🎬 单镜拍法与画质 (${videoStyles.length})` },
             { id: 'recipes', label: '📋 全片导演配方' },
           ].map((t) => (
             <button
@@ -152,6 +203,140 @@ export default function StyleTemplatesView({
           ))}
         </div>
       </div>
+
+      {/* SUB-TAB: NODE-LEVEL COMFYUI WORKFLOW TEMPLATES */}
+      {subTab === 'workflow_templates' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              🧩 <strong>统一模板引擎</strong>：系统内置与自定义模板共用同一套结构（模板名 + 提示词 + 示例 + ComfyUI API JSON + 动态参数）。运行分镜时自动按 <code className="text-cyan-300">{'{{PROMPT}}'}</code> / <code className="text-cyan-300">{'{{PRIMARY_IMAGE}}'}</code> / <code className="text-cyan-300">{'{{param}}'}</code> 渲染节点图，空 LoRA 自动旁路。
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap text-xs">
+              {wfCats.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setWfCat(cat)}
+                  className={`px-3 py-1 rounded-full border cursor-pointer transition ${
+                    wfCat === cat
+                      ? 'bg-emerald-600 border-emerald-500 text-white'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="🔍 搜索节点模板（如 二采/LoRA/RV2V/变装/对口型）…"
+                className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-64"
+              />
+              <button
+                type="button"
+                onClick={openNewWorkflowTemplate}
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
+              >
+                + 新建 / 导入 ComfyUI 节点模板
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {filteredWf.map((wt) => {
+              const nodeCount = wt.workflow_json && typeof wt.workflow_json === 'object' ? Object.keys(wt.workflow_json).length : 0;
+              const paramsList = wt.params || [];
+              const ex = wt.example || {};
+              return (
+                <div key={wt.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs flex flex-col justify-between">
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <strong className="text-sm text-white block">{wt.name}</strong>
+                        <span className="text-[10px] font-mono text-slate-500">{wt.id}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/35 text-emerald-300">{wt.category}</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 font-mono">{nodeCount} 节点</span>
+                        {wt.source === 'user' && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35">自定义</span>}
+                      </div>
+                    </div>
+
+                    {ex.preview_url && (
+                      <div className="h-36 rounded-xl overflow-hidden bg-black border border-slate-800">
+                        {/\.(mp4|webm)(\?|$)/i.test(ex.preview_url) ? (
+                          <video src={ex.preview_url} controls muted loop className="w-full h-full object-cover" />
+                        ) : (
+                          <img src={ex.preview_url} alt={wt.name} className="w-full h-full object-cover" />
+                        )}
+                      </div>
+                    )}
+
+                    <p className="text-slate-300 leading-relaxed">{wt.description}</p>
+
+                    {wt.prompt_guide_zh && (
+                      <div className="rounded-lg bg-slate-900/80 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300">
+                        <span className="text-indigo-300 font-medium">✍️ 配套提示词指南：</span>{wt.prompt_guide_zh}
+                      </div>
+                    )}
+
+                    {ex.summary_zh && (
+                      <div className="rounded-lg bg-cyan-950/25 border border-cyan-500/25 px-2.5 py-1.5 text-[11px] text-cyan-200/90 space-y-1">
+                        <div><strong>🎬 模板示例：</strong>{ex.summary_zh}</div>
+                        {ex.sample_prompt_en && <div className="font-mono text-[10px] text-slate-400 line-clamp-2">{ex.sample_prompt_en}</div>}
+                      </div>
+                    )}
+
+                    {paramsList.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        <span className="text-[10px] text-slate-500">动态参数：</span>
+                        {paramsList.map((p) => (
+                          <span key={p.key} className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300" title={p.label}>
+                            {`{{${p.key}}}`}={String(p.default ?? '')}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-400">推荐画质：<code className="text-cyan-300">{wt.recommended_quality || 'balanced_cinema'}</code></span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditWorkflowTemplate(wt, false)}
+                        className="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-white cursor-pointer"
+                      >
+                        查看 / 编辑 JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditWorkflowTemplate(wt, true)}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                      >
+                        复制
+                      </button>
+                      {wt.source === 'user' && (
+                        <button
+                          type="button"
+                          onClick={() => deleteCustom('workflow_templates', wt.id)}
+                          className="px-2 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-500/30 cursor-pointer"
+                        >
+                          删
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* SUB-TAB: IMAGE STYLE TEMPLATES */}
       {subTab === 'image_styles' && (
@@ -345,11 +530,15 @@ export default function StyleTemplatesView({
           <form
             onSubmit={saveCustom}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-3 text-xs max-h-[85vh] overflow-y-auto"
+            className={`w-full ${editorKind === 'workflow_templates' ? 'max-w-3xl' : 'max-w-xl'} rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-3 text-xs max-h-[88vh] overflow-y-auto`}
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h2 className="text-base font-bold text-white">
-                {editorKind === 'image_styles' ? '🎨 编辑 / 新建生图风格模板' : '🎬 编辑 / 新建生视频单镜模板'}
+                {editorKind === 'image_styles'
+                  ? '🎨 编辑 / 新建生图风格模板'
+                  : editorKind === 'workflow_templates'
+                    ? '🧩 编辑 / 导入 ComfyUI 节点工作流模板'
+                    : '🎬 编辑 / 新建生视频单镜模板'}
               </h2>
               <button type="button" onClick={() => setEditorKind('')} className="px-2 py-1 rounded bg-slate-800 text-slate-300 cursor-pointer">✕</button>
             </div>
@@ -363,7 +552,155 @@ export default function StyleTemplatesView({
                 <input value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
               </div>
             </div>
-            {editorKind === 'image_styles' ? (
+            {editorKind === 'workflow_templates' ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-slate-400 mb-1">分类</label>
+                    <input value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">推荐云端画质档位</label>
+                    <select value={form.recommended_quality || 'balanced_cinema'} onChange={(e) => setForm({ ...form, recommended_quality: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100">
+                      {qualityPresets.map((qp) => <option key={qp.id} value={qp.id}>{qp.name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">模板简介</label>
+                  <textarea rows={2} value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-slate-400 mb-1">配套中文提示词指南</label>
+                    <textarea rows={2} value={form.prompt_guide_zh || ''} onChange={(e) => setForm({ ...form, prompt_guide_zh: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">配套英文提示词模板</label>
+                    <textarea rows={2} value={form.prompt_guide_en || ''} onChange={(e) => setForm({ ...form, prompt_guide_en: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 space-y-2">
+                  <div className="text-cyan-300 font-medium">🎬 模板示例（展示效果 + 样片链接 + 参考提示词）</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <input
+                      value={form.example?.summary_zh || ''}
+                      onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), summary_zh: e.target.value } })}
+                      placeholder="示例中文效果说明…"
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                    />
+                    <input
+                      value={form.example?.preview_url || ''}
+                      onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), preview_url: e.target.value } })}
+                      placeholder="示例图片/MP4 URL（可选）"
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={form.example?.sample_prompt_en || ''}
+                    onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), sample_prompt_en: e.target.value } })}
+                    placeholder="示例英文提示词…"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                  />
+                </div>
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-amber-300 font-medium">🎛️ 动态参数定义（在下方 JSON 中用 {'{{key}}'} 引用）</span>
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, params: [...(form.params || []), { key: `param_${(form.params || []).length + 1}`, label: '新参数', type: 'number', default: 1.0 }] })}
+                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-200 cursor-pointer"
+                    >
+                      + 添加参数
+                    </button>
+                  </div>
+                  {(form.params || []).map((p, pidx) => (
+                    <div key={pidx} className="grid grid-cols-12 gap-1.5 items-center">
+                      <input
+                        value={p.key || ''}
+                        onChange={(e) => {
+                          const next = [...(form.params || [])];
+                          next[pidx] = { ...next[pidx], key: e.target.value };
+                          setForm({ ...form, params: next });
+                        }}
+                        placeholder="key"
+                        className="col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-amber-200"
+                      />
+                      <input
+                        value={p.label || ''}
+                        onChange={(e) => {
+                          const next = [...(form.params || [])];
+                          next[pidx] = { ...next[pidx], label: e.target.value };
+                          setForm({ ...form, params: next });
+                        }}
+                        placeholder="中文说明"
+                        className="col-span-4 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                      />
+                      <select
+                        value={p.type || 'number'}
+                        onChange={(e) => {
+                          const next = [...(form.params || [])];
+                          next[pidx] = { ...next[pidx], type: e.target.value };
+                          setForm({ ...form, params: next });
+                        }}
+                        className="col-span-2 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-slate-100"
+                      >
+                        <option value="number">数字</option>
+                        <option value="text">文本</option>
+                        <option value="select">选项</option>
+                      </select>
+                      <input
+                        value={p.default ?? ''}
+                        onChange={(e) => {
+                          const next = [...(form.params || [])];
+                          const rawVal = e.target.value;
+                          next[pidx] = { ...next[pidx], default: p.type === 'number' && rawVal !== '' && !Number.isNaN(Number(rawVal)) ? Number(rawVal) : rawVal };
+                          setForm({ ...form, params: next });
+                        }}
+                        placeholder="默认值"
+                        className="col-span-2 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, params: (form.params || []).filter((_, i) => i !== pidx) })}
+                        className="col-span-1 px-1.5 py-1 rounded bg-rose-950/60 text-rose-300 cursor-pointer"
+                      >
+                        删
+                      </button>
+                    </div>
+                  ))}
+                  <div className="text-[10px] text-slate-500">
+                    内置自动注入变量：<code>{'{{PROMPT}}'}</code> <code>{'{{PRIMARY_IMAGE}}'}</code> <code>{'{{LAST_FRAME}}'}</code> <code>{'{{DRIVE_VIDEO}}'}</code> <code>{'{{AUDIO_GUIDE}}'}</code> <code>{'{{SECONDS}}'}</code> <code>{'{{SEED}}'}</code> <code>{'{{STEPS}}'}</code> <code>{'{{CFG}}'}</code> <code>{'{{SAMPLER_NAME}}'}</code> <code>{'{{SCHEDULER}}'}</code> <code>{'{{MEGAPIXELS}}'}</code> <code>{'{{FILENAME_PREFIX}}'}</code>
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-300 font-medium">ComfyUI API Format 节点图 JSON（固定节点 + 动态占位符）</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          setWfJsonText(JSON.stringify(JSON.parse(wfJsonText), null, 2));
+                        } catch (err) {
+                          showToast(`JSON 格式化失败：${err.message}`);
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] cursor-pointer"
+                    >
+                      ✨ 格式化 JSON
+                    </button>
+                  </div>
+                  <textarea
+                    rows={12}
+                    value={wfJsonText}
+                    onChange={(e) => setWfJsonText(e.target.value)}
+                    spellCheck={false}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 font-mono text-[11px] text-emerald-200 leading-relaxed"
+                  />
+                </div>
+              </>
+            ) : editorKind === 'image_styles' ? (
               <>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>

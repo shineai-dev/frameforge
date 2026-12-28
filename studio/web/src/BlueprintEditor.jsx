@@ -38,7 +38,7 @@ export default function BlueprintEditor({
   assets,
   reference,
   recipes,
-  styleTemplates = { image_styles: [], video_styles: [], quality_presets: [] },
+  styleTemplates = { image_styles: [], video_styles: [], quality_presets: [], workflow_templates: [] },
   lintWarnings,
   audioAnalysis,
   onResetItem,
@@ -800,6 +800,25 @@ export default function BlueprintEditor({
                     ))}
                   </select>
                 </div>
+                {(styleTemplates.workflow_templates || []).length > 0 && (
+                  <div className="md:col-span-2">
+                    <label className="block text-emerald-300 font-medium mb-1">🧩 全片默认 ComfyUI 节点工作流模板（各分镜可单独切换二采/LoRA/RV2V/变装等）</label>
+                    <select
+                      value={draft.render_options?.workflow_template_id || ''}
+                      onChange={(e) => mutate((d) => {
+                        d.render_options = { ...(d.render_options || {}) };
+                        if (e.target.value) d.render_options.workflow_template_id = e.target.value;
+                        else delete d.render_options.workflow_template_id;
+                      })}
+                      className="w-full bg-slate-900 border border-emerald-500/35 rounded-lg px-2.5 py-2 text-slate-100"
+                    >
+                      <option value="">自动（按各分镜 h3_mode 使用标准原生图）</option>
+                      {(styleTemplates.workflow_templates || []).map((wt) => (
+                        <option key={wt.id} value={wt.id}>[{wt.category}] {wt.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
                 <div>
@@ -1659,16 +1678,19 @@ export default function BlueprintEditor({
                           </div>
                         </div>
 
-                        {/* Per-Shot Video Directing Style & Cloud Quality Override */}
+                        {/* Per-Shot Video Directing Style, Node Workflow Template & Cloud Quality Override */}
                         {(() => {
                           const vStyles = styleTemplates.video_styles || [];
                           const qPresets = styleTemplates.quality_presets || [];
+                          const wfTpls = styleTemplates.workflow_templates || [];
                           const curVs = vStyles.find((x) => x.id === (s.video_style_id || 'none'));
+                          const curWf = wfTpls.find((x) => x.id === (s.workflow_template_id || ''));
+                          const curWfParams = s.workflow_params || {};
                           return (
-                            <div className="rounded-xl bg-slate-950/55 border border-slate-800 p-2.5 space-y-1.5">
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            <div className="rounded-xl bg-slate-950/55 border border-slate-800 p-2.5 space-y-2">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                                 <div>
-                                  <label className="block text-slate-400 mb-1">🎬 本镜视频拍法模板（默认按 H3 官方规范自由发挥）</label>
+                                  <label className="block text-slate-400 mb-1">🎬 本镜视频拍法提示词模板</label>
                                   <select
                                     value={s.video_style_id || 'none'}
                                     onChange={(e) => mutate((d) => { d.shots[idx].video_style_id = e.target.value; })}
@@ -1680,7 +1702,35 @@ export default function BlueprintEditor({
                                   </select>
                                 </div>
                                 <div>
-                                  <label className="block text-slate-400 mb-1">🔥 本镜云端画质档位（可覆盖全局，如打戏单独开高清）</label>
+                                  <label className="block text-emerald-300 mb-1">🧩 本镜 ComfyUI 节点工作流模板</label>
+                                  <select
+                                    value={s.workflow_template_id || ''}
+                                    onChange={(e) => mutate((d) => {
+                                      if (e.target.value) {
+                                        d.shots[idx].workflow_template_id = e.target.value;
+                                        const picked = wfTpls.find((x) => x.id === e.target.value);
+                                        if (picked?.params?.length) {
+                                          const initP = { ...(d.shots[idx].workflow_params || {}) };
+                                          picked.params.forEach((p) => {
+                                            if (initP[p.key] === undefined) initP[p.key] = p.default;
+                                          });
+                                          d.shots[idx].workflow_params = initP;
+                                        }
+                                      } else {
+                                        delete d.shots[idx].workflow_template_id;
+                                        delete d.shots[idx].workflow_params;
+                                      }
+                                    })}
+                                    className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  >
+                                    <option value="">跟随全片默认工作流</option>
+                                    {wfTpls.map((wt) => (
+                                      <option key={wt.id} value={wt.id}>[{wt.category}] {wt.name}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-slate-400 mb-1">🔥 本镜云端画质档位</label>
                                   <select
                                     value={s.quality_preset || ''}
                                     onChange={(e) => mutate((d) => {
@@ -1696,6 +1746,56 @@ export default function BlueprintEditor({
                                   </select>
                                 </div>
                               </div>
+                              {curWf && (curWf.params || []).length > 0 && (
+                                <div className="rounded-lg bg-emerald-950/20 border border-emerald-500/30 p-2 space-y-1.5">
+                                  <div className="text-[11px] text-emerald-300 font-medium">
+                                    🎛️ 节点模板动态参数（{curWf.name}）
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+                                    {curWf.params.map((p) => (
+                                      <div key={p.key}>
+                                        <label className="block text-[10px] text-slate-400 mb-0.5 truncate" title={p.label}>{p.label}</label>
+                                        {p.type === 'select' && Array.isArray(p.options) ? (
+                                          <select
+                                            value={curWfParams[p.key] ?? p.default ?? ''}
+                                            onChange={(e) => mutate((d) => {
+                                              d.shots[idx].workflow_params = { ...(d.shots[idx].workflow_params || {}), [p.key]: e.target.value };
+                                            })}
+                                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-100"
+                                          >
+                                            {p.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                          </select>
+                                        ) : p.type === 'number' ? (
+                                          <input
+                                            type="number"
+                                            min={p.min}
+                                            max={p.max}
+                                            step={p.step || 0.05}
+                                            value={curWfParams[p.key] ?? p.default ?? 0}
+                                            onChange={(e) => mutate((d) => {
+                                              d.shots[idx].workflow_params = { ...(d.shots[idx].workflow_params || {}), [p.key]: Number(e.target.value) };
+                                            })}
+                                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-[11px] text-amber-200"
+                                          />
+                                        ) : (
+                                          <input
+                                            type="text"
+                                            placeholder={p.placeholder || ''}
+                                            value={curWfParams[p.key] ?? p.default ?? ''}
+                                            onChange={(e) => mutate((d) => {
+                                              d.shots[idx].workflow_params = { ...(d.shots[idx].workflow_params || {}), [p.key]: e.target.value };
+                                            })}
+                                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-[11px] text-slate-100"
+                                          />
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                  {curWf.prompt_guide_zh && (
+                                    <div className="text-[10px] text-slate-400">✍️ 节点模板提示词建议：{curWf.prompt_guide_zh}</div>
+                                  )}
+                                </div>
+                              )}
                               {curVs && curVs.id !== 'none' && (
                                 <div className="text-[11px] text-cyan-200/85 bg-cyan-950/25 border border-cyan-500/25 rounded-lg px-2.5 py-1">
                                   🎥 运镜建议：{curVs.camera_recipe} · 💡 {curVs.tips}

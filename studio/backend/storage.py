@@ -226,7 +226,8 @@ def archive_work(work_id: str, cfg: dict[str, Any] | None = None) -> dict[str, A
 
 
 BUILTIN_STYLE_TEMPLATES_PATH = REPO_ROOT / "skills" / "frameforge-director" / "references" / "style_templates.json"
-VALID_STYLE_TEMPLATE_KINDS = ("image_styles", "video_styles", "quality_presets")
+BUILTIN_WORKFLOW_TEMPLATES_PATH = REPO_ROOT / "skills" / "frameforge-director" / "references" / "workflow_templates.json"
+VALID_STYLE_TEMPLATE_KINDS = ("image_styles", "video_styles", "quality_presets", "workflow_templates")
 
 
 def _user_style_templates_path() -> Path:
@@ -234,13 +235,25 @@ def _user_style_templates_path() -> Path:
 
 
 def list_style_templates() -> dict[str, list[dict[str, Any]]]:
-    """Return merged built-in + user-custom image styles, video shot styles, and quality presets."""
-    builtin: dict[str, Any] = {"image_styles": [], "video_styles": [], "quality_presets": []}
+    """Return merged built-in + user-custom image styles, video shot styles, quality presets, and ComfyUI workflow templates."""
+    builtin: dict[str, Any] = {
+        "image_styles": [],
+        "video_styles": [],
+        "quality_presets": [],
+        "workflow_templates": [],
+    }
     if BUILTIN_STYLE_TEMPLATES_PATH.is_file():
         try:
             loaded = json.loads(BUILTIN_STYLE_TEMPLATES_PATH.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 builtin.update(loaded)
+        except Exception:
+            pass
+    if BUILTIN_WORKFLOW_TEMPLATES_PATH.is_file():
+        try:
+            wf_loaded = json.loads(BUILTIN_WORKFLOW_TEMPLATES_PATH.read_text(encoding="utf-8"))
+            if isinstance(wf_loaded, dict) and isinstance(wf_loaded.get("workflow_templates"), list):
+                builtin["workflow_templates"] = wf_loaded["workflow_templates"]
         except Exception:
             pass
 
@@ -283,6 +296,18 @@ def save_style_template(kind: str, item: dict[str, Any]) -> dict[str, Any]:
     tid = str(item.get("id") or "").strip()
     if not tid:
         raise ValueError("Template id is required")
+    clean = {k: v for k, v in item.items() if k != "source"}
+    clean["id"] = tid
+    if kind == "workflow_templates":
+        wfj = clean.get("workflow_json")
+        if isinstance(wfj, str):
+            try:
+                wfj = json.loads(wfj)
+            except Exception as e:
+                raise ValueError(f"workflow_json must be valid JSON: {e}") from e
+        if not isinstance(wfj, dict) or not wfj:
+            raise ValueError("workflow_json must be a non-empty ComfyUI API JSON object")
+        clean["workflow_json"] = wfj
     up = _user_style_templates_path()
     up.parent.mkdir(parents=True, exist_ok=True)
     user_data: dict[str, list[dict[str, Any]]] = {}
@@ -294,8 +319,6 @@ def save_style_template(kind: str, item: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             pass
     lst = [x for x in (user_data.get(kind) or []) if x.get("id") != tid]
-    clean = {k: v for k, v in item.items() if k != "source"}
-    clean["id"] = tid
     lst.append(clean)
     user_data[kind] = lst
     up.write_text(json.dumps(user_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

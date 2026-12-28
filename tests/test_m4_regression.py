@@ -333,8 +333,9 @@ class TestM4Regression(unittest.TestCase):
             with patch.object(opr, "proxy_put_json", return_value={}), patch.object(opr, "proxy_upload_bytes", return_value={}) as up_mock:
                 res = opr.upload_job(work, "https://example.test", "tok", phase="shots", config_only=True)
             paths = res["uploaded"]
-            self.assertEqual(len(paths), 7)
-            self.assertEqual(up_mock.call_count, 7)
+            self.assertEqual(len(paths), 8)
+            self.assertEqual(up_mock.call_count, 8)
+            self.assertIn("content/ff_work/workflow_templates.json", paths)
             self.assertTrue(all(p.startswith("content/ff_work/") for p in paths))
 
     def test_source_audio_full_track_whisper_alignment(self) -> None:

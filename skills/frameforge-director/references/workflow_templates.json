@@ -1,0 +1,1186 @@
+{
+  "version": "1.0",
+  "workflow_templates": [
+    {
+      "id": "h3_standard_ref2va",
+      "name": "🎬 标准角色声纹锁定 (Ref2VA)",
+      "category": "基础通用",
+      "recommended_quality": "balanced_cinema",
+      "description": "MiniMax-H3 原生参考图+声纹联合生成主干图，支持多角色定妆照、多声纹、首帧锚定与 BlockSparseAttention 显存加速，适合 80% 常规剧情与对白镜头。",
+      "prompt_guide_zh": "【镜头】镜头运动类型+幅度+速度；【主体】清晰描述角色动作、神态、衣料物理；【声画】台词需写清语种与语气，环境音写清空间声场。",
+      "prompt_guide_en": "integrated_multimodal_description:\nGlobal visual direction:\nCreative intent: {{scene_intent}}; Look: {{visual_look}}\nTimeline:\n[Shot 1, 0.0-{{SECONDS}}.0s]; Camera slowly pushes in at medium pace. The character performs natural expressive movement with realistic fabric and hair physics.; Sound: Crisp natural dialogue and grounded ambient soundscape.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "雨夜霓虹街角，主角回眸说出关键台词，面部与声纹全程零漂移。",
+        "sample_prompt_en": "Medium close-up slowly pushing in. The protagonist turns slowly under rain-drenched neon signs, water droplets rolling off the coat collar, eyes narrowing with resolve. Sound: Steady rain patter, distant traffic hum, calm low voice speaking clearly.",
+        "sample_params": {
+          "sparse_start_percent": 0.2
+        }
+      },
+      "params": [
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力起始比例 (越小越省显存，1.0=全密集)",
+          "type": "number",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.1
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
+          "_meta": { "title": "VAELoader (Video VAE)" }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
+          "_meta": { "title": "VAELoader (Audio VAE)" }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
+          "_meta": { "title": "LoadImage (Primary Keyframe)" }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": ["60", 0],
+            "height": ["60", 1],
+            "length": ["58", 1],
+            "ref_image_size": "match",
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "audio_vae": ["4", 0],
+            "ref_images.ref_image_0": ["5", 0]
+          },
+          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
+          "_meta": { "title": "VAEDecode" }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
+          "_meta": { "title": "VAEDecodeAudio" }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": ["13", 0],
+            "audio": ["14", 0]
+          },
+          "_meta": { "title": "CreateVideo" }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": ["15", 0]
+          },
+          "_meta": { "title": "SaveVideo" }
+        },
+        "54": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": "{{SEED}}",
+            "steps": "{{STEPS}}",
+            "cfg": "{{CFG}}",
+            "sampler_name": "{{SAMPLER_NAME}}",
+            "scheduler": "{{SCHEDULER}}",
+            "denoise": 1,
+            "model": ["59", 0],
+            "positive": ["7", 0],
+            "negative": ["55", 0],
+            "latent_image": ["7", 1]
+          },
+          "_meta": { "title": "KSampler" }
+        },
+        "55": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": { "conditioning": ["7", 0] },
+          "_meta": { "title": "ConditioningZeroOut" }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": { "value": "{{SECONDS}}" },
+          "_meta": { "title": "Seconds" }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["56", 0]
+          },
+          "_meta": { "title": "Align Frame Count (17k+5)" }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "selection": "sol-attn",
+            "selection.tau": 1.3,
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1,
+            "dense_blocks": "",
+            "min_tokens": 12288,
+            "extra_tokens": 256,
+            "sink_conditioning": "exact_kv_and_rows",
+            "verbose": false,
+            "model": ["1", 0]
+          },
+          "_meta": { "title": "BlockSparseAttention" }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": { "image": ["61", 0] },
+          "_meta": { "title": "GetImageSize" }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{MEGAPIXELS}}",
+            "resolution_steps": 32,
+            "image": ["5", 0]
+          },
+          "_meta": { "title": "ImageScaleToTotalPixels" }
+        }
+      }
+    },
+    {
+      "id": "h3_two_pass_latent_upscale",
+      "name": "⚡ 二阶段潜空间精修 (Two-Pass Latent Upscale)",
+      "category": "高清提质",
+      "recommended_quality": "action_hq",
+      "description": "Pass 1 低像素（0.4 MP）跑出流畅大动态与构图 → 原生 LatentUpscaleBy (bislerp) 空间放大 → Pass 2 低降噪（0.35）er_sde 二采重绘，大幅拉升五官、手指、兵器与纹理锐度。",
+      "prompt_guide_zh": "适合高细节特写、兵器反光、机甲纹理或复杂光影镜头。提示词中明确写出微距材质（汗珠、布纹、金属划痕、火星粒子），二采会自动补齐高频细节。",
+      "prompt_guide_en": "High-detail cinematic shot with crisp micro-textures (metallic edge scratches, woven fabric threads, crisp water droplets, glowing sparks). Smooth decisive motion with sharp focus plane and realistic shallow depth of field.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "剑客拔剑特写：一采稳住拔剑弧线，二采 1.35x Latent 精修后刀刃寒光与手部骨节锐利不糊。",
+        "sample_prompt_en": "Tight tracking close-up of a swordsman drawing a forged katana in pouring rain. Crisp water beads shatter off the polished steel blade in slow motion, fine leather hilt wrapping and knuckles sharply detailed. Sound: Sharp metallic unsheathing ring cutting through heavy rain.",
+        "sample_params": {
+          "pass1_megapixels": 0.4,
+          "upscale_factor": 1.35,
+          "pass2_steps": 4,
+          "pass2_denoise": 0.35
+        }
+      },
+      "params": [
+        {
+          "key": "pass1_megapixels",
+          "label": "一采基础像素 (MP，越小动态越稳)",
+          "type": "number",
+          "default": 0.4,
+          "min": 0.25,
+          "max": 0.65,
+          "step": 0.05
+        },
+        {
+          "key": "upscale_factor",
+          "label": "潜空间放大倍率 (1.25–1.5)",
+          "type": "number",
+          "default": 1.35,
+          "min": 1.1,
+          "max": 1.6,
+          "step": 0.05
+        },
+        {
+          "key": "pass2_steps",
+          "label": "二采精修步数",
+          "type": "number",
+          "default": 4,
+          "min": 2,
+          "max": 10,
+          "step": 1
+        },
+        {
+          "key": "pass2_denoise",
+          "label": "二采重绘幅度 (Denoise)",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.15,
+          "max": 0.65,
+          "step": 0.05
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
+          "_meta": { "title": "VAELoader (Video VAE)" }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
+          "_meta": { "title": "VAELoader (Audio VAE)" }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
+          "_meta": { "title": "LoadImage (Primary Keyframe)" }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": ["60", 0],
+            "height": ["60", 1],
+            "length": ["58", 1],
+            "ref_image_size": "match",
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "audio_vae": ["4", 0],
+            "ref_images.ref_image_0": ["5", 0]
+          },
+          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+        },
+        "54": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": "{{SEED}}",
+            "steps": "{{STEPS}}",
+            "cfg": "{{CFG}}",
+            "sampler_name": "{{SAMPLER_NAME}}",
+            "scheduler": "{{SCHEDULER}}",
+            "denoise": 1,
+            "model": ["59", 0],
+            "positive": ["7", 0],
+            "negative": ["55", 0],
+            "latent_image": ["7", 1]
+          },
+          "_meta": { "title": "Pass 1 KSampler (Coarse Motion)" }
+        },
+        "62": {
+          "class_type": "LatentUpscaleBy",
+          "inputs": {
+            "samples": ["54", 0],
+            "upscale_method": "bislerp",
+            "scale_by": "{{upscale_factor}}"
+          },
+          "_meta": { "title": "LatentUpscaleBy (Bislerp)" }
+        },
+        "63": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": "{{SEED}}",
+            "steps": "{{pass2_steps}}",
+            "cfg": 1,
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "denoise": "{{pass2_denoise}}",
+            "model": ["1", 0],
+            "positive": ["7", 0],
+            "negative": ["55", 0],
+            "latent_image": ["62", 0]
+          },
+          "_meta": { "title": "Pass 2 KSampler (Dense Refine)" }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": { "samples": ["63", 0], "vae": ["3", 0] },
+          "_meta": { "title": "VAEDecode" }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
+          "_meta": { "title": "VAEDecodeAudio (Preserve Pass 1 Audio)" }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": ["13", 0],
+            "audio": ["14", 0]
+          },
+          "_meta": { "title": "CreateVideo" }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": ["15", 0]
+          },
+          "_meta": { "title": "SaveVideo" }
+        },
+        "55": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": { "conditioning": ["7", 0] },
+          "_meta": { "title": "ConditioningZeroOut" }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": { "value": "{{SECONDS}}" },
+          "_meta": { "title": "Seconds" }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["56", 0]
+          },
+          "_meta": { "title": "Align Frame Count (17k+5)" }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "selection": "sol-attn",
+            "selection.tau": 1.3,
+            "start_percent": 0.35,
+            "end_percent": 1,
+            "dense_blocks": "",
+            "min_tokens": 12288,
+            "extra_tokens": 256,
+            "sink_conditioning": "exact_kv_and_rows",
+            "verbose": false,
+            "model": ["1", 0]
+          },
+          "_meta": { "title": "BlockSparseAttention (Pass 1)" }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": { "image": ["61", 0] },
+          "_meta": { "title": "GetImageSize" }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{pass1_megapixels}}",
+            "resolution_steps": 32,
+            "image": ["5", 0]
+          },
+          "_meta": { "title": "ImageScaleToTotalPixels (Pass 1)" }
+        }
+      }
+    },
+    {
+      "id": "h3_action_lora_sigmas",
+      "name": "⚔️ 高速武打 / LoRA 槽 + 自定义 Sigmas",
+      "category": "动作与特效",
+      "recommended_quality": "action_hq",
+      "description": "原生 LoraLoaderModelOnly 槽位（留空自动旁路不报错）+ 全密集注意力（关闭稀疏防高速残影）+ SamplerCustomAdvanced + 自定义 Sigmas 调度，专治武打/爆炸/高速追逐果冻拖影。",
+      "prompt_guide_zh": "把一整段打戏拆成“起手蓄力 → 撞击瞬间 → 受击泄力”三拍，强调清晰快门（crisp shutter）、武器弧光与脚步尘土物理，避免堆砌 3 个以上复杂连招。",
+      "prompt_guide_en": "Dynamic low-angle handheld tracking shot with crisp shutter clarity. Combatant pivots decisively on the back foot, launches a clean high-speed strike with visible sleeve whip and sparks on impact, followed by crisp recoil recovery. Sound: Sharp whoosh, heavy impact thud, metal clash echo.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "巷战近身格斗：关闭稀疏注意力 + 10步 er_sde + 可选武打 LoRA，拳脚与刀锋轮廓清晰无拖影。",
+        "sample_prompt_en": "Low-angle tracking shot in a narrow rain-soaked alley. Martial artist ducks under a swinging baton, pivots smoothly and delivers a crisp sweeping kick sending spray of rainwater across the frame. Crisp motion shutter, zero motion smear. Sound: Sharp fabric snap, rain splash, heavy impact.",
+        "sample_params": {
+          "lora_name": "",
+          "lora_strength": 0.75,
+          "sigma_scheduler": "beta",
+          "action_steps": 10
+        }
+      },
+      "params": [
+        {
+          "key": "lora_name",
+          "label": "可选 LoRA 文件名（留空自动跳过，如 h3_wushu_v1.safetensors）",
+          "type": "text",
+          "default": "",
+          "placeholder": "留空则不使用 LoRA，自动旁路直连主模型"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 权重强度",
+          "type": "number",
+          "default": 0.75,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "sigma_scheduler",
+          "label": "Sigmas 调度曲线",
+          "type": "select",
+          "default": "beta",
+          "options": ["beta", "simple", "karras", "sgm_uniform", "normal"]
+        },
+        {
+          "key": "action_steps",
+          "label": "高动态采样步数",
+          "type": "number",
+          "default": 10,
+          "min": 6,
+          "max": 20,
+          "step": 1
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+        },
+        "10": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": ["1", 0],
+            "lora_name": "{{lora_name}}",
+            "strength_model": "{{lora_strength}}"
+          },
+          "_meta": { "title": "LoraLoaderModelOnly (Auto-Bypass When Empty)" }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
+          "_meta": { "title": "VAELoader (Video VAE)" }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
+          "_meta": { "title": "VAELoader (Audio VAE)" }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
+          "_meta": { "title": "LoadImage (Primary Keyframe)" }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": ["60", 0],
+            "height": ["60", 1],
+            "length": ["58", 1],
+            "ref_image_size": "match",
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "audio_vae": ["4", 0],
+            "ref_images.ref_image_0": ["5", 0]
+          },
+          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+        },
+        "55": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": { "conditioning": ["7", 0] },
+          "_meta": { "title": "ConditioningZeroOut" }
+        },
+        "71": {
+          "class_type": "RandomNoise",
+          "inputs": { "noise_seed": "{{SEED}}" },
+          "_meta": { "title": "RandomNoise" }
+        },
+        "72": {
+          "class_type": "CFGGuider",
+          "inputs": {
+            "model": ["10", 0],
+            "positive": ["7", 0],
+            "negative": ["55", 0],
+            "cfg": "{{CFG}}"
+          },
+          "_meta": { "title": "CFGGuider (Dense Attention)" }
+        },
+        "73": {
+          "class_type": "KSamplerSelect",
+          "inputs": { "sampler_name": "er_sde" },
+          "_meta": { "title": "KSamplerSelect (er_sde)" }
+        },
+        "74": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "model": ["10", 0],
+            "scheduler": "{{sigma_scheduler}}",
+            "steps": "{{action_steps}}",
+            "denoise": 1.0
+          },
+          "_meta": { "title": "BasicScheduler (Custom Sigmas)" }
+        },
+        "54": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": ["71", 0],
+            "guider": ["72", 0],
+            "sampler": ["73", 0],
+            "sigmas": ["74", 0],
+            "latent_image": ["7", 1]
+          },
+          "_meta": { "title": "SamplerCustomAdvanced (Action HQ)" }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
+          "_meta": { "title": "VAEDecode" }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
+          "_meta": { "title": "VAEDecodeAudio" }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": ["13", 0],
+            "audio": ["14", 0]
+          },
+          "_meta": { "title": "CreateVideo" }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": ["15", 0]
+          },
+          "_meta": { "title": "SaveVideo" }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": { "value": "{{SECONDS}}" },
+          "_meta": { "title": "Seconds" }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["56", 0]
+          },
+          "_meta": { "title": "Align Frame Count (17k+5)" }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": { "image": ["61", 0] },
+          "_meta": { "title": "GetImageSize" }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{MEGAPIXELS}}",
+            "resolution_steps": 32,
+            "image": ["5", 0]
+          },
+          "_meta": { "title": "ImageScaleToTotalPixels" }
+        }
+      }
+    },
+    {
+      "id": "h3_rv2v_motion_transfer",
+      "name": "🎭 角色图 + 动作视频混合驱动 (RV2V 动作迁移)",
+      "category": "动作与特效",
+      "recommended_quality": "action_hq",
+      "description": "原生 LoadImage（锁角色定妆照/画风）+ LoadVideo & GetVideoComponents（锁真人武打/舞蹈/3D白模动作与运镜）同时注入 MiniMaxH3ReferenceToVideo，实现高质量“换角不换动作”。",
+      "prompt_guide_zh": "需为本镜提供 drive_video（真人参考视频或 3D 白模预演）。提示词中明确强调“严格遵循参考视频的肢体动作节奏与镜头轨迹，将主体完整替换为参考角色外观与服装材质”。",
+      "prompt_guide_en": "Strictly follow the exact body choreography, timing, and camera trajectory of the reference video while rendering the protagonist from the reference character image with full costume physics, authentic lighting, and cinematic depth.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "输入一段真人街舞或剑舞短视频 + 古风角色定妆照，自动输出古风角色精准复刻同款动作。",
+        "sample_prompt_en": "Follow the exact martial choreography and sweeping camera orbit of the reference video. The crimson-robed warrior from the reference portrait executes every spin and sword flourish with flowing silk ribbons and floating lantern embers.",
+        "sample_params": {
+          "sparse_start_percent": 0.4
+        }
+      },
+      "params": [
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力起始比例",
+          "type": "number",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.1
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
+          "_meta": { "title": "VAELoader (Video VAE)" }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
+          "_meta": { "title": "VAELoader (Audio VAE)" }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
+          "_meta": { "title": "LoadImage (Character / Keyframe)" }
+        },
+        "90": {
+          "class_type": "LoadVideo",
+          "inputs": { "file": "{{DRIVE_VIDEO}}" },
+          "_meta": { "title": "LoadVideo (Motion / Previs Driver)" }
+        },
+        "91": {
+          "class_type": "GetVideoComponents",
+          "inputs": { "video": ["90", 0] },
+          "_meta": { "title": "GetVideoComponents" }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": ["60", 0],
+            "height": ["60", 1],
+            "length": ["58", 1],
+            "ref_image_size": "match",
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "audio_vae": ["4", 0],
+            "ref_images.ref_image_0": ["5", 0],
+            "ref_videos.ref_video_0": ["91", 0]
+          },
+          "_meta": { "title": "MiniMaxH3ReferenceToVideo (RV2V)" }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
+          "_meta": { "title": "VAEDecode" }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
+          "_meta": { "title": "VAEDecodeAudio" }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": ["13", 0],
+            "audio": ["14", 0]
+          },
+          "_meta": { "title": "CreateVideo" }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": ["15", 0]
+          },
+          "_meta": { "title": "SaveVideo" }
+        },
+        "54": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": "{{SEED}}",
+            "steps": "{{STEPS}}",
+            "cfg": "{{CFG}}",
+            "sampler_name": "{{SAMPLER_NAME}}",
+            "scheduler": "{{SCHEDULER}}",
+            "denoise": 1,
+            "model": ["59", 0],
+            "positive": ["7", 0],
+            "negative": ["55", 0],
+            "latent_image": ["7", 1]
+          },
+          "_meta": { "title": "KSampler (RV2V)" }
+        },
+        "55": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": { "conditioning": ["7", 0] },
+          "_meta": { "title": "ConditioningZeroOut" }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": { "value": "{{SECONDS}}" },
+          "_meta": { "title": "Seconds" }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["56", 0]
+          },
+          "_meta": { "title": "Align Frame Count (17k+5)" }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "selection": "sol-attn",
+            "selection.tau": 1.3,
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1,
+            "dense_blocks": "",
+            "min_tokens": 12288,
+            "extra_tokens": 256,
+            "sink_conditioning": "exact_kv_and_rows",
+            "verbose": false,
+            "model": ["1", 0]
+          },
+          "_meta": { "title": "BlockSparseAttention" }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": { "image": ["61", 0] },
+          "_meta": { "title": "GetImageSize" }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{MEGAPIXELS}}",
+            "resolution_steps": 32,
+            "image": ["5", 0]
+          },
+          "_meta": { "title": "ImageScaleToTotalPixels" }
+        }
+      }
+    },
+    {
+      "id": "h3_fl2va_morph_transition",
+      "name": "🌀 首尾帧丝滑变形 / 变装转场 (FL2V Morph)",
+      "category": "运镜与转场",
+      "recommended_quality": "balanced_cinema",
+      "description": "原生 MiniMaxH3ImageToVideo 双图首尾帧锚定（first_frame + last_frame），专为一键变装、时空穿梭、昼夜交替、动物变人、高能视觉钩子转场设计。",
+      "prompt_guide_zh": "需为本镜同时提供首帧（keyframe_start）与尾帧（keyframe_end）。提示词重点描写“中间变形过渡的物理媒介”（如火焰卷过、樱花旋风、霓虹故障扫屏、镜头旋转甩镜）。",
+      "prompt_guide_en": "Seamless continuous transformation bridging the opening frame smoothly into the closing frame. Swirling luminous particles and a sweeping 180-degree camera arc morph the outfit, lighting, and environment effortlessly with zero hard cuts.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "首帧现代西装 → 尾帧古装战甲，镜头环绕半圈瞬间完成粒子变装转场。",
+        "sample_prompt_en": "Smooth 180-degree orbiting medium shot. Golden embers whirl around the character as the modern dark suit seamlessly dissolves and re-forges into ornate crimson battle armor, the city skyline morphing into a torchlit ancient courtyard. Sound: Rising orchestral swell with crackling fire whoosh.",
+        "sample_params": {
+          "sparse_start_percent": 0.3
+        }
+      },
+      "params": [
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力起始比例",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.1
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
+          "_meta": { "title": "VAELoader (Video VAE)" }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
+          "_meta": { "title": "VAELoader (Audio VAE)" }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
+          "_meta": { "title": "LoadImage (First Frame)" }
+        },
+        "95": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{LAST_FRAME}}" },
+          "_meta": { "title": "LoadImage (Last Frame)" }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ImageToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": ["60", 0],
+            "height": ["60", 1],
+            "length": ["58", 1],
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "audio_vae": ["4", 0],
+            "first_frame": ["5", 0],
+            "last_frame": ["95", 0]
+          },
+          "_meta": { "title": "MiniMaxH3ImageToVideo (FL2V Morph)" }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
+          "_meta": { "title": "VAEDecode" }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
+          "_meta": { "title": "VAEDecodeAudio" }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": ["13", 0],
+            "audio": ["14", 0]
+          },
+          "_meta": { "title": "CreateVideo" }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": ["15", 0]
+          },
+          "_meta": { "title": "SaveVideo" }
+        },
+        "54": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": "{{SEED}}",
+            "steps": "{{STEPS}}",
+            "cfg": "{{CFG}}",
+            "sampler_name": "{{SAMPLER_NAME}}",
+            "scheduler": "{{SCHEDULER}}",
+            "denoise": 1,
+            "model": ["59", 0],
+            "positive": ["7", 0],
+            "negative": ["55", 0],
+            "latent_image": ["7", 1]
+          },
+          "_meta": { "title": "KSampler (FL2V)" }
+        },
+        "55": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": { "conditioning": ["7", 0] },
+          "_meta": { "title": "ConditioningZeroOut" }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": { "value": "{{SECONDS}}" },
+          "_meta": { "title": "Seconds" }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["56", 0]
+          },
+          "_meta": { "title": "Align Frame Count (17k+5)" }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "selection": "sol-attn",
+            "selection.tau": 1.3,
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1,
+            "dense_blocks": "",
+            "min_tokens": 12288,
+            "extra_tokens": 256,
+            "sink_conditioning": "exact_kv_and_rows",
+            "verbose": false,
+            "model": ["1", 0]
+          },
+          "_meta": { "title": "BlockSparseAttention" }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": { "image": ["61", 0] },
+          "_meta": { "title": "GetImageSize" }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{MEGAPIXELS}}",
+            "resolution_steps": 32,
+            "image": ["5", 0]
+          },
+          "_meta": { "title": "ImageScaleToTotalPixels" }
+        }
+      }
+    },
+    {
+      "id": "h3_digital_human_lipsync",
+      "name": "🎤 锁音数字人 / MV 对口型特写 (Audio-Locked Lip-Sync)",
+      "category": "人物与对口型",
+      "recommended_quality": "balanced_cinema",
+      "description": "原生 MiniMaxH3ReferenceToVideo + LoadAudio({{AUDIO_GUIDE}}) + MiniMaxH3AddGuide(frame_idx=0) 强绑定干声音频潜空间，专攻 MV 演唱特写、知识口播、情绪独白对口型。",
+      "prompt_guide_zh": "需为本镜绑定音频驱动（干声切片或本地音频）。镜头宜稳（微推进/轻微手持呼吸），突出眼神交流、呼吸起伏与自然口型。",
+      "prompt_guide_en": "Intimate medium close-up with gentle breathing camera micro-drift. The vocalist looks directly toward the lens with expressive brow and eye micro-movements, singing/speaking in tight natural lip-sync with the guided vocal track, subtle shoulder and breath rhythm.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "MV 副歌主唱特写：喂入 Demucs 人声干声切片，嘴型、换气与微表情精准踩拍。",
+        "sample_prompt_en": "Warm backlit close-up slowly pushing in on the singer on a dimly lit stage. Soft golden rim light catches stray hair strands as she sings passionately in tight lip-sync with the vocal track, eyes glistening with emotion.",
+        "sample_params": {
+          "lip_steps": 8
+        }
+      },
+      "params": [
+        {
+          "key": "lip_steps",
+          "label": "对口型精采步数",
+          "type": "number",
+          "default": 8,
+          "min": 6,
+          "max": 14,
+          "step": 1
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "weight_dtype": "default"
+          },
+          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
+          "_meta": { "title": "VAELoader (Video VAE)" }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
+          "_meta": { "title": "VAELoader (Audio VAE)" }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
+          "_meta": { "title": "LoadImage (Portrait / Keyframe)" }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": ["60", 0],
+            "height": ["60", 1],
+            "length": ["58", 1],
+            "ref_image_size": "match",
+            "clip": ["2", 0],
+            "vae": ["3", 0],
+            "audio_vae": ["4", 0],
+            "ref_images.ref_image_0": ["5", 0]
+          },
+          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+        },
+        "97": {
+          "class_type": "LoadAudio",
+          "inputs": { "audio": "{{AUDIO_GUIDE}}" },
+          "_meta": { "title": "LoadAudio (Vocal / Speech Guide)" }
+        },
+        "98": {
+          "class_type": "MiniMaxH3AddGuide",
+          "inputs": {
+            "positive": ["7", 0],
+            "latent": ["7", 1],
+            "audio_vae": ["4", 0],
+            "audio": ["97", 0],
+            "frame_idx": 0
+          },
+          "_meta": { "title": "MiniMaxH3AddGuide (Audio Lock)" }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
+          "_meta": { "title": "VAEDecode" }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
+          "_meta": { "title": "VAEDecodeAudio" }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": ["13", 0],
+            "audio": ["14", 0]
+          },
+          "_meta": { "title": "CreateVideo" }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": ["15", 0]
+          },
+          "_meta": { "title": "SaveVideo" }
+        },
+        "54": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": "{{SEED}}",
+            "steps": "{{lip_steps}}",
+            "cfg": "{{CFG}}",
+            "sampler_name": "er_sde",
+            "scheduler": "simple",
+            "denoise": 1,
+            "model": ["59", 0],
+            "positive": ["98", 0],
+            "negative": ["55", 0],
+            "latent_image": ["7", 1]
+          },
+          "_meta": { "title": "KSampler (Lip-Sync er_sde)" }
+        },
+        "55": {
+          "class_type": "ConditioningZeroOut",
+          "inputs": { "conditioning": ["7", 0] },
+          "_meta": { "title": "ConditioningZeroOut" }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": { "value": "{{SECONDS}}" },
+          "_meta": { "title": "Seconds" }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": ["56", 0]
+          },
+          "_meta": { "title": "Align Frame Count (17k+5)" }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "selection": "sol-attn",
+            "selection.tau": 1.3,
+            "start_percent": 0.45,
+            "end_percent": 1,
+            "dense_blocks": "",
+            "min_tokens": 12288,
+            "extra_tokens": 256,
+            "sink_conditioning": "exact_kv_and_rows",
+            "verbose": false,
+            "model": ["1", 0]
+          },
+          "_meta": { "title": "BlockSparseAttention" }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": { "image": ["61", 0] },
+          "_meta": { "title": "GetImageSize" }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{MEGAPIXELS}}",
+            "resolution_steps": 32,
+            "image": ["5", 0]
+          },
+          "_meta": { "title": "ImageScaleToTotalPixels" }
+        }
+      }
+    }
+  ]
+}
