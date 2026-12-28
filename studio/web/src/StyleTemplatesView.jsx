@@ -41,7 +41,7 @@ export default function StyleTemplatesView({
   showToast,
   renderRecipesContent,
 }) {
-  const [subTab, setSubTab] = useState('workflow_templates'); // workflow_templates | image_styles | video_styles | recipes
+  const [subTab, setSubTab] = useState('shot_templates'); // shot_templates | image_styles | recipes
   const [imgCat, setImgCat] = useState('全部');
   const [vidCat, setVidCat] = useState('全部');
   const [wfCat, setWfCat] = useState('全部');
@@ -120,6 +120,7 @@ export default function StyleTemplatesView({
       id: `custom_vid_${Date.now() % 10000}`,
       name: '',
       category: '自定义',
+      default_workflow_id: 'h3_standard_ref2va',
       recommended_quality: 'balanced_cinema',
       camera_recipe: '',
       prompt_skeleton_zh: '',
@@ -185,9 +186,8 @@ export default function StyleTemplatesView({
         </div>
         <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs flex-wrap">
           {[
-            { id: 'workflow_templates', label: `🧩 节点工作流模板 (${workflowTemplates.length})` },
+            { id: 'shot_templates', label: `🎬 单镜模板（${videoStyles.length} 拍法 + ${workflowTemplates.length} 节点图）` },
             { id: 'image_styles', label: `🎨 生图风格 (${imageStyles.length})` },
-            { id: 'video_styles', label: `🎬 单镜拍法与画质 (${videoStyles.length})` },
             { id: 'recipes', label: '📋 全片导演配方' },
           ].map((t) => (
             <button
@@ -204,38 +204,134 @@ export default function StyleTemplatesView({
         </div>
       </div>
 
-      {/* SUB-TAB: NODE-LEVEL COMFYUI WORKFLOW TEMPLATES */}
-      {subTab === 'workflow_templates' && (
-        <div className="space-y-4">
-          <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200 flex items-center justify-between gap-2 flex-wrap">
-            <span>
-              🧩 <strong>统一模板引擎</strong>：系统内置与自定义模板共用同一套结构（模板名 + 提示词 + 示例 + ComfyUI API JSON + 动态参数）。运行分镜时自动按 <code className="text-cyan-300">{'{{PROMPT}}'}</code> / <code className="text-cyan-300">{'{{PRIMARY_IMAGE}}'}</code> / <code className="text-cyan-300">{'{{param}}'}</code> 渲染节点图，空 LoRA 自动旁路。
-            </span>
+      {/* UNIFIED SUB-TAB: SHOT TEMPLATES (01 Shot Directing Styles -> 02 ComfyUI Node Workflows -> 03 Cloud Quality) */}
+      {subTab === 'shot_templates' && (
+        <div className="space-y-8">
+          <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200">
+            🔗 <strong>拍法与节点图自动联动</strong>：在分镜里选择任意「单镜拍法模板」时，系统会自动绑定对应的底层 <strong>ComfyUI 节点工作流 + 动态参数 + 云端画质档位</strong>（也支持在单镜里单独覆写）。底层节点图共用维护，无需重复复制 JSON。
           </div>
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap text-xs">
-              {wfCats.map((cat) => (
+
+          {/* 01 SHOT DIRECTING STYLES */}
+          <section className="space-y-3">
+            <SectionHeader
+              badge="01"
+              title={`单镜拍法模板（${videoStyles.length} 套 · 自动联动底层 ComfyUI 节点图）`}
+              subtitle="按剧情/动作/转场场景一键选用，自动带入推荐的节点工作流、动态参数与画质档位"
+              className=""
+            />
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                {vidCats.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setVidCat(cat)}
+                    className={`px-3 py-1 rounded-full border cursor-pointer transition ${
+                      vidCat === cat
+                        ? 'bg-cyan-600 border-cyan-500 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="🔍 搜索拍法或节点图（如 武打/二采/变装/对口型）…"
+                  className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-64"
+                />
                 <button
-                  key={cat}
                   type="button"
-                  onClick={() => setWfCat(cat)}
-                  className={`px-3 py-1 rounded-full border cursor-pointer transition ${
-                    wfCat === cat
-                      ? 'bg-emerald-600 border-emerald-500 text-white'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
+                  onClick={openNewVideoStyle}
+                  className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium cursor-pointer"
                 >
-                  {cat}
+                  + 新建单镜拍法
                 </button>
-              ))}
+              </div>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <input
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="🔍 搜索节点模板（如 二采/LoRA/RV2V/变装/对口型）…"
-                className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-64"
-              />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredVid.map((vs) => {
+                const linkedWf = workflowTemplates.find((w) => w.id === (vs.default_workflow_id || 'h3_standard_ref2va'));
+                return (
+                  <div key={vs.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5 text-xs flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-sm text-white">{vs.name}</strong>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 shrink-0">{vs.category}</span>
+                      </div>
+                      {linkedWf && (
+                        <button
+                          type="button"
+                          onClick={() => openEditWorkflowTemplate(linkedWf, false)}
+                          title="点击查看/编辑该拍法联动的 ComfyUI 节点工作流 JSON"
+                          className="w-full text-left text-[11px] text-emerald-300 bg-emerald-950/35 hover:bg-emerald-950/60 border border-emerald-500/30 rounded-lg px-2.5 py-1.5 transition cursor-pointer flex items-center justify-between gap-1.5"
+                        >
+                          <span className="truncate">🧩 联动节点图：{linkedWf.name}</span>
+                          <span className="text-[10px] text-emerald-400 shrink-0">查看 JSON →</span>
+                        </button>
+                      )}
+                      <div className="text-[11px] text-indigo-300 bg-indigo-950/35 border border-indigo-500/25 rounded-lg px-2.5 py-1.5">
+                        🎥 运镜公式：{vs.camera_recipe}
+                      </div>
+                      <p className="text-slate-300 leading-relaxed">{vs.prompt_skeleton_zh || vs.prompt_skeleton}</p>
+                      {vs.tips && <p className="text-[11px] text-slate-400">💡 {vs.tips}</p>}
+                    </div>
+                    <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-400">画质：<code className="text-cyan-300">{vs.recommended_quality || 'balanced_cinema'}</code></span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => { setEditorKind('video_styles'); setForm(structuredClone(vs)); }}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                        >
+                          编辑
+                        </button>
+                        {vs.source === 'user' && (
+                          <button
+                            type="button"
+                            onClick={() => deleteCustom('video_styles', vs.id)}
+                            className="px-2 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-500/30 cursor-pointer"
+                          >
+                            删
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 02 COMFYUI NODE WORKFLOW ENGINE LIBRARY */}
+          <section className="space-y-3 pt-4 border-t border-slate-800/80">
+            <SectionHeader
+              badge="02"
+              title={`底层 ComfyUI 节点工作流引擎库（${workflowTemplates.length} 套 · 100% 原生节点 + 可导入自定义 JSON）`}
+              subtitle="上方拍法模板共享引用这里的节点图；支持动态 {{参数}} 渲染、空 LoRA 自动旁路与外部 API JSON 导入"
+              className=""
+            />
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                {wfCats.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setWfCat(cat)}
+                    className={`px-3 py-1 rounded-full border cursor-pointer transition ${
+                      wfCat === cat
+                        ? 'bg-emerald-600 border-emerald-500 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={openNewWorkflowTemplate}
@@ -244,97 +340,124 @@ export default function StyleTemplatesView({
                 + 新建 / 导入 ComfyUI 节点模板
               </button>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {filteredWf.map((wt) => {
-              const nodeCount = wt.workflow_json && typeof wt.workflow_json === 'object' ? Object.keys(wt.workflow_json).length : 0;
-              const paramsList = wt.params || [];
-              const ex = wt.example || {};
-              return (
-                <div key={wt.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs flex flex-col justify-between">
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <strong className="text-sm text-white block">{wt.name}</strong>
-                        <span className="text-[10px] font-mono text-slate-500">{wt.id}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredWf.map((wt) => {
+                const nodeCount = wt.workflow_json && typeof wt.workflow_json === 'object' ? Object.keys(wt.workflow_json).length : 0;
+                const paramsList = wt.params || [];
+                const ex = wt.example || {};
+                const usedByCount = videoStyles.filter((v) => (v.default_workflow_id || 'h3_standard_ref2va') === wt.id).length;
+                return (
+                  <div key={wt.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs flex flex-col justify-between">
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <strong className="text-sm text-white block">{wt.name}</strong>
+                          <span className="text-[10px] font-mono text-slate-500">{wt.id} · 被 {usedByCount} 套拍法引用</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/35 text-emerald-300">{wt.category}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 font-mono">{nodeCount} 节点</span>
+                          {wt.source === 'user' && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35">自定义</span>}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/35 text-emerald-300">{wt.category}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 font-mono">{nodeCount} 节点</span>
-                        {wt.source === 'user' && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/35">自定义</span>}
-                      </div>
-                    </div>
 
-                    {ex.preview_url && (
-                      <div className="h-36 rounded-xl overflow-hidden bg-black border border-slate-800">
-                        {/\.(mp4|webm)(\?|$)/i.test(ex.preview_url) ? (
-                          <video src={ex.preview_url} controls muted loop className="w-full h-full object-cover" />
-                        ) : (
-                          <img src={ex.preview_url} alt={wt.name} className="w-full h-full object-cover" />
-                        )}
-                      </div>
-                    )}
+                      {ex.preview_url && (
+                        <div className="h-36 rounded-xl overflow-hidden bg-black border border-slate-800">
+                          {/\.(mp4|webm)(\?|$)/i.test(ex.preview_url) ? (
+                            <video src={ex.preview_url} controls muted loop className="w-full h-full object-cover" />
+                          ) : (
+                            <img src={ex.preview_url} alt={wt.name} className="w-full h-full object-cover" />
+                          )}
+                        </div>
+                      )}
 
-                    <p className="text-slate-300 leading-relaxed">{wt.description}</p>
+                      <p className="text-slate-300 leading-relaxed">{wt.description}</p>
 
-                    {wt.prompt_guide_zh && (
-                      <div className="rounded-lg bg-slate-900/80 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300">
-                        <span className="text-indigo-300 font-medium">✍️ 配套提示词指南：</span>{wt.prompt_guide_zh}
-                      </div>
-                    )}
+                      {wt.prompt_guide_zh && (
+                        <div className="rounded-lg bg-slate-900/80 border border-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300">
+                          <span className="text-indigo-300 font-medium">✍️ 配套提示词指南：</span>{wt.prompt_guide_zh}
+                        </div>
+                      )}
 
-                    {ex.summary_zh && (
-                      <div className="rounded-lg bg-cyan-950/25 border border-cyan-500/25 px-2.5 py-1.5 text-[11px] text-cyan-200/90 space-y-1">
-                        <div><strong>🎬 模板示例：</strong>{ex.summary_zh}</div>
-                        {ex.sample_prompt_en && <div className="font-mono text-[10px] text-slate-400 line-clamp-2">{ex.sample_prompt_en}</div>}
-                      </div>
-                    )}
+                      {ex.summary_zh && (
+                        <div className="rounded-lg bg-cyan-950/25 border border-cyan-500/25 px-2.5 py-1.5 text-[11px] text-cyan-200/90 space-y-1">
+                          <div><strong>🎬 模板示例：</strong>{ex.summary_zh}</div>
+                          {ex.sample_prompt_en && <div className="font-mono text-[10px] text-slate-400 line-clamp-2">{ex.sample_prompt_en}</div>}
+                        </div>
+                      )}
 
-                    {paramsList.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                        <span className="text-[10px] text-slate-500">动态参数：</span>
-                        {paramsList.map((p) => (
-                          <span key={p.key} className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300" title={p.label}>
-                            {`{{${p.key}}}`}={String(p.default ?? '')}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-slate-400">推荐画质：<code className="text-cyan-300">{wt.recommended_quality || 'balanced_cinema'}</code></span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEditWorkflowTemplate(wt, false)}
-                        className="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-white cursor-pointer"
-                      >
-                        查看 / 编辑 JSON
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditWorkflowTemplate(wt, true)}
-                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                      >
-                        复制
-                      </button>
-                      {wt.source === 'user' && (
-                        <button
-                          type="button"
-                          onClick={() => deleteCustom('workflow_templates', wt.id)}
-                          className="px-2 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-500/30 cursor-pointer"
-                        >
-                          删
-                        </button>
+                      {paramsList.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          <span className="text-[10px] text-slate-500">动态参数：</span>
+                          {paramsList.map((p) => (
+                            <span key={p.key} className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300" title={p.label}>
+                              {`{{${p.key}}}`}={String(p.default ?? '')}
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
+
+                    <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-400">推荐画质：<code className="text-cyan-300">{wt.recommended_quality || 'balanced_cinema'}</code></span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditWorkflowTemplate(wt, false)}
+                          className="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-white cursor-pointer"
+                        >
+                          查看 / 编辑 JSON
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditWorkflowTemplate(wt, true)}
+                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                        >
+                          复制
+                        </button>
+                        {wt.source === 'user' && (
+                          <button
+                            type="button"
+                            onClick={() => deleteCustom('workflow_templates', wt.id)}
+                            className="px-2 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-500/30 cursor-pointer"
+                          >
+                            删
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 03 CLOUD QUALITY PRESETS */}
+          <section className="space-y-3 pt-4 border-t border-slate-800/80">
+            <SectionHeader badge="03" title="云端 MiniMax-H3 画质与采样预设（可全局设置或单镜覆盖）" subtitle="文戏省 CU、打戏/一镜到底开高清 er_sde + 关闭稀疏注意力" className="" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {qualityPresets.map((qp) => (
+                <div key={qp.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-sm text-white">{qp.name}</strong>
+                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200">
+                      ~{qp.est_cu_per_shot} CU/镜
+                    </span>
+                  </div>
+                  <p className="text-slate-400 leading-relaxed">{qp.description}</p>
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px] font-mono text-cyan-300">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.steps} steps</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.sampler_name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.megapixels} MP</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">
+                      {qp.use_sparse_attn ? `稀疏 start=${qp.sparse_start_percent}` : '全密集注意力 (关稀疏)'}
+                    </span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          </section>
         </div>
       )}
 
@@ -413,111 +536,6 @@ export default function StyleTemplatesView({
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* SUB-TAB: VIDEO SHOT STYLES & CLOUD QUALITY PRESETS */}
-      {subTab === 'video_styles' && (
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <SectionHeader badge="01" title="云端 MiniMax-H3 画质与采样预设（可全局设置或单镜覆盖）" subtitle="文戏省 CU、打戏/一镜到底开高清 er_sde + 关闭稀疏注意力" className="" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {qualityPresets.map((qp) => (
-                <div key={qp.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm text-white">{qp.name}</strong>
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200">
-                      ~{qp.est_cu_per_shot} CU/镜
-                    </span>
-                  </div>
-                  <p className="text-slate-400 leading-relaxed">{qp.description}</p>
-                  <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px] font-mono text-cyan-300">
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.steps} steps</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.sampler_name}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.megapixels} MP</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">
-                      {qp.use_sparse_attn ? `稀疏 start=${qp.sparse_start_percent}` : '全密集注意力 (关稀疏)'}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                {vidCats.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setVidCat(cat)}
-                    className={`px-3 py-1 rounded-full border cursor-pointer transition ${
-                      vidCat === cat
-                        ? 'bg-cyan-600 border-cyan-500 text-white'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <input
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  placeholder="🔍 搜索拍法关键词（如 武打/俯拍/变身/过肩）…"
-                  className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-60"
-                />
-                <button
-                  type="button"
-                  onClick={openNewVideoStyle}
-                  className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium cursor-pointer"
-                >
-                  + 新建单镜拍法模板
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredVid.map((vs) => (
-                <div key={vs.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5 text-xs flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <strong className="text-sm text-white">{vs.name}</strong>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 shrink-0">{vs.category}</span>
-                    </div>
-                    <div className="text-[11px] text-indigo-300 bg-indigo-950/35 border border-indigo-500/25 rounded-lg px-2.5 py-1.5">
-                      🎥 运镜公式：{vs.camera_recipe}
-                    </div>
-                    <p className="text-slate-300 leading-relaxed">{vs.prompt_skeleton_zh || vs.prompt_skeleton}</p>
-                    {vs.tips && <p className="text-[11px] text-slate-400">💡 {vs.tips}</p>}
-                  </div>
-                  <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-slate-400">推荐画质：<code className="text-cyan-300">{vs.recommended_quality || 'balanced_cinema'}</code></span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => { setEditorKind('video_styles'); setForm(structuredClone(vs)); }}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                      >
-                        编辑
-                      </button>
-                      {vs.source === 'user' && (
-                        <button
-                          type="button"
-                          onClick={() => deleteCustom('video_styles', vs.id)}
-                          className="px-2 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-500/30 cursor-pointer"
-                        >
-                          删
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
         </div>
       )}
 
@@ -727,10 +745,16 @@ export default function StyleTemplatesView({
               </>
             ) : (
               <>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-slate-400 mb-1">分类</label>
                     <input value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                  </div>
+                  <div>
+                    <label className="block text-emerald-300 mb-1">默认联动 ComfyUI 节点工作流</label>
+                    <select value={form.default_workflow_id || 'h3_standard_ref2va'} onChange={(e) => setForm({ ...form, default_workflow_id: e.target.value })} className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 text-slate-100">
+                      {workflowTemplates.map((wt) => <option key={wt.id} value={wt.id}>{wt.name}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-slate-400 mb-1">推荐云端画质档位</label>

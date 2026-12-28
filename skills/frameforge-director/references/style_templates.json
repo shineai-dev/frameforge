@@ -5,7 +5,11 @@
       "id": "none",
       "name": "无固定风格（由 AI 自由发挥）",
       "category": "通用",
-      "palette": ["#334155", "#64748b", "#94a3b8"],
+      "palette": [
+        "#334155",
+        "#64748b",
+        "#94a3b8"
+      ],
       "style_anchor_en": "",
       "style_anchor_zh": "不锁定预设画风，由导演 Agent 根据剧本主题自行设计最贴合的视觉风格。",
       "prompt_prefix": "",
@@ -17,7 +21,11 @@
       "id": "hollywood_35mm_film",
       "name": "好莱坞 35mm 电影胶片",
       "category": "电影写实",
-      "palette": ["#1c1917", "#b45309", "#0f766e"],
+      "palette": [
+        "#1c1917",
+        "#b45309",
+        "#0f766e"
+      ],
       "style_anchor_en": "Live-action 35mm anamorphic cinema film, Kodak Vision3 500T color science, natural skin pores and fabric texture, subtle halation and organic film grain, shallow depth of field, motivated practical lighting, teal-and-amber cinematic color grade",
       "style_anchor_zh": "35mm 变形宽银幕电影胶片实拍质感，柯达 500T 色彩科学，真实皮肤毛孔与衣料纹理，微弱高光光晕与自然胶片颗粒，浅景深，青橙电影级调色",
       "prompt_prefix": "35mm anamorphic film still, live-action cinematic photography,",
@@ -29,7 +37,11 @@
       "id": "wong_kar_wai_hk_neon",
       "name": "复古港风霓虹胶片",
       "category": "电影写实",
-      "palette": ["#064e3b", "#be123c", "#f59e0b"],
+      "palette": [
+        "#064e3b",
+        "#be123c",
+        "#f59e0b"
+      ],
       "style_anchor_en": "1990s Hong Kong neo-noir cinema on 35mm film, rain-slicked emerald and crimson neon reflections, moody tungsten practical lamps, atmospheric haze, expressive step-printed motion aesthetic, rich shadows and nostalgic warm highlights",
       "style_anchor_zh": "90 年代香港复古霓虹电影胶片，雨夜翡翠绿与绯红霓虹倒影，浓郁钨丝灯环境光，潮湿雾气与深沉暗部，怀旧浪漫胶片氛围",
       "prompt_prefix": "1990s Hong Kong cinema 35mm film still, atmospheric neon night,",
@@ -41,7 +53,11 @@
       "id": "a24_indie_natural",
       "name": "A24 独立文艺自然光",
       "category": "电影写实",
-      "palette": ["#292524", "#d6d3d1", "#78716c"],
+      "palette": [
+        "#292524",
+        "#d6d3d1",
+        "#78716c"
+      ],
       "style_anchor_en": "A24 independent arthouse cinema, soft diffused natural window light, muted desaturated earth tones, intimate 50mm framing, tactile everyday realism, subtle analog 16mm grain, restrained contemplative atmosphere",
       "style_anchor_zh": "A24 独立文艺片实拍质感，柔和漫射自然窗光，低饱和大地色系，50mm 亲密构图，细腻日常肌理与轻微 16mm 胶片颗粒，克制沉静氛围",
       "prompt_prefix": "A24 arthouse film still, soft natural window lighting,",
@@ -53,7 +69,11 @@
       "id": "imax_cold_scifi_realism",
       "name": "冷峻科幻 IMAX 写实",
       "category": "电影写实",
-      "palette": ["#0f172a", "#38bdf8", "#cbd5e1"],
+      "palette": [
+        "#0f172a",
+        "#38bdf8",
+        "#cbd5e1"
+      ],
       "style_anchor_en": "IMAX 70mm live-action sci-fi realism, monolithic brutalist architecture, crisp steel-blue and slate color palette, volumetric fog shafts, ultra-detailed industrial hardware and tactical fabrics, epic monumental scale",
       "style_anchor_zh": "IMAX 70mm 硬核科幻实拍质感，巨构粗野主义建筑，冷冽钢蓝与石板灰色调，体积光雾，高精工业机械与战术织物细节，宏大史诗比例",
       "prompt_prefix": "IMAX 70mm sci-fi film still, photorealistic epic scale,",
@@ -65,7 +85,11 @@
       "id": "shinkai_luminous_anime",
       "name": "光影治愈日系电影动画",
       "category": "动漫二次元",
-      "palette": ["#1d4ed8", "#fb7185", "#fde68a"],
+      "palette": [
+        "#1d4ed8",
+        "#fb7185",
+        "#fde68a"
+      ],
       "style_anchor_en": "High-budget theatrical Japanese 2D anime film, luminous golden-hour clouds, crisp cel-shaded characters with delicate rim light, hyper-detailed painted sky and glass reflections, lens flare bokeh, vibrant emotional color harmony",
       "style_anchor_zh": "剧场版级日系 2D 光影治愈动画，通透云海与晚霞光斑，精致赛璐璐人物与发丝轮廓光，超高精度手绘背景与玻璃反光，清新浪漫色调",
       "prompt_prefix": "Theatrical Japanese 2D anime film frame, luminous atmospheric lighting,",
@@ -77,7 +101,11 @@
       "id": "ufotable_sakuga_action",
       "name": "热血燃番浮世绘特效动画",
       "category": "动漫二次元",
-      "palette": ["#111827", "#f97316", "#06b6d4"],
+      "palette": [
+        "#111827",
+        "#f97316",
+        "#06b6d4"
+      ],
       "style_anchor_en": "High-octane Japanese sakuga 2D anime, razor-sharp bold linework, dramatic high-contrast moonlight and glowing elemental energy trails (fire, water, lightning strokes), dynamic foreshortening, crisp motion-line impact aesthetics",
       "style_anchor_zh": "顶级热血燃番 2D 动画，利落锐利线条，高反差月夜光影与绚丽元素特效（火焰/水波/雷电笔触），强烈透视张力与冲击帧质感",
       "prompt_prefix": "High-budget Japanese sakuga action anime still, dramatic contrast,",
@@ -89,7 +117,11 @@
       "id": "ghibli_watercolor_anime",
       "name": "手绘水彩童话动画",
       "category": "动漫二次元",
-      "palette": ["#15803d", "#facc15", "#38bdf8"],
+      "palette": [
+        "#15803d",
+        "#facc15",
+        "#38bdf8"
+      ],
       "style_anchor_en": "Classic hand-painted 2D cel animation, warm gouache and watercolor backgrounds, lush sunlit greenery and billowing clouds, expressive gentle character proportions, soft organic brush textures, nostalgic storybook warmth",
       "style_anchor_zh": "经典手绘赛璐璐水彩动画，温暖水粉与水彩背景，阳光草木与蓬松云朵，柔和有机笔触肌理，治愈怀旧童话感",
       "prompt_prefix": "Hand-painted 2D anime film still, warm gouache watercolor background,",
@@ -101,7 +133,11 @@
       "id": "edgerunners_cyber_anime",
       "name": "赛博霓虹高饱和实验动画",
       "category": "动漫二次元",
-      "palette": ["#facc15", "#ec4899", "#0ea5e9"],
+      "palette": [
+        "#facc15",
+        "#ec4899",
+        "#0ea5e9"
+      ],
       "style_anchor_en": "Stylized neon cyberpunk 2D anime, bold acid-yellow, hot-magenta, and electric-cyan palette, sharp angular character silhouettes, chromatic aberration highlights, gritty futuristic megacity night glow",
       "style_anchor_zh": "风格化赛博朋克 2D 动画，高饱和荧光黄/品红/电光青配色，锐利硬朗线条轮廓，微色散霓虹光效，狂放未来都市夜色",
       "prompt_prefix": "Stylized neon cyberpunk 2D anime frame, high-saturation acid palette,",
@@ -113,7 +149,11 @@
       "id": "spiderverse_comic_halftone",
       "name": "美漫波普半调潮酷动画",
       "category": "动漫二次元",
-      "palette": ["#ef4444", "#3b82f6", "#facc15"],
+      "palette": [
+        "#ef4444",
+        "#3b82f6",
+        "#facc15"
+      ],
       "style_anchor_en": "Stylized 3D-meets-2D comic-book animation, visible Ben-Day halftone dots, hand-inked crosshatching shadows, vibrant pop-art graffiti palette, chromatic offset edges, expressive dynamic comic framing",
       "style_anchor_zh": "三渲二美漫潮酷动画，可见网点半调与手绘排线阴影，高饱和波普涂鸦色彩，边缘色散错位质感，极强漫画分镜张力",
       "prompt_prefix": "Stylized comic-book 3D-2D hybrid animation frame, halftone dots and ink lines,",
@@ -125,7 +165,11 @@
       "id": "ue5_cinematic_3d",
       "name": "UE5 电影级写实 3D CG",
       "category": "3D CG 与游戏",
-      "palette": ["#0f172a", "#6366f1", "#22d3ee"],
+      "palette": [
+        "#0f172a",
+        "#6366f1",
+        "#22d3ee"
+      ],
       "style_anchor_en": "Next-gen Unreal Engine 5 / Octane feature-film 3D CG rendering, ultra-refined PBR brushed metal, glass, and wet asphalt materials, ray-traced reflections, cinematic volumetric rim lighting, crisp 8K detail",
       "style_anchor_zh": "次世代虚幻 5 / Octane 电影级 3D CG 渲染，精细 PBR 拉丝金属/玻璃/湿润路面材质，光追反射与电影级体积轮廓光",
       "prompt_prefix": "Feature-film Unreal Engine 5 3D CG render, ray-traced lighting,",
@@ -137,7 +181,11 @@
       "id": "pixar_3d_stylized",
       "name": "皮克斯 3D 精致卡通",
       "category": "3D CG 与游戏",
-      "palette": ["#f97316", "#38bdf8", "#fef08a"],
+      "palette": [
+        "#f97316",
+        "#38bdf8",
+        "#fef08a"
+      ],
       "style_anchor_en": "Feature-quality stylized 3D animated film, appealing expressive character proportions, soft subsurface scattering on skin, tactile micro-fur and woven fabric shaders, warm bounce lighting, joyful cinematic clarity",
       "style_anchor_zh": "院线级皮克斯 3D 卡通渲染，灵动讨喜角色比例，柔和次表面散射皮肤与细腻毛发织物材质，温暖漫反射布光",
       "prompt_prefix": "Feature-film stylized 3D animated movie still, warm global illumination,",
@@ -149,7 +197,11 @@
       "id": "arcane_painterly_3d",
       "name": "双城之战厚涂手绘 3D",
       "category": "3D CG 与游戏",
-      "palette": ["#1e1b4b", "#d97706", "#14b8a6"],
+      "palette": [
+        "#1e1b4b",
+        "#d97706",
+        "#14b8a6"
+      ],
       "style_anchor_en": "Painterly stylized 3D animation blending sculpted 3D forms with visible oil-paint brushwork textures, dramatic chiaroscuro teal-and-amber lighting, gritty steampunk atmospheric depth, expressive hand-painted facial planes",
       "style_anchor_zh": "厚涂手绘质感 3D 动画，立体 3D 造型叠加可见油画笔触肌理，戏剧性青铜与冷青明暗对比，蒸汽朋克厚重史诗氛围",
       "prompt_prefix": "Painterly stylized 3D animation frame, visible oil-paint brushwork on 3D forms,",
@@ -161,7 +213,11 @@
       "id": "dark_wuxia_3d_myth",
       "name": "黑神话暗黑国风 3D",
       "category": "3D CG 与游戏",
-      "palette": ["#1c1917", "#b91c1c", "#d4af37"],
+      "palette": [
+        "#1c1917",
+        "#b91c1c",
+        "#d4af37"
+      ],
       "style_anchor_en": "Dark Chinese mythological 3D cinematic realism, weathered bronze armor, tattered silk robes, misty mountain temple ruins, dramatic golden incense light piercing heavy shadow, ultra-detailed stone carvings and snow/rain particles",
       "style_anchor_zh": "暗黑东方神话写实 3D CG，斑驳青铜甲胄与飘逸残破丝袍，烟雨古刹遗迹，穿透浓雾的鎏金光束与精细石雕/雪雨粒子",
       "prompt_prefix": "Dark Chinese mythological 3D cinematic render, weathered realism,",
@@ -173,7 +229,11 @@
       "id": "chinese_ink_wuxia",
       "name": "宋代工笔水墨武侠",
       "category": "国风与艺术",
-      "palette": ["#1e293b", "#dc2626", "#f5f5f4"],
+      "palette": [
+        "#1e293b",
+        "#dc2626",
+        "#f5f5f4"
+      ],
       "style_anchor_en": "Traditional Chinese Song-dynasty ink wash and gongbi painting animation, flowing sumi-e black ink strokes on textured rice paper, selective vermilion red and mineral cyan accents, ethereal mountain mist, poetic negative space",
       "style_anchor_zh": "宋代工笔兼写意水墨武侠动画，宣纸肌理上的流动墨韵笔触，点缀朱砂红与石青色，缥缈山岚云雾与东方留白意境",
       "prompt_prefix": "Chinese ink wash and gongbi painting animation, textured rice paper,",
@@ -185,7 +245,11 @@
       "id": "dunhuang_mural_fantasy",
       "name": "敦煌飞天岩彩壁画",
       "category": "国风与艺术",
-      "palette": ["#0f766e", "#d97706", "#991b1b"],
+      "palette": [
+        "#0f766e",
+        "#d97706",
+        "#991b1b"
+      ],
       "style_anchor_en": "Splendid Dunhuang mineral-pigment mural art aesthetic, lapis-lazuli blue, malachite green, ochre gold leaf, and cinnabar red, flowing celestial silk ribbons, ornate Tang-dynasty jewelry, subtle aged plaster texture",
       "style_anchor_zh": "华丽敦煌岩彩壁画美学，青金石蓝、石绿、贴金泥金与朱砂红，飞舞飘逸丝带与盛唐华饰，温润矿物质感",
       "prompt_prefix": "Dunhuang mineral-pigment mural art animation, gold leaf and lapis palette,",
@@ -197,7 +261,11 @@
       "id": "claymation_stopmotion",
       "name": "手工黏土定格动画",
       "category": "国风与艺术",
-      "palette": ["#ea580c", "#65a30d", "#fde047"],
+      "palette": [
+        "#ea580c",
+        "#65a30d",
+        "#fde047"
+      ],
       "style_anchor_en": "Charming handcrafted claymation stop-motion animation, visible subtle thumbprints on matte plasticine clay, miniature diorama lighting with tilt-shift macro depth of field, cozy handcrafted felt and wood props",
       "style_anchor_zh": "趣味手工黏土定格动画，哑光彩泥表面可见细微手工指纹肌理，微缩模型棚拍布光与移轴浅景深，毛毡与木质手工道具",
       "prompt_prefix": "Handcrafted claymation stop-motion film still, miniature diorama lighting,",
@@ -209,7 +277,11 @@
       "id": "commercial_studio_macro",
       "name": "高端商业棚拍产品大片",
       "category": "国风与艺术",
-      "palette": ["#09090b", "#e4e4e7", "#d97706"],
+      "palette": [
+        "#09090b",
+        "#e4e4e7",
+        "#d97706"
+      ],
       "style_anchor_en": "Ultra-luxury commercial studio cinematography, precision softbox key light and razor-sharp rim reflections on glass/metal/liquid, clean dark obsidian backdrop, high-speed macro clarity, Apple/luxury-watch campaign polish",
       "style_anchor_zh": "高定商业棚拍广告大片，精准柔光箱主光与玻璃/金属/液体锐利轮廓反光，极简曜石黑影棚背景，高速微距纤毫毕现",
       "prompt_prefix": "Luxury commercial studio macro cinematography, precision rim lighting,",
@@ -221,7 +293,11 @@
       "id": "film_noir_monochrome",
       "name": "1940s 黑白黑色电影（Film Noir）",
       "category": "电影写实",
-      "palette": ["#09090b", "#52525b", "#f4f4f5"],
+      "palette": [
+        "#09090b",
+        "#52525b",
+        "#f4f4f5"
+      ],
       "style_anchor_en": "Classic 1940s Film Noir cinematography, high-contrast silver-gelatin black and white 35mm film, dramatic chiaroscuro Venetian blind shadows across faces, smoky rainy night atmosphere, stark white highlights and deep velvety blacks",
       "style_anchor_zh": "经典 1940s 黑白黑色电影，高反差银盐 35mm 黑白胶片，百叶窗戏剧性光影切割人脸，烟雾雨夜氛围与深邃纯黑暗部",
       "prompt_prefix": "1940s Film Noir black and white 35mm film still, chiaroscuro lighting,",
@@ -233,7 +309,11 @@
       "id": "wes_anderson_pastel",
       "name": "对称糖果色复古美学",
       "category": "电影写实",
-      "palette": ["#f9a8d4", "#fcd34d", "#5eead4"],
+      "palette": [
+        "#f9a8d4",
+        "#fcd34d",
+        "#5eead4"
+      ],
       "style_anchor_en": "Quirky symmetrical storybook live-action cinema, curated pastel pink, mustard yellow, and mint-teal palette, deadpan centered framing, crisp theatrical set design, warm nostalgic 35mm film softness",
       "style_anchor_zh": "极致居中对称的复古糖果色美学，马卡龙粉/芥末黄/薄荷青精致撞色，舞台感复古置景，柔和 35mm 胶片温润质感",
       "prompt_prefix": "Symmetrical centered live-action cinema still, vintage pastel color palette,",
@@ -245,7 +325,11 @@
       "id": "vhs_retro_1980s",
       "name": "80 年代复古 VHS 录像带",
       "category": "电影写实",
-      "palette": ["#312e81", "#ec4899", "#22d3ee"],
+      "palette": [
+        "#312e81",
+        "#ec4899",
+        "#22d3ee"
+      ],
       "style_anchor_en": "Authentic 1980s analog VHS home-camcorder and synthwave cinema look, soft chromatic bleed, gentle CRT scanlines, warm nostalgic flash highlights, retro arcade and vintage mall lighting",
       "style_anchor_zh": "80 年代复古 VHS 模拟录像带与合成器波质感，柔和色彩溢光与微弱扫描线，老式霓虹商场与怀旧闪光灯质感",
       "prompt_prefix": "1980s analog VHS video capture aesthetic, retro synthwave lighting,",
@@ -257,7 +341,11 @@
       "id": "documentary_handheld_raw",
       "name": "纪实纪录片真实抓拍",
       "category": "电影写实",
-      "palette": ["#334155", "#94a3b8", "#e2e8f0"],
+      "palette": [
+        "#334155",
+        "#94a3b8",
+        "#e2e8f0"
+      ],
       "style_anchor_en": "Raw observational documentary cinematography, unpolished available natural daylight, authentic candid expressions, realistic street environment clutter, subtle handheld lens immediacy, true-to-life color rendition",
       "style_anchor_zh": "原生纪实纪录片真实抓拍质感，不经修饰的自然环境光，真实松弛的人物状态与街头细节，极强临场感",
       "prompt_prefix": "Candid documentary film still, raw available natural lighting,",
@@ -269,7 +357,11 @@
       "id": "madmax_wasteland_dust",
       "name": "废土末日焦土实拍",
       "category": "电影写实",
-      "palette": ["#7c2d12", "#ea580c", "#fde047"],
+      "palette": [
+        "#7c2d12",
+        "#ea580c",
+        "#fde047"
+      ],
       "style_anchor_en": "Post-apocalyptic desert wasteland action cinema, blistering ochre sun and billowing amber dust storms, rusted welded steel vehicles, weathered leather and goggles, high-contrast teal sky against scorching orange sand",
       "style_anchor_zh": "硬核废土末日焦土大片，炽烈赭黄烈日与漫天沙尘暴，锈蚀焊接钢铁战车与风化皮甲，灼热橙沙与深青天空高反差对比",
       "prompt_prefix": "Post-apocalyptic desert wasteland cinema still, scorching ochre sunlight,",
@@ -281,7 +373,11 @@
       "id": "retro_90s_cel_anime",
       "name": "90 年代昭和复古赛璐璐动画",
       "category": "动漫二次元",
-      "palette": ["#1e3a8a", "#f43f5e", "#fde047"],
+      "palette": [
+        "#1e3a8a",
+        "#f43f5e",
+        "#fde047"
+      ],
       "style_anchor_en": "Authentic 1990s Japanese hand-inked cel animation on 35mm film, warm slight halation bloom around highlights, subtle painted background grain, classic sharp anime proportions, nostalgic late-night city-pop atmosphere",
       "style_anchor_zh": "90 年代经典手绘赛璐璐动画，35mm 胶片轻微高光柔晕，复古手绘背景颗粒，昭和/平成初期都市流行（City Pop）怀旧氛围",
       "prompt_prefix": "1990s classic Japanese cel anime on 35mm film, nostalgic city-pop lighting,",
@@ -293,7 +389,11 @@
       "id": "seinen_manga_ink",
       "name": "日系黑白高反差漫画网点",
       "category": "动漫二次元",
-      "palette": ["#09090b", "#71717a", "#fafafa"],
+      "palette": [
+        "#09090b",
+        "#71717a",
+        "#fafafa"
+      ],
       "style_anchor_en": "Dramatic Japanese seinen manga ink animation, bold dip-pen black ink lines, crisp screentone dot shading, explosive speed lines, stark monochrome paper contrast with occasional selective crimson accent",
       "style_anchor_zh": "日系青年漫高反差黑白水墨网点，硬朗蘸水笔纯黑线条、细腻网点阴影与爆发速度线，极致黑白纸面冲击（可点缀一抹绯红）",
       "prompt_prefix": "Japanese seinen manga ink animation, bold dip-pen linework and screentones,",
@@ -305,7 +405,11 @@
       "id": "webtoon_manhwa_glossy",
       "name": "韩漫 Webtoon 华丽唯美厚涂",
       "category": "动漫二次元",
-      "palette": ["#4c1d95", "#f472b6", "#fef08a"],
+      "palette": [
+        "#4c1d95",
+        "#f472b6",
+        "#fef08a"
+      ],
       "style_anchor_en": "High-polish Korean webtoon / manhwa illustration animation, luminous glossy hair strands, jewel-like expressive eyes, dramatic glowing rim light, luxurious aristocratic costumes, romantic sparkly atmospheric particles",
       "style_anchor_zh": "顶级韩漫 Webtoon 华丽厚涂画风，通透发丝高光与宝石质感精致眼眸，耀眼轮廓逆光，华美服饰与梦幻光尘粒子",
       "prompt_prefix": "High-polish Korean webtoon manhwa art style, luminous romantic lighting,",
@@ -317,7 +421,11 @@
       "id": "kurzgesagt_flat_vector",
       "name": "扁平矢量极简科普动画",
       "category": "动漫二次元",
-      "palette": ["#0f172a", "#38bdf8", "#f97316"],
+      "palette": [
+        "#0f172a",
+        "#38bdf8",
+        "#f97316"
+      ],
       "style_anchor_en": "Crisp modern flat-vector educational motion graphics, clean geometric shapes, vibrant neon-accented space and science palette, playful rounded silhouettes, smooth uncluttered composition with subtle soft drop gradients",
       "style_anchor_zh": "高级扁平矢量科普动画风格（Kurzgesagt 感），干净几何造型、高明度宇宙科技配色与柔滑渐变，清爽易读",
       "prompt_prefix": "Modern flat-vector educational animation, clean geometric illustration,",
@@ -329,7 +437,11 @@
       "id": "isometric_diorama_3d",
       "name": "等距微缩立体 3D 场景",
       "category": "3D CG 与游戏",
-      "palette": ["#0ea5e9", "#f59e0b", "#fef3c7"],
+      "palette": [
+        "#0ea5e9",
+        "#f59e0b",
+        "#fef3c7"
+      ],
       "style_anchor_en": "Charming isometric miniature 3D diorama render, cutaway cozy architectural cross-section, soft studio bounce lighting, clean matte-ceramic and wood toy materials, crisp tilt-shift miniature clarity",
       "style_anchor_zh": "精致等距视角 3D 微缩模型场景，剖面建筑与可爱微缩家具，柔和棚拍漫反射光与哑光陶瓷/木质玩具材质",
       "prompt_prefix": "Isometric miniature 3D diorama render, cozy architectural cutaway,",
@@ -341,7 +453,11 @@
       "id": "brick_toy_3d",
       "name": "积木玩具微缩 3D 世界",
       "category": "3D CG 与游戏",
-      "palette": ["#dc2626", "#facc15", "#2563eb"],
+      "palette": [
+        "#dc2626",
+        "#facc15",
+        "#2563eb"
+      ],
       "style_anchor_en": "Playful interlocking plastic-brick 3D animated world, glossy ABS plastic studs with microscopic surface reflections, expressive mini-figure proportions, stop-motion-inspired snappy lighting and macro bokeh",
       "style_anchor_zh": "趣味拼插积木 3D 玩具世界，逼真 ABS 塑料颗粒反光与微距焦外虚化，灵动积木小人造型与明亮大片布光",
       "prompt_prefix": "Interlocking plastic-brick 3D animated film still, glossy ABS plastic texture,",
@@ -353,7 +469,11 @@
       "id": "steampunk_brass_3d",
       "name": "维多利亚蒸汽朋克机械 3D",
       "category": "3D CG 与游戏",
-      "palette": ["#451a03", "#d97706", "#0d9488"],
+      "palette": [
+        "#451a03",
+        "#d97706",
+        "#0d9488"
+      ],
       "style_anchor_en": "Intricate Victorian steampunk 3D cinema, polished brass and copper clockwork gears, billowing white steam clouds, warm amber gaslamp glow contrasting cool misty London night, ornate leather and brass goggles",
       "style_anchor_zh": "精密维多利亚蒸汽朋克 3D 电影质感，黄铜紫铜齿轮机械与翻涌白色蒸汽，暖琥珀煤气灯与冷雾夜色交织",
       "prompt_prefix": "Victorian steampunk 3D cinematic render, polished brass clockwork machinery,",
@@ -365,7 +485,11 @@
       "id": "low_poly_stylized_3d",
       "name": "低多边形几何艺术 3D",
       "category": "3D CG 与游戏",
-      "palette": ["#312e81", "#f472b6", "#38bdf8"],
+      "palette": [
+        "#312e81",
+        "#f472b6",
+        "#38bdf8"
+      ],
       "style_anchor_en": "Artistic low-poly faceted 3D animation, crisp flat-shaded geometric polygons catching stylized sunset gradients, clean indie-game aesthetic, atmospheric fog depth and vibrant minimalist color blocking",
       "style_anchor_zh": "艺术感低多边形（Low Poly）几何 3D 动画，利落多面体切面折射梦幻渐变光影，独立游戏美学与清爽色块构图",
       "prompt_prefix": "Stylized low-poly faceted 3D art animation, crisp geometric polygons,",
@@ -377,7 +501,11 @@
       "id": "ukiyoe_woodblock",
       "name": "日系浮世绘木版画动画",
       "category": "国风与艺术",
-      "palette": ["#1e3a8a", "#e11d48", "#fef3c7"],
+      "palette": [
+        "#1e3a8a",
+        "#e11d48",
+        "#fef3c7"
+      ],
       "style_anchor_en": "Traditional Japanese ukiyo-e woodblock print animation, crisp sumi ink outlines, Prussian blue waves, vermilion seals, textured handmade washi paper grain, bold flat mineral color planes with dramatic stylized clouds",
       "style_anchor_zh": "传统日系浮世绘木版画动画，利落墨线勾勒、普鲁士蓝海浪与朱红印色，手工和纸肌理与大胆平面矿物色块",
       "prompt_prefix": "Traditional Japanese ukiyo-e woodblock print animation, textured washi paper,",
@@ -389,7 +517,11 @@
       "id": "baroque_chiaroscuro_oil",
       "name": "古典油画巴洛克明暗美学",
       "category": "国风与艺术",
-      "palette": ["#1c1917", "#92400e", "#fde68a"],
+      "palette": [
+        "#1c1917",
+        "#92400e",
+        "#fde68a"
+      ],
       "style_anchor_en": "Classical Baroque oil-painting cinema aesthetic, dramatic golden candlelight chiaroscuro emerging from deep umber shadows, rich impasto canvas brushwork, velvet and gold-brocade textures, museum-grade painterly grandeur",
       "style_anchor_zh": "古典巴洛克油画明暗美学，深褐暗部中浮现戏剧性烛光金辉，厚重油画笔触与天鹅绒金丝织锦质感，史诗宫廷画卷感",
       "prompt_prefix": "Classical Baroque oil painting aesthetic, dramatic golden candlelight chiaroscuro,",
@@ -401,7 +533,11 @@
       "id": "storybook_pastel_crayon",
       "name": "治愈系儿童绘本粉彩蜡笔",
       "category": "国风与艺术",
-      "palette": ["#fef3c7", "#fb923c", "#60a5fa"],
+      "palette": [
+        "#fef3c7",
+        "#fb923c",
+        "#60a5fa"
+      ],
       "style_anchor_en": "Warm picture-book pastel and colored-pencil animation, soft grainy crayon strokes on cream cotton paper, gentle whimsical proportions, cozy golden afternoon glow, tender handcrafted fairytale charm",
       "style_anchor_zh": "温暖治愈儿童绘本粉彩与彩铅画风，米白棉纸上的柔和蜡笔笔触，童趣造型与暖阳午后光晕",
       "prompt_prefix": "Whimsical picture-book pastel and colored-pencil animation, cream cotton paper,",
@@ -413,7 +549,11 @@
       "id": "paper_cutout_shadow",
       "name": "国风剪纸 / 多层纸雕光影",
       "category": "国风与艺术",
-      "palette": ["#7f1d1d", "#f59e0b", "#fef9c3"],
+      "palette": [
+        "#7f1d1d",
+        "#f59e0b",
+        "#fef9c3"
+      ],
       "style_anchor_en": "Layered handcrafted paper-cutout and shadow-puppet animation, intricate laser-cut paper silhouettes stacked in 3D parallax depth, warm backlit lantern glow casting crisp soft paper shadows",
       "style_anchor_zh": "东方多层立体剪纸与皮影光影动画，精巧镂空纸雕层叠出立体景深，暖黄灯箱背光投射柔和纸面阴影",
       "prompt_prefix": "Layered paper-cutout and shadow-puppet animation, 3D paper parallax depth,",
@@ -425,7 +565,11 @@
       "id": "pop_art_retro_poster",
       "name": "波普艺术复古印刷海报",
       "category": "国风与艺术",
-      "palette": ["#ef4444", "#facc15", "#06b6d4"],
+      "palette": [
+        "#ef4444",
+        "#facc15",
+        "#06b6d4"
+      ],
       "style_anchor_en": "Bold mid-century pop-art screenprint animation, vibrant primary red, cyan, and yellow ink blocks, crisp halftone dots, slight risograph misregistration texture, punchy graphic-novel energy",
       "style_anchor_zh": "大胆波普艺术丝网印刷复古海报风，高饱和红黄青撞色色块、网点与轻微套印错位肌理，潮流视觉冲击力极强",
       "prompt_prefix": "Bold pop-art screenprint poster animation, vibrant primary ink blocks,",
@@ -443,7 +587,8 @@
       "camera_recipe": "由导演 Agent 按单镜剧情自动挑选 1 个官方运镜三元组（Motion Type + Amplitude + Speed）",
       "prompt_skeleton": "Follow references/h3-prompt-spec.md strictly (Ref2VA 6-section or I2VA/FL2VA 3-section), matching this shot's narrative rhythm with one clean dominant camera move.",
       "prompt_skeleton_zh": "不套固定拍法模板，严格按 MiniMax-H3 官方规范（references/h3-prompt-spec.md）根据剧情自由发挥，保证单镜单一主运镜与音画同步。",
-      "tips": "最通用，适合剧情自然推进，不强制风格化约束。"
+      "tips": "最通用，适合剧情自然推进，不强制风格化约束。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "action_combat",
@@ -453,7 +598,12 @@
       "camera_recipe": "Medium-wide Tracking Shot at fast speed + Shake Slightly on impact (一镜一主运镜，绝不乱切)",
       "prompt_skeleton": "Opens instantly mid-clash with zero warm-up. Break 5-8s into 2s sub-beats (0.00-2.00s / 2.00-4.00s / 4.00-6.00s). For every strike specify target, heavy recoil, lost footing, sparks/dust burst, fast shutter speed, crisp motion, realistic physical weight.",
       "prompt_skeleton_zh": "开场即交手（零慢动作起势），按 2 秒切分招式节拍；每招写清击中部位 + 受击反作用力/踉跄 + 火花/尘土飞溅 + 高速快门清晰运动，杜绝隔空打太极。",
-      "tips": "强烈建议本镜开启「动作高清档（10步 er_sde 关稀疏）」，或配合 video_drive 动作参考视频。"
+      "tips": "强烈建议本镜开启「动作高清档（10步 er_sde 关稀疏）」，或配合 video_drive 动作参考视频。",
+      "default_workflow_id": "h3_action_lora_sigmas",
+      "default_workflow_params": {
+        "action_steps": 10,
+        "sigma_scheduler": "beta"
+      }
     },
     {
       "id": "oner_tracking",
@@ -463,7 +613,11 @@
       "camera_recipe": "Continuous Push In / Tracking Shot moving smoothly forward through doorways and corridors at steady speed",
       "prompt_skeleton": "Single unbroken camera trajectory gliding smoothly through foreground-to-background spatial layers. Preserve constant character count, lighting continuity, and end pose smoothly evolving into the next shot's opening framing.",
       "prompt_skeleton_zh": "单一连续前推/跟拍轨迹丝滑穿越前景到远景空间，保持人数与光影连贯，结尾 1 秒姿态与机位自然演进至下一镜开场。",
-      "tips": "配合分镜组（Shot Groups）3D 白模切片 + prev_tail 效果最佳。"
+      "tips": "配合分镜组（Shot Groups）3D 白模切片 + prev_tail 效果最佳。",
+      "default_workflow_id": "h3_rv2v_motion_transfer",
+      "default_workflow_params": {
+        "sparse_start_percent": 0.4
+      }
     },
     {
       "id": "cinema_closeup",
@@ -473,7 +627,14 @@
       "camera_recipe": "Push In with small amplitude at slow speed toward eyes and subtle facial micro-expressions",
       "prompt_skeleton": "Intimate close-up anchored to <Picture 1>. Focus on natural eye-darts, subtle breath, slight brow tension, realistic lip-sync for <d>[Language] ...</d>, and gentle settling hold in final 0.8s.",
       "prompt_skeleton_zh": "慢推近景聚焦眼神微动、呼吸起伏、嘴角细微抽动与精准口型对白，结尾 0.8 秒闭嘴定格留白，电影表演感极强。",
-      "tips": "适合文戏高光、反转告白、独白特写。"
+      "tips": "适合文戏高光、反转告白、独白特写。",
+      "default_workflow_id": "h3_two_pass_latent_upscale",
+      "default_workflow_params": {
+        "pass1_megapixels": 0.4,
+        "upscale_factor": 1.35,
+        "pass2_steps": 4,
+        "pass2_denoise": 0.32
+      }
     },
     {
       "id": "comedy_deadpan",
@@ -483,7 +644,8 @@
       "camera_recipe": "Static Shot or crisp Zoom In at fast speed on punchline reaction beat",
       "prompt_skeleton": "Establish deadpan calm posture for first 40% of shot, snap into exaggerated comedic physical reaction or sudden reveal at peak beat, then freeze in comedic disbelief with crisp timing and punchy foley.",
       "prompt_skeleton_zh": "前半段一本正经铺垫，中段爆点瞬间切入夸张肢体/表情反差，配合干脆拟音音效与结尾定格冷幽默。",
-      "tips": "6 步快审档即可出好效果，省 CU 且节奏明快。"
+      "tips": "6 步快审档即可出好效果，省 CU 且节奏明快。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "anime_sakuga",
@@ -493,7 +655,12 @@
       "camera_recipe": "Arc Shot at fast speed around hero charging energy, snapping into dynamic low-angle Push In",
       "prompt_skeleton": "Explosive sakuga animation timing: hair and coat whipping violently in wind, glowing elemental particles swirling around weapon/hands, dramatic impact flash frame at climax, crisp 2D cel line consistency.",
       "prompt_skeleton_zh": "热血番作画张力：衣摆发丝狂风烈动、兵器/掌心聚能粒子爆发、高潮瞬间冲击闪光帧，保持 2D 赛璐璐线条稳固不崩。",
-      "tips": "搭配「热血燃番」或「赛博边缘行者」生图风格绝配。"
+      "tips": "搭配「热血燃番」或「赛博边缘行者」生图风格绝配。",
+      "default_workflow_id": "h3_action_lora_sigmas",
+      "default_workflow_params": {
+        "action_steps": 10,
+        "sigma_scheduler": "beta"
+      }
     },
     {
       "id": "scifi_vfx",
@@ -503,7 +670,14 @@
       "camera_recipe": "Pull Out with large amplitude at slow speed revealing monumental scale and volumetric VFX",
       "prompt_skeleton": "Grand volumetric energy waves, holographic HUDs or arcane runes assembling in mid-air with crisp light reflections cast onto character faces and wet surfaces, realistic camera inertia.",
       "prompt_skeleton_zh": "宏大体积光效、全息界面或魔法阵在空中凝聚，真实反光投射到人物脸庞与湿润地面，大尺度拉远彰显史诗压迫感。",
-      "tips": "建议搭配「UE5 电影级 3D」或「冷峻科幻 IMAX」风格。"
+      "tips": "建议搭配「UE5 电影级 3D」或「冷峻科幻 IMAX」风格。",
+      "default_workflow_id": "h3_two_pass_latent_upscale",
+      "default_workflow_params": {
+        "pass1_megapixels": 0.45,
+        "upscale_factor": 1.35,
+        "pass2_steps": 5,
+        "pass2_denoise": 0.38
+      }
     },
     {
       "id": "mv_performance",
@@ -513,7 +687,11 @@
       "camera_recipe": "Smooth Arc Shot / Truck Right synchronized with musical beat and stage light sweeps",
       "prompt_skeleton": "Singer performs expressively in tight sync with driving audio guide, natural jaw/breath movement on vocal phrases, rhythmic head/shoulder groove on downbeats, dramatic stage backlighting and lens haze.",
       "prompt_skeleton_zh": "歌手紧贴音频驱动精准对口型演唱，咬字与换气自然，随重拍轻晃律动，配合舞台逆光扫射与空气光晕。",
-      "tips": "配合 audio_guide（人声干声驱动）与重拍吸附切点使用。"
+      "tips": "配合 audio_guide（人声干声驱动）与重拍吸附切点使用。",
+      "default_workflow_id": "h3_digital_human_lipsync",
+      "default_workflow_params": {
+        "lip_steps": 8
+      }
     },
     {
       "id": "commercial_product",
@@ -523,7 +701,14 @@
       "camera_recipe": "Slow precision Push In or smooth Roll Clockwise with small amplitude",
       "prompt_skeleton": "Ultra-clean studio macro motion: liquid droplets, rising steam, or specular light gliding slowly across brushed metal and glass surfaces with razor-sharp focus and tactile crisp foley.",
       "prompt_skeleton_zh": "极简棚拍高速微距：水珠滑落、热气袅袅或高光丝滑扫过金属玻璃表面，焦点锐利、质感清脆。",
-      "tips": "适合品牌广告、开场视觉钩子、转场空镜。"
+      "tips": "适合品牌广告、开场视觉钩子、转场空镜。",
+      "default_workflow_id": "h3_two_pass_latent_upscale",
+      "default_workflow_params": {
+        "pass1_megapixels": 0.45,
+        "upscale_factor": 1.4,
+        "pass2_steps": 5,
+        "pass2_denoise": 0.35
+      }
     },
     {
       "id": "thriller_tension",
@@ -533,7 +718,8 @@
       "camera_recipe": "Creeping Push In with small amplitude at slow speed + slight handheld unease",
       "prompt_skeleton": "Oppressive quiet stillness broken by a single subtle environmental cue (flickering fluorescent hum, shadow crossing doorway, slow head turn into harsh side light). Maximize tension through restraint.",
       "prompt_skeleton_zh": "压抑死寂中以细微异动破局（闪烁日光灯嗡鸣、门缝掠影、缓慢回头迎向冷硬侧光），以克制制造极强悬疑张力。",
-      "tips": "overall_soundscape 重点写环境低频嗡鸣与微弱脚步声。"
+      "tips": "overall_soundscape 重点写环境低频嗡鸣与微弱脚步声。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "food_cozy",
@@ -543,7 +729,14 @@
       "camera_recipe": "Gentle Tilt Down + Push In with small amplitude at slow speed over steaming dish",
       "prompt_skeleton": "Warm golden tungsten light illuminating glistening broth, rising curls of translucent steam, gentle chopstick lift or sizzling pan droplets, rich ASMR culinary foley.",
       "prompt_skeleton_zh": "暖黄灯光照亮油亮汤面与袅袅热气，筷子轻挑或热油滋滋作响，配合治愈系 ASMR 烹饪拟音。",
-      "tips": "非常适合深夜面馆、咖啡馆、治愈系一镜到底。"
+      "tips": "非常适合深夜面馆、咖啡馆、治愈系一镜到底。",
+      "default_workflow_id": "h3_two_pass_latent_upscale",
+      "default_workflow_params": {
+        "pass1_megapixels": 0.4,
+        "upscale_factor": 1.35,
+        "pass2_steps": 4,
+        "pass2_denoise": 0.35
+      }
     },
     {
       "id": "epic_establishing",
@@ -553,7 +746,8 @@
       "camera_recipe": "Pedestal Up + Pull Out with large amplitude at slow speed revealing sweeping landscape",
       "prompt_skeleton": "Sweeping aerial establishing view gliding over drifting clouds, towering skyline or misty mountain peaks, tiny moving vehicles/birds providing scale, rich atmospheric perspective.",
       "prompt_skeleton_zh": "宏大航拍升格拉远，掠过流动云海、摩天楼群或烟雨山峦，以远处微小的车流或飞鸟衬托震撼空间比例。",
-      "tips": "适合全片开场第 1 镜或结尾升华空镜。"
+      "tips": "适合全片开场第 1 镜或结尾升华空镜。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "fpv_pov_immersion",
@@ -563,7 +757,12 @@
       "camera_recipe": "POV with dynamic forward motion and natural subtle breathing/footstep bob",
       "prompt_skeleton": "First-person POV perspective: hands or steering wheel/weapon visible at lower frame edge, rushing forward through narrow alleys or open sky with crisp parallax speed blur at edges and immersive spatial audio.",
       "prompt_skeleton_zh": "第一人称主观沉浸视角：画面下沿露出双手/方向盘/兵器，高速穿行空间带来强烈边缘视差动感与身临其境声场。",
-      "tips": "适合开场抓眼球、赛博跑酷、第一视角探秘。"
+      "tips": "适合开场抓眼球、赛博跑酷、第一视角探秘。",
+      "default_workflow_id": "h3_action_lora_sigmas",
+      "default_workflow_params": {
+        "action_steps": 10,
+        "sigma_scheduler": "beta"
+      }
     },
     {
       "id": "high_speed_chase",
@@ -573,7 +772,12 @@
       "camera_recipe": "Low-angle Tracking Shot at fast speed hugging asphalt beside speeding vehicle + Shake Slightly",
       "prompt_skeleton": "Low road-hugging tracking shot racing alongside a drifting vehicle: tires screeching with white smoke and asphalt sparks, neon streaks zipping past reflections on glossy chassis, roaring engine exhaust.",
       "prompt_skeleton_zh": "贴地低机位高速跟拍漂移战车：轮胎尖啸冒烟、底盘擦出火花、车身反射疾驰流光，轰鸣引擎声压迫感拉满。",
-      "tips": "开启「动作高清档」防车轮和路面细节糊成一片。"
+      "tips": "开启「动作高清档」防车轮和路面细节糊成一片。",
+      "default_workflow_id": "h3_action_lora_sigmas",
+      "default_workflow_params": {
+        "action_steps": 10,
+        "sigma_scheduler": "beta"
+      }
     },
     {
       "id": "hero_arc_orbit",
@@ -583,7 +787,8 @@
       "camera_recipe": "Arc Shot with large amplitude at steady speed orbiting 180-360 degrees around centered hero",
       "prompt_skeleton": "Smooth heroic arc orbit circling the protagonist standing firm in the center while wind, debris, or glowing energy swirls around them, revealing the surrounding battlefield or skyline in one sweeping move.",
       "prompt_skeleton_zh": "以主角为圆心丝滑大弧度环绕运镜，狂风衣袂与飞溅粒子环绕周身，一气呵成交代主角霸气与四周战场全景。",
-      "tips": "一镜内只做环绕、不要叠加推拉，人物脸型最稳。"
+      "tips": "一镜内只做环绕、不要叠加推拉，人物脸型最稳。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "bullet_time_slowmo",
@@ -593,7 +798,12 @@
       "camera_recipe": "Arc Shot at slow speed gliding past suspended droplets, glass shards, and mid-air motion",
       "prompt_skeleton": "Ultra-slow-motion bullet-time moment: raindrops, shattering glass shards, or sparks hang nearly frozen in mid-air while the camera glides smoothly around the airborne character at dramatic razor-sharp clarity.",
       "prompt_skeleton_zh": "超慢动作子弹时间：雨滴、碎玻璃或火花近乎悬停空中，镜头丝滑掠过腾空人物，纤毫毕现定格史诗瞬间。",
-      "tips": "非常适合打斗高潮收尾或反转瞬间。"
+      "tips": "非常适合打斗高潮收尾或反转瞬间。",
+      "default_workflow_id": "h3_action_lora_sigmas",
+      "default_workflow_params": {
+        "action_steps": 12,
+        "sigma_scheduler": "karras"
+      }
     },
     {
       "id": "ots_dialogue",
@@ -603,7 +813,8 @@
       "camera_recipe": "Static Shot or Push In with small amplitude at slow speed framed Over-the-Shoulder",
       "prompt_skeleton": "Classic over-the-shoulder medium close-up: foreground listener's blurred shoulder frames the speaking character (S1) delivering <d>[Language] ...</d> with natural eye contact, subtle nods, and grounded room tone.",
       "prompt_skeleton_zh": "经典过肩中近景：前景虚化肩膀构图，聚焦说话者自然眼神交流、精准口型与微点头反应，稳重耐看。",
-      "tips": "文戏对话主力镜，用省 CU 档就能稳定出高质量口型。"
+      "tips": "文戏对话主力镜，用省 CU 档就能稳定出高质量口型。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "dolly_zoom_vertigo",
@@ -613,7 +824,8 @@
       "camera_recipe": "Simultaneous Pull Out while Zoom In (Vertigo dolly zoom) keeping subject size fixed as background warps",
       "prompt_skeleton": "Dramatic Hitchcock dolly-zoom effect: the protagonist's face stays centered and constant in size while the background corridor stretches and compresses unnervingly behind them, amplifying sudden realization or shock.",
       "prompt_skeleton_zh": "经典希区柯克变焦：主角面部大小居中不变，身后走廊/背景骤然拉伸压缩变形，瞬间引爆震惊或顿悟心理冲击。",
-      "tips": "适合真相揭晓、发现背叛、惊悚高潮镜。"
+      "tips": "适合真相揭晓、发现背叛、惊悚高潮镜。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "low_angle_power_reveal",
@@ -623,7 +835,8 @@
       "camera_recipe": "Tilt Up with large amplitude at slow speed from boots to backlit silhouette",
       "prompt_skeleton": "Imposing low-angle tilt-up reveal starting from heavy footsteps on wet stone and rising steadily up armored/tailored silhouette to a fierce backlit gaze framed against towering sky or glowing doorway.",
       "prompt_skeleton_zh": "极具压迫感的低机位慢速仰摇登场：从踏地脚步一路向上扫过挺拔身姿，最终定格在逆光凌厉眼神，气场全开。",
-      "tips": "Boss 出场、英雄救场、高光亮相必用。"
+      "tips": "Boss 出场、英雄救场、高光亮相必用。",
+      "default_workflow_id": "h3_standard_ref2va"
     },
     {
       "id": "match_cut_mask_transition",
@@ -633,7 +846,11 @@
       "camera_recipe": "Push In or Truck Right at fast speed passing through a dark foreground object/doorway into a new space",
       "prompt_skeleton": "Seamless foreground wipe/match-cut motion: camera glides rapidly behind a passing pillar, coat sleeve, or dark aperture, emerging smoothly into the transformed lighting and geometry of the next beat.",
       "prompt_skeleton_zh": "丝滑前景遮挡转场：镜头顺着掠过的柱子、衣袖或暗部孔洞一穿而过，自然过渡到全新光影与空间，伪一镜到底神器。",
-      "tips": "配合 FL2VA 首尾帧锁，跨空间转场极丝滑。"
+      "tips": "配合 FL2VA 首尾帧锁，跨空间转场极丝滑。",
+      "default_workflow_id": "h3_fl2va_morph_transition",
+      "default_workflow_params": {
+        "sparse_start_percent": 0.3
+      }
     },
     {
       "id": "transformation_vfx",
@@ -643,7 +860,11 @@
       "camera_recipe": "Push In + subtle Arc Shot around character as energy/armor wraps across body",
       "prompt_skeleton": "Spectacular mid-shot transformation: glowing nanotech armor plates, silk ribbons, or elemental aura cascade smoothly from chest to limbs, transforming wardrobe while keeping facial identity 100% locked.",
       "prompt_skeleton_zh": "炫酷变身/换装高光：纳米机甲、流光丝带或能量光环从胸口向全身蔓延完成换装，同时 100% 锁死角色面部不崩。",
-      "tips": "配合角色 `variations[]` 变体图做首尾帧锁效果惊艳！"
+      "tips": "配合角色 `variations[]` 变体图做首尾帧锁效果惊艳！",
+      "default_workflow_id": "h3_fl2va_morph_transition",
+      "default_workflow_params": {
+        "sparse_start_percent": 0.3
+      }
     },
     {
       "id": "fashion_editorial_slowmo",
@@ -653,7 +874,14 @@
       "camera_recipe": "Smooth Pull Out at slow speed in front of striding model with flowing fabric",
       "prompt_skeleton": "High-fashion editorial slow-motion stride: silk coat and hair billow gracefully in studio/street breeze, confident gaze straight into lens, sculpted rim lighting and creamy shallow-depth bokeh.",
       "prompt_skeleton_zh": "高定时尚慢动作走秀大片：风衣丝绸与发丝随步态优雅飘动，自信直视镜头，精致轮廓光与奶油虚化焦外。",
-      "tips": "适合服饰/美妆广告、MV 副歌人物展示。"
+      "tips": "适合服饰/美妆广告、MV 副歌人物展示。",
+      "default_workflow_id": "h3_two_pass_latent_upscale",
+      "default_workflow_params": {
+        "pass1_megapixels": 0.4,
+        "upscale_factor": 1.35,
+        "pass2_steps": 4,
+        "pass2_denoise": 0.35
+      }
     },
     {
       "id": "viral_3s_hook",
@@ -663,7 +891,12 @@
       "camera_recipe": "Dynamic Push In at fast speed into an unexpected visual contrast or dramatic motion burst",
       "prompt_skeleton": "Immediate scroll-stopping visual hook within first 1.5 seconds: bold foreground-to-subject snap motion, unmistakable dramatic contrast or impossible physics reveal, punchy opening sound effect.",
       "prompt_skeleton_zh": "前 1.5 秒瞬间抓眼的视觉奇观/强反差动作爆发，快推直击核心悬念并配一记干脆开场重音，专治短视频划走。",
-      "tips": "全片第 1 镜强烈推荐，3–5 秒短平快。"
+      "tips": "全片第 1 镜强烈推荐，3–5 秒短平快。",
+      "default_workflow_id": "h3_action_lora_sigmas",
+      "default_workflow_params": {
+        "action_steps": 10,
+        "sigma_scheduler": "beta"
+      }
     },
     {
       "id": "top_down_birds_eye",
@@ -673,7 +906,8 @@
       "camera_recipe": "Pedestal Up (top-down vertical pull-up) or slow Roll Clockwise directly overhead",
       "prompt_skeleton": "Directly overhead bird's-eye top-down perspective capturing clean geometric symmetry of streets, dinner table, or crowd movement below, slowly ascending to reveal expanding spatial patterns.",
       "prompt_skeleton_zh": "90° 垂直上帝视角俯拍，捕捉街道、餐桌或人群流动的极致几何秩序，镜头缓慢垂直拉升展现宏大格局。",
-      "tips": "适合对称美学、城市节奏、结局升华。"
+      "tips": "适合对称美学、城市节奏、结局升华。",
+      "default_workflow_id": "h3_standard_ref2va"
     }
   ],
   "quality_presets": [

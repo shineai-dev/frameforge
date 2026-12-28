@@ -1690,11 +1690,29 @@ export default function BlueprintEditor({
                             <div className="rounded-xl bg-slate-950/55 border border-slate-800 p-2.5 space-y-2">
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                                 <div>
-                                  <label className="block text-slate-400 mb-1">🎬 本镜视频拍法提示词模板</label>
+                                  <label className="block text-cyan-300 mb-1">🎬 本镜单镜拍法模板（选定后自动联动节点图与画质）</label>
                                   <select
                                     value={s.video_style_id || 'none'}
-                                    onChange={(e) => mutate((d) => { d.shots[idx].video_style_id = e.target.value; })}
-                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                    onChange={(e) => mutate((d) => {
+                                      const nextId = e.target.value;
+                                      d.shots[idx].video_style_id = nextId;
+                                      const pickedVs = vStyles.find((x) => x.id === nextId);
+                                      if (pickedVs && nextId !== 'none') {
+                                        if (pickedVs.default_workflow_id) {
+                                          d.shots[idx].workflow_template_id = pickedVs.default_workflow_id;
+                                          const linkedWf = wfTpls.find((w) => w.id === pickedVs.default_workflow_id);
+                                          const nextP = {};
+                                          (linkedWf?.params || []).forEach((p) => { nextP[p.key] = p.default; });
+                                          Object.assign(nextP, pickedVs.default_workflow_params || {});
+                                          if (Object.keys(nextP).length > 0) d.shots[idx].workflow_params = nextP;
+                                          else delete d.shots[idx].workflow_params;
+                                        }
+                                        if (pickedVs.recommended_quality) {
+                                          d.shots[idx].quality_preset = pickedVs.recommended_quality;
+                                        }
+                                      }
+                                    })}
+                                    className="w-full bg-slate-900 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 text-slate-100"
                                   >
                                     {(vStyles.length > 0 ? vStyles : [{ id: 'none', name: '无固定风格（按 H3 官方规范自由发挥）', category: '通用' }]).map((vs) => (
                                       <option key={vs.id} value={vs.id}>[{vs.category}] {vs.name}</option>
@@ -1702,7 +1720,9 @@ export default function BlueprintEditor({
                                   </select>
                                 </div>
                                 <div>
-                                  <label className="block text-emerald-300 mb-1">🧩 本镜 ComfyUI 节点工作流模板</label>
+                                  <label className="block text-emerald-300 mb-1">
+                                    🧩 ComfyUI 节点工作流{curVs?.default_workflow_id && s.workflow_template_id === curVs.default_workflow_id ? '（已自动联动 · 可覆写）' : '（可覆写）'}
+                                  </label>
                                   <select
                                     value={s.workflow_template_id || ''}
                                     onChange={(e) => mutate((d) => {
