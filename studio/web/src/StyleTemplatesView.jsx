@@ -44,6 +44,7 @@ export default function StyleTemplatesView({
   const [subTab, setSubTab] = useState('image_styles'); // recipes | image_styles | video_styles
   const [imgCat, setImgCat] = useState('全部');
   const [vidCat, setVidCat] = useState('全部');
+  const [searchText, setSearchText] = useState('');
   const [editorKind, setEditorKind] = useState(''); // '' | 'image_styles' | 'video_styles'
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
@@ -55,8 +56,10 @@ export default function StyleTemplatesView({
   const imgCats = ['全部', ...Array.from(new Set(imageStyles.map((x) => x.category || '其他')))];
   const vidCats = ['全部', ...Array.from(new Set(videoStyles.map((x) => x.category || '其他')))];
 
-  const filteredImg = imgCat === '全部' ? imageStyles : imageStyles.filter((x) => (x.category || '其他') === imgCat);
-  const filteredVid = vidCat === '全部' ? videoStyles : videoStyles.filter((x) => (x.category || '其他') === vidCat);
+  const q = searchText.trim().toLowerCase();
+  const matchQuery = (x) => !q || JSON.stringify(x).toLowerCase().includes(q);
+  const filteredImg = (imgCat === '全部' ? imageStyles : imageStyles.filter((x) => (x.category || '其他') === imgCat)).filter(matchQuery);
+  const filteredVid = (vidCat === '全部' ? videoStyles : videoStyles.filter((x) => (x.category || '其他') === vidCat)).filter(matchQuery);
 
   const openNewImageStyle = () => {
     setEditorKind('image_styles');
@@ -127,7 +130,7 @@ export default function StyleTemplatesView({
         <div>
           <h1 className="text-2xl font-bold text-white">模板与风格库</h1>
           <p className="text-xs text-slate-400 mt-1">
-            统一管理生图画风（18 套高星/高频内置）、生视频单镜拍法（12 套，严格对齐 MiniMax-H3 官方规范）、云端画质档位与全片导演配方
+            统一管理生图画风（{imageStyles.length} 套精选内置 + 自定义）、生视频单镜拍法（{videoStyles.length} 套，严格对齐 MiniMax-H3 官方规范）、云端画质档位与全片导演配方
           </p>
         </div>
         <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs">
@@ -170,13 +173,21 @@ export default function StyleTemplatesView({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={openNewImageStyle}
-              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
-            >
-              + 新建生图风格
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="🔍 搜索画风关键词（如 胶片/动漫/水墨/赛博）…"
+                className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-60"
+              />
+              <button
+                type="button"
+                onClick={openNewImageStyle}
+                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
+              >
+                + 新建生图风格
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -266,13 +277,21 @@ export default function StyleTemplatesView({
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={openNewVideoStyle}
-                className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium cursor-pointer"
-              >
-                + 新建单镜拍法模板
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="🔍 搜索拍法关键词（如 武打/俯拍/变身/过肩）…"
+                  className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-60"
+                />
+                <button
+                  type="button"
+                  onClick={openNewVideoStyle}
+                  className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium cursor-pointer"
+                >
+                  + 新建单镜拍法模板
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
