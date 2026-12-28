@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
+import sqlite3
 import subprocess
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -78,7 +82,7 @@ def default_config() -> dict[str, Any]:
         },
         "storage": {
             "mode": "local",  # local | nas | gdrive
-            "local_works_dir": str(REPO_ROOT / "works"),
+            "local_works_dir": str(REPO_ROOT / "data" / "works"),
             "nas_path": "",
             "nas_use_hot_cache": True,
             "hot_cache_dir": str(Path.home() / ".frameforge" / "hot_cache"),
@@ -230,12 +234,80 @@ BUILTIN_WORKFLOW_TEMPLATES_PATH = REPO_ROOT / "skills" / "frameforge-director" /
 VALID_STYLE_TEMPLATE_KINDS = ("image_styles", "video_styles", "quality_presets", "workflow_templates")
 
 
+def get_data_root(cfg: dict[str, Any] | None = None) -> Path:
+    """Unified user data root directory (contains works/, series/, user_recipes/, templates/media/, frameforge.db)."""
+    works_root = get_works_root(cfg)
+    droot = works_root.parent
+    droot.mkdir(parents=True, exist_ok=True)
+    return droot
+
+
+def get_db_path(cfg: dict[str, Any] | None = None) -> Path:
+    return get_data_root(cfg) / "frameforge.db"
+
+
+def get_template_media_dir(cfg: dict[str, Any] | None = None) -> Path:
+    mdir = get_data_root(cfg) / "templates" / "media"
+    mdir.mkdir(parents=True, exist_ok=True)
+    return mdir
+
+
+def save_template_media(filename: str, raw_bytes: bytes, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Save an uploaded template example image/video into <data_root>/templates/media/."""
+    orig = Path(filename or "sample.png").name
+    ext = Path(orig).suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm", ".mov"):
+        raise ValueError(f"Unsupported template media format: {ext or '(none)'}")
+    stem = re.sub(r"[^A-Za-z0-9_\-]+", "_", Path(orig).stem).strip("_")[:48] or "sample"
+    safe_name = f"{stem}_{int(time.time() * 1000) % 1000000}{ext}"
+    dst = get_template_media_dir(cfg) / safe_name
+    dst.write_bytes(raw_bytes)
+    return {"ok": True, "filename": safe_name, "url": f"/api/template-media/{safe_name}", "size_bytes": len(raw_bytes)}
+
+
+def _open_templates_db(cfg: dict[str, Any] | None = None) -> sqlite3.Connection:
+    db_path = get_db_path(cfg)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), timeout=10.0)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_templates (
+            kind TEXT NOT NULL,
+            id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (kind, id)
+        )
+        """
+    )
+    legacy = get_config_path().parent / "user_style_templates.json"
+    if legacy.is_file():
+        cnt = conn.execute("SELECT COUNT(*) FROM user_templates").fetchone()[0]
+        if cnt == 0:
+            try:
+                old = json.loads(legacy.read_text(encoding="utf-8"))
+                now_iso = datetime.now(timezone.utc).isoformat()
+                if isinstance(old, dict):
+                    for k in VALID_STYLE_TEMPLATE_KINDS:
+                        for item in (old.get(k) or []):
+                            if isinstance(item, dict) and item.get("id"):
+                                clean = {ik: iv for ik, iv in item.items() if ik != "source"}
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO user_templates (kind, id, payload_json, updated_at) VALUES (?, ?, ?, ?)",
+                                    (k, str(clean["id"]), json.dumps(clean, ensure_ascii=False), now_iso),
+                                )
+                    conn.commit()
+            except Exception:
+                pass
+    return conn
+
+
 def _user_style_templates_path() -> Path:
-    return get_config_path().parent / "user_style_templates.json"
+    return get_db_path()
 
 
-def list_style_templates() -> dict[str, list[dict[str, Any]]]:
-    """Return merged built-in + user-custom image styles, video shot styles, quality presets, and ComfyUI workflow templates."""
+def list_style_templates(cfg: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """Return merged built-in (Git repo) + user-custom (<data_root>/frameforge.db SQLite) templates."""
     builtin: dict[str, Any] = {
         "image_styles": [],
         "video_styles": [],
@@ -257,15 +329,22 @@ def list_style_templates() -> dict[str, list[dict[str, Any]]]:
         except Exception:
             pass
 
-    user_data: dict[str, Any] = {}
-    up = _user_style_templates_path()
-    if up.is_file():
+    user_data: dict[str, list[dict[str, Any]]] = {k: [] for k in VALID_STYLE_TEMPLATE_KINDS}
+    try:
+        conn = _open_templates_db(cfg)
         try:
-            loaded = json.loads(up.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                user_data = loaded
-        except Exception:
-            pass
+            for kind, payload_json in conn.execute("SELECT kind, payload_json FROM user_templates ORDER BY updated_at ASC"):
+                if kind in user_data:
+                    try:
+                        rec = json.loads(payload_json)
+                        if isinstance(rec, dict) and rec.get("id"):
+                            user_data[kind].append(rec)
+                    except Exception:
+                        pass
+        finally:
+            conn.close()
+    except Exception:
+        pass
 
     out: dict[str, list[dict[str, Any]]] = {}
     for kind in VALID_STYLE_TEMPLATE_KINDS:
@@ -290,7 +369,7 @@ def list_style_templates() -> dict[str, list[dict[str, Any]]]:
     return out
 
 
-def save_style_template(kind: str, item: dict[str, Any]) -> dict[str, Any]:
+def save_style_template(kind: str, item: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     if kind not in VALID_STYLE_TEMPLATE_KINDS:
         raise ValueError(f"kind must be one of {VALID_STYLE_TEMPLATE_KINDS}")
     tid = str(item.get("id") or "").strip()
@@ -308,37 +387,27 @@ def save_style_template(kind: str, item: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(wfj, dict) or not wfj:
             raise ValueError("workflow_json must be a non-empty ComfyUI API JSON object")
         clean["workflow_json"] = wfj
-    up = _user_style_templates_path()
-    up.parent.mkdir(parents=True, exist_ok=True)
-    user_data: dict[str, list[dict[str, Any]]] = {}
-    if up.is_file():
-        try:
-            loaded = json.loads(up.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                user_data = loaded
-        except Exception:
-            pass
-    lst = [x for x in (user_data.get(kind) or []) if x.get("id") != tid]
-    lst.append(clean)
-    user_data[kind] = lst
-    up.write_text(json.dumps(user_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"ok": True, "kind": kind, "item": {**clean, "source": "user"}, "templates": list_style_templates()}
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = _open_templates_db(cfg)
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO user_templates (kind, id, payload_json, updated_at) VALUES (?, ?, ?, ?)",
+            (kind, tid, json.dumps(clean, ensure_ascii=False), now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "kind": kind, "item": {**clean, "source": "user"}, "templates": list_style_templates(cfg)}
 
 
-def delete_style_template(kind: str, item_id: str) -> dict[str, Any]:
+def delete_style_template(kind: str, item_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     if kind not in VALID_STYLE_TEMPLATE_KINDS:
         raise ValueError(f"kind must be one of {VALID_STYLE_TEMPLATE_KINDS}")
-    up = _user_style_templates_path()
-    user_data: dict[str, list[dict[str, Any]]] = {}
-    if up.is_file():
-        try:
-            loaded = json.loads(up.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                user_data = loaded
-        except Exception:
-            pass
-    before = len(user_data.get(kind) or [])
-    user_data[kind] = [x for x in (user_data.get(kind) or []) if x.get("id") != item_id]
-    up.parent.mkdir(parents=True, exist_ok=True)
-    up.write_text(json.dumps(user_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"ok": True, "removed": len(user_data[kind]) < before, "templates": list_style_templates()}
+    conn = _open_templates_db(cfg)
+    try:
+        cur = conn.execute("DELETE FROM user_templates WHERE kind = ? AND id = ?", (kind, item_id))
+        conn.commit()
+        removed = cur.rowcount > 0
+    finally:
+        conn.close()
+    return {"ok": True, "removed": removed, "templates": list_style_templates(cfg)}

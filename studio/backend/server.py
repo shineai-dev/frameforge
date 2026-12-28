@@ -10,6 +10,7 @@ Zero third-party Python dependencies. Serves:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import mimetypes
 import os
@@ -40,7 +41,10 @@ from storage import (
     archive_work,
     delete_style_template,
     detect_lan_ip,
+    get_data_root,
+    get_db_path,
     get_series_dir,
+    get_template_media_dir,
     get_user_recipes_dir,
     get_work_dir,
     get_works_root,
@@ -48,6 +52,7 @@ from storage import (
     load_config,
     save_config,
     save_style_template,
+    save_template_media,
 )
 from series_manager import (
     create_next_episode,
@@ -680,7 +685,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             port = self.server.server_port
             bind_host = self.server.server_address[0]
             lan_url = f"http://{detect_lan_ip()}:{port}" if bind_host in ("0.0.0.0", "::", "") else f"http://{bind_host}:{port}"
-            self._send_json({**cfg, "resolved_works_root": str(get_works_root(cfg)), "lan_url": lan_url})
+            self._send_json({
+                **cfg,
+                "resolved_works_root": str(get_works_root(cfg)),
+                "resolved_data_root": str(get_data_root(cfg)),
+                "resolved_db_path": str(get_db_path(cfg)),
+                "lan_url": lan_url,
+            })
             return
 
         if path == "/api/recipes":
@@ -689,6 +700,16 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/style-templates":
             self._send_json(list_style_templates())
+            return
+
+        m_tm = re.match(r"^/api/template-media/([^/]+)$", path)
+        if m_tm:
+            fname = Path(m_tm.group(1)).name
+            fpath = get_template_media_dir() / fname
+            if not fpath.is_file():
+                self._send_json({"error": "Template media not found"}, 404)
+            else:
+                self._serve_file(fpath)
             return
 
         m_rec = re.match(r"^/api/recipes/([^/]+)$", path)
@@ -1009,6 +1030,22 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path == "/api/recipes":
                 saved = save_recipe(body)
                 self._send_json(saved, 201)
+                return
+
+            if path == "/api/template-media":
+                fname = str(body.get("filename") or "sample.png")
+                b64 = str(body.get("data_base64") or "")
+                if "," in b64 and b64.strip().startswith("data:"):
+                    b64 = b64.split(",", 1)[1]
+                if not b64:
+                    self._send_json({"error": "data_base64 is required"}, 400)
+                    return
+                raw = base64.b64decode(b64)
+                if len(raw) > 40 * 1024 * 1024:
+                    self._send_json({"error": "File too large (max 40MB)"}, 413)
+                    return
+                res = save_template_media(fname, raw)
+                self._send_json(res, 201)
                 return
 
             m_st_save = re.match(r"^/api/style-templates/([^/]+)$", path)

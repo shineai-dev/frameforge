@@ -1021,24 +1021,25 @@ def upload_job(
         "force": force,
     }
     fresh_state = {"phase": "queued", "bgm": {}, "voices": {}, "shots": {}, "done": False}
-    # Merge built-in + user custom workflow templates into one uploadable database file
+    # Merge built-in + user custom workflow templates (SQLite <data_root>/frameforge.db) into one uploadable database file
     merged_wf_templates: dict[str, dict[str, Any]] = {}
-    builtin_wf_path = SKILL_ROOT / "references" / "workflow_templates.json"
-    if builtin_wf_path.is_file():
-        try:
-            for _item in (json.loads(builtin_wf_path.read_text(encoding="utf-8")).get("workflow_templates") or []):
-                if isinstance(_item, dict) and _item.get("id"):
-                    merged_wf_templates[_item["id"]] = _item
-        except Exception:
-            pass
-    user_tpl_path = Path.home() / ".frameforge" / "user_style_templates.json"
-    if user_tpl_path.is_file():
-        try:
-            for _item in (json.loads(user_tpl_path.read_text(encoding="utf-8")).get("workflow_templates") or []):
-                if isinstance(_item, dict) and _item.get("id"):
-                    merged_wf_templates[_item["id"]] = _item
-        except Exception:
-            pass
+    try:
+        _backend_dir = SKILL_ROOT.parents[1] / "studio" / "backend"
+        if _backend_dir.is_dir() and str(_backend_dir) not in sys.path:
+            sys.path.insert(0, str(_backend_dir))
+        from storage import list_style_templates as _list_style_templates
+        for _item in (_list_style_templates().get("workflow_templates") or []):
+            if isinstance(_item, dict) and _item.get("id"):
+                merged_wf_templates[_item["id"]] = _item
+    except Exception:
+        builtin_wf_path = SKILL_ROOT / "references" / "workflow_templates.json"
+        if builtin_wf_path.is_file():
+            try:
+                for _item in (json.loads(builtin_wf_path.read_text(encoding="utf-8")).get("workflow_templates") or []):
+                    if isinstance(_item, dict) and _item.get("id"):
+                        merged_wf_templates[_item["id"]] = _item
+            except Exception:
+                pass
     wf_db_bytes = json.dumps({"workflow_templates": list(merged_wf_templates.values())}, ensure_ascii=False, indent=2).encode("utf-8")
 
     for rp, raw in [

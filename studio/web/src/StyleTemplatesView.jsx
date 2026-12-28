@@ -50,6 +50,32 @@ export default function StyleTemplatesView({
   const [form, setForm] = useState({});
   const [wfJsonText, setWfJsonText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+
+  const handleUploadExampleMedia = async (file, onUrl) => {
+    if (!file) return;
+    setUploadingMedia(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('读取文件失败'));
+        reader.readAsDataURL(file);
+      });
+      const res = await api('/api/template-media', {
+        method: 'POST',
+        body: JSON.stringify({ filename: file.name, data_base64: dataUrl }),
+      });
+      if (res?.url) {
+        onUrl(res.url);
+        showToast(`已上传示例媒体：${res.filename}`);
+      }
+    } catch (err) {
+      showToast(`上传失败：${err.message}`);
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
 
   const imageStyles = styleTemplates.image_styles || [];
   const videoStyles = styleTemplates.video_styles || [];
@@ -280,7 +306,22 @@ export default function StyleTemplatesView({
                       <div className="text-[11px] text-indigo-300 bg-indigo-950/35 border border-indigo-500/25 rounded-lg px-2.5 py-1.5">
                         🎥 运镜公式：{vs.camera_recipe}
                       </div>
+                      {vs.example?.preview_url && (
+                        <div className="h-32 rounded-xl overflow-hidden bg-black border border-slate-800">
+                          {/\.(mp4|webm|mov)(\?|$)/i.test(vs.example.preview_url) ? (
+                            <video src={vs.example.preview_url} controls muted loop className="w-full h-full object-cover" />
+                          ) : (
+                            <img src={vs.example.preview_url} alt={vs.name} className="w-full h-full object-cover" />
+                          )}
+                        </div>
+                      )}
                       <p className="text-slate-300 leading-relaxed">{vs.prompt_skeleton_zh || vs.prompt_skeleton}</p>
+                      {vs.example?.summary_zh && (
+                        <div className="rounded-lg bg-cyan-950/25 border border-cyan-500/25 px-2.5 py-1.5 text-[11px] text-cyan-200/90 space-y-0.5">
+                          <div><strong>🎬 示例：</strong>{vs.example.summary_zh}</div>
+                          {vs.example.sample_prompt_en && <div className="font-mono text-[10px] text-slate-400 line-clamp-2">{vs.example.sample_prompt_en}</div>}
+                        </div>
+                      )}
                       {vs.tips && <p className="text-[11px] text-slate-400">💡 {vs.tips}</p>}
                     </div>
                     <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
@@ -510,14 +551,17 @@ export default function StyleTemplatesView({
             {filteredImg.map((st) => (
               <div key={st.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 flex flex-col justify-between">
                 <div className="space-y-2.5">
-                  <StyleSwatchPreview palette={st.palette} previewImage={st.preview_image} name={st.name} />
+                  <StyleSwatchPreview palette={st.palette} previewImage={st.example?.preview_url || st.preview_image} name={st.name} />
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-indigo-300">{st.category}</span>
                     <span className="text-[10px] font-mono text-slate-500">{st.id}</span>
                   </div>
                   <p className="text-xs text-slate-200 leading-relaxed">{st.style_anchor_zh || st.style_anchor_en || '自由发挥'}</p>
-                  {st.style_anchor_en && (
-                    <p className="text-[11px] text-slate-400 font-mono line-clamp-2">{st.style_anchor_en}</p>
+                  {st.example?.summary_zh && (
+                    <div className="rounded-lg bg-cyan-950/25 border border-cyan-500/25 px-2.5 py-1.5 text-[11px] text-cyan-200/90 space-y-0.5">
+                      <div><strong>🖼️ 示例：</strong>{st.example.summary_zh}</div>
+                      {st.example.sample_prompt_en && <div className="font-mono text-[10px] text-slate-400 line-clamp-2">{st.example.sample_prompt_en}</div>}
+                    </div>
                   )}
                 </div>
                 <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
@@ -615,12 +659,23 @@ export default function StyleTemplatesView({
                       placeholder="示例中文效果说明…"
                       className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
                     />
-                    <input
-                      value={form.example?.preview_url || ''}
-                      onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), preview_url: e.target.value } })}
-                      placeholder="示例图片/MP4 URL（可选）"
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        value={form.example?.preview_url || ''}
+                        onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), preview_url: e.target.value } })}
+                        placeholder="示例图片/MP4 URL（可选）"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                      />
+                      <label className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 cursor-pointer shrink-0">
+                        {uploadingMedia ? '上传中…' : '📤 上传'}
+                        <input
+                          type="file"
+                          accept="image/*,video/mp4,video/webm"
+                          className="hidden"
+                          onChange={(e) => handleUploadExampleMedia(e.target.files?.[0], (url) => setForm((prev) => ({ ...prev, example: { ...(prev.example || {}), preview_url: url } })))}
+                        />
+                      </label>
+                    </div>
                   </div>
                   <textarea
                     rows={2}
@@ -734,8 +789,23 @@ export default function StyleTemplatesView({
                     <input value={form.category || ''} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
                   </div>
                   <div>
-                    <label className="block text-slate-400 mb-1">预览样张 URL（可选，留空用色卡）</label>
-                    <input value={form.preview_image || ''} onChange={(e) => setForm({ ...form, preview_image: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100" />
+                    <label className="block text-slate-400 mb-1">预览样张（URL 或上传本地图片，留空用色卡）</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        value={form.example?.preview_url || form.preview_image || ''}
+                        onChange={(e) => setForm({ ...form, preview_image: e.target.value, example: { ...(form.example || {}), preview_url: e.target.value } })}
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                      />
+                      <label className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 cursor-pointer shrink-0">
+                        {uploadingMedia ? '上传中…' : '📤 上传'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleUploadExampleMedia(e.target.files?.[0], (url) => setForm((prev) => ({ ...prev, preview_image: url, example: { ...(prev.example || {}), preview_url: url } })))}
+                        />
+                      </label>
+                    </div>
                   </div>
                 </div>
                 <div>
@@ -745,6 +815,22 @@ export default function StyleTemplatesView({
                 <div>
                   <label className="block text-slate-400 mb-1">英文画风锚点（喂给生图/视频模型）</label>
                   <textarea rows={3} value={form.style_anchor_en || ''} onChange={(e) => setForm({ ...form, style_anchor_en: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                </div>
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 space-y-1.5">
+                  <div className="text-cyan-300 font-medium">🖼️ 示例说明与参考英文 Prompt</div>
+                  <input
+                    value={form.example?.summary_zh || ''}
+                    onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), summary_zh: e.target.value } })}
+                    placeholder="中文示例效果说明…"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                  />
+                  <textarea
+                    rows={2}
+                    value={form.example?.sample_prompt_en || ''}
+                    onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), sample_prompt_en: e.target.value } })}
+                    placeholder="英文示例提示词…"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">负向避坑词（Negative Prompt）</label>
@@ -782,6 +868,39 @@ export default function StyleTemplatesView({
                 <div>
                   <label className="block text-slate-400 mb-1">英文 H3 提示词骨架</label>
                   <textarea rows={3} value={form.prompt_skeleton || ''} onChange={(e) => setForm({ ...form, prompt_skeleton: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100" />
+                </div>
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 space-y-1.5">
+                  <div className="text-cyan-300 font-medium">🎬 单镜示例（上传示例图/MP4 + 说明 + 参考 Prompt）</div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={form.example?.preview_url || ''}
+                      onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), preview_url: e.target.value } })}
+                      placeholder="示例图片/MP4 URL（可选）"
+                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                    />
+                    <label className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 cursor-pointer shrink-0">
+                      {uploadingMedia ? '上传中…' : '📤 上传'}
+                      <input
+                        type="file"
+                        accept="image/*,video/mp4,video/webm"
+                        className="hidden"
+                        onChange={(e) => handleUploadExampleMedia(e.target.files?.[0], (url) => setForm((prev) => ({ ...prev, example: { ...(prev.example || {}), preview_url: url } })))}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    value={form.example?.summary_zh || ''}
+                    onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), summary_zh: e.target.value } })}
+                    placeholder="中文示例效果说明…"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                  />
+                  <textarea
+                    rows={2}
+                    value={form.example?.sample_prompt_en || ''}
+                    onChange={(e) => setForm({ ...form, example: { ...(form.example || {}), sample_prompt_en: e.target.value } })}
+                    placeholder="英文示例提示词…"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-200"
+                  />
                 </div>
               </>
             )}

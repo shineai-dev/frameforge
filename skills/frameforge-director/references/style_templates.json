@@ -15,7 +15,12 @@
       "prompt_prefix": "",
       "prompt_suffix": "",
       "negative_prompt": "text, watermark, logo, blurry, deformed hands",
-      "recommended_for": "希望 AI 完全根据题材原创画风"
+      "recommended_for": "希望 AI 完全根据题材原创画风",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【无固定风格（由 AI 自由发挥）】典型效果：适用于希望 AI 完全根据题材原创画风，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Freeform subject prompt tailored by the director agent to match the script genre and mood."
+      }
     },
     {
       "id": "hollywood_35mm_film",
@@ -31,7 +36,12 @@
       "prompt_prefix": "35mm anamorphic film still, live-action cinematic photography,",
       "prompt_suffix": "natural skin texture, subtle Kodak film grain, rich dynamic range, cinematic lighting",
       "negative_prompt": "3d render, plastic skin, anime, cartoon, oversaturated, watermark, text",
-      "recommended_for": "剧情短剧、悬疑、都市情感、现代动作片"
+      "recommended_for": "剧情短剧、悬疑、都市情感、现代动作片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【好莱坞 35mm 电影胶片】典型效果：适用于剧情短剧、悬疑、都市情感、现代动作片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "35mm anamorphic film still, live-action cinematic photography, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, natural skin texture, subtle Kodak film grain, rich dynamic range, cinematic lighting"
+      }
     },
     {
       "id": "wong_kar_wai_hk_neon",
@@ -47,7 +57,12 @@
       "prompt_prefix": "1990s Hong Kong cinema 35mm film still, atmospheric neon night,",
       "prompt_suffix": "emerald and crimson neon reflections, moody tungsten shadows, organic film grain",
       "negative_prompt": "clean digital look, 3d cgi, flat lighting, bright daylight, text",
-      "recommended_for": "港风爱情、深夜街头、犯罪悬疑、复古 MV"
+      "recommended_for": "港风爱情、深夜街头、犯罪悬疑、复古 MV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【复古港风霓虹胶片】典型效果：适用于港风爱情、深夜街头、犯罪悬疑、复古 MV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "1990s Hong Kong cinema 35mm film still, atmospheric neon night, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, emerald and crimson neon reflections, moody tungsten shadows, organic film grain"
+      }
     },
     {
       "id": "a24_indie_natural",
@@ -63,7 +78,12 @@
       "prompt_prefix": "A24 arthouse film still, soft natural window lighting,",
       "prompt_suffix": "muted earth tones, intimate 50mm lens, subtle 16mm analog grain",
       "negative_prompt": "neon cyberpunk, glossy commercial, anime, over-sharpened, text",
-      "recommended_for": "治愈独白、文艺情感、深夜面馆、生活切片"
+      "recommended_for": "治愈独白、文艺情感、深夜面馆、生活切片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【A24 独立文艺自然光】典型效果：适用于治愈独白、文艺情感、深夜面馆、生活切片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "A24 arthouse film still, soft natural window lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, muted earth tones, intimate 50mm lens, subtle 16mm analog grain"
+      }
     },
     {
       "id": "imax_cold_scifi_realism",
@@ -79,7 +99,12 @@
       "prompt_prefix": "IMAX 70mm sci-fi film still, photorealistic epic scale,",
       "prompt_suffix": "volumetric light shafts, crisp steel-blue grade, intricate tactical and industrial detail",
       "negative_prompt": "cartoon, anime, pastel colors, plastic toy look, text",
-      "recommended_for": "硬核科幻、太空探索、未来谍战、机甲实拍"
+      "recommended_for": "硬核科幻、太空探索、未来谍战、机甲实拍",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【冷峻科幻 IMAX 写实】典型效果：适用于硬核科幻、太空探索、未来谍战、机甲实拍，一键锁定整体光影与质感。",
+        "sample_prompt_en": "IMAX 70mm sci-fi film still, photorealistic epic scale, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, volumetric light shafts, crisp steel-blue grade, intricate tactical and industrial detail"
+      }
     },
     {
       "id": "shinkai_luminous_anime",
@@ -95,7 +120,12 @@
       "prompt_prefix": "Theatrical Japanese 2D anime film frame, luminous atmospheric lighting,",
       "prompt_suffix": "crisp cel shading, hyper-detailed painted background, golden bokeh lens flare",
       "negative_prompt": "photorealistic, 3d cgi, muddy colors, rough sketch, text, watermark",
-      "recommended_for": "青春校园、治愈物语、抒情 MV、城市奇幻"
+      "recommended_for": "青春校园、治愈物语、抒情 MV、城市奇幻",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【光影治愈日系电影动画】典型效果：适用于青春校园、治愈物语、抒情 MV、城市奇幻，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Theatrical Japanese 2D anime film frame, luminous atmospheric lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, crisp cel shading, hyper-detailed painted background, golden bokeh lens flare"
+      }
     },
     {
       "id": "ufotable_sakuga_action",
@@ -111,7 +141,12 @@
       "prompt_prefix": "High-budget Japanese sakuga action anime still, dramatic contrast,",
       "prompt_suffix": "glowing elemental energy effects, crisp bold linework, dynamic cinematic perspective",
       "negative_prompt": "photorealistic, flat pastel, stiff pose, 3d plastic, text",
-      "recommended_for": "高燃武打、奇幻战斗、热血漫改、摇滚 MV"
+      "recommended_for": "高燃武打、奇幻战斗、热血漫改、摇滚 MV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【热血燃番浮世绘特效动画】典型效果：适用于高燃武打、奇幻战斗、热血漫改、摇滚 MV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "High-budget Japanese sakuga action anime still, dramatic contrast, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, glowing elemental energy effects, crisp bold linework, dynamic cinematic perspective"
+      }
     },
     {
       "id": "ghibli_watercolor_anime",
@@ -127,7 +162,12 @@
       "prompt_prefix": "Hand-painted 2D anime film still, warm gouache watercolor background,",
       "prompt_suffix": "soft organic brushwork, sunlit lush atmosphere, nostalgic cel animation",
       "negative_prompt": "3d cgi, cyberpunk neon, dark horror, harsh digital gradient, text",
-      "recommended_for": "童话寓言、美食治愈、乡村田园、亲子科普"
+      "recommended_for": "童话寓言、美食治愈、乡村田园、亲子科普",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【手绘水彩童话动画】典型效果：适用于童话寓言、美食治愈、乡村田园、亲子科普，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Hand-painted 2D anime film still, warm gouache watercolor background, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, soft organic brushwork, sunlit lush atmosphere, nostalgic cel animation"
+      }
     },
     {
       "id": "edgerunners_cyber_anime",
@@ -143,7 +183,12 @@
       "prompt_prefix": "Stylized neon cyberpunk 2D anime frame, high-saturation acid palette,",
       "prompt_suffix": "sharp angular linework, electric cyan and magenta rim light, chromatic glow",
       "negative_prompt": "muted earth tones, photorealistic, watercolor, soft pastel, text",
-      "recommended_for": "赛博动作、电子乐 MV、高能反转短剧"
+      "recommended_for": "赛博动作、电子乐 MV、高能反转短剧",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【赛博霓虹高饱和实验动画】典型效果：适用于赛博动作、电子乐 MV、高能反转短剧，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Stylized neon cyberpunk 2D anime frame, high-saturation acid palette, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, sharp angular linework, electric cyan and magenta rim light, chromatic glow"
+      }
     },
     {
       "id": "spiderverse_comic_halftone",
@@ -159,7 +204,12 @@
       "prompt_prefix": "Stylized comic-book 3D-2D hybrid animation frame, halftone dots and ink lines,",
       "prompt_suffix": "vibrant pop-art palette, crosshatched shadows, chromatic edge offset",
       "negative_prompt": "smooth photorealistic, soft watercolor, plain flat vector, text",
-      "recommended_for": "潮流街头、嘻哈 MV、英雄打斗、创意广告"
+      "recommended_for": "潮流街头、嘻哈 MV、英雄打斗、创意广告",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【美漫波普半调潮酷动画】典型效果：适用于潮流街头、嘻哈 MV、英雄打斗、创意广告，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Stylized comic-book 3D-2D hybrid animation frame, halftone dots and ink lines, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, vibrant pop-art palette, crosshatched shadows, chromatic edge offset"
+      }
     },
     {
       "id": "ue5_cinematic_3d",
@@ -175,7 +225,12 @@
       "prompt_prefix": "Feature-film Unreal Engine 5 3D CG render, ray-traced lighting,",
       "prompt_suffix": "ultra-refined PBR materials, volumetric rim light, cinematic depth of field",
       "negative_prompt": "2d flat sketch, low poly, clay toy, blurry, text, watermark",
-      "recommended_for": "赛博摩天楼一镜到底、科幻大片、科技发布会"
+      "recommended_for": "赛博摩天楼一镜到底、科幻大片、科技发布会",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【UE5 电影级写实 3D CG】典型效果：适用于赛博摩天楼一镜到底、科幻大片、科技发布会，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Feature-film Unreal Engine 5 3D CG render, ray-traced lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, ultra-refined PBR materials, volumetric rim light, cinematic depth of field"
+      }
     },
     {
       "id": "pixar_3d_stylized",
@@ -191,7 +246,12 @@
       "prompt_prefix": "Feature-film stylized 3D animated movie still, warm global illumination,",
       "prompt_suffix": "soft subsurface scattering, tactile fabric and fur detail, expressive character lighting",
       "negative_prompt": "uncanny realistic photo, dark horror, flat 2d lineart, gritty noise, text",
-      "recommended_for": "搞笑反差微短剧、萌宠动画、品牌 IP、科普"
+      "recommended_for": "搞笑反差微短剧、萌宠动画、品牌 IP、科普",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【皮克斯 3D 精致卡通】典型效果：适用于搞笑反差微短剧、萌宠动画、品牌 IP、科普，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Feature-film stylized 3D animated movie still, warm global illumination, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, soft subsurface scattering, tactile fabric and fur detail, expressive character lighting"
+      }
     },
     {
       "id": "arcane_painterly_3d",
@@ -207,7 +267,12 @@
       "prompt_prefix": "Painterly stylized 3D animation frame, visible oil-paint brushwork on 3D forms,",
       "prompt_suffix": "dramatic chiaroscuro teal and amber lighting, expressive sculpted planes",
       "negative_prompt": "smooth plastic 3d, clean anime cel, raw photo, flat vector, text",
-      "recommended_for": "史诗奇幻、蒸汽朋克、暗黑剧情、高质感短剧"
+      "recommended_for": "史诗奇幻、蒸汽朋克、暗黑剧情、高质感短剧",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【双城之战厚涂手绘 3D】典型效果：适用于史诗奇幻、蒸汽朋克、暗黑剧情、高质感短剧，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Painterly stylized 3D animation frame, visible oil-paint brushwork on 3D forms, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, dramatic chiaroscuro teal and amber lighting, expressive sculpted planes"
+      }
     },
     {
       "id": "dark_wuxia_3d_myth",
@@ -223,7 +288,12 @@
       "prompt_prefix": "Dark Chinese mythological 3D cinematic render, weathered realism,",
       "prompt_suffix": "ancient temple mist, gilded bronze and silk texture, dramatic volumetric rays",
       "negative_prompt": "bright cartoon, modern sci-fi, flat 2d anime, oversaturated pink, text",
-      "recommended_for": "古风刺客、仙侠魔幻、史诗打斗、游戏宣传片"
+      "recommended_for": "古风刺客、仙侠魔幻、史诗打斗、游戏宣传片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【黑神话暗黑国风 3D】典型效果：适用于古风刺客、仙侠魔幻、史诗打斗、游戏宣传片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Dark Chinese mythological 3D cinematic render, weathered realism, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, ancient temple mist, gilded bronze and silk texture, dramatic volumetric rays"
+      }
     },
     {
       "id": "chinese_ink_wuxia",
@@ -239,7 +309,12 @@
       "prompt_prefix": "Chinese ink wash and gongbi painting animation, textured rice paper,",
       "prompt_suffix": "flowing black ink strokes, vermilion accents, ethereal mist, poetic composition",
       "negative_prompt": "3d cgi, neon cyberpunk, western cartoon, glossy plastic, text",
-      "recommended_for": "国风武侠、古诗词意境、茶道/非遗短片、国风 MV"
+      "recommended_for": "国风武侠、古诗词意境、茶道/非遗短片、国风 MV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【宋代工笔水墨武侠】典型效果：适用于国风武侠、古诗词意境、茶道/非遗短片、国风 MV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Chinese ink wash and gongbi painting animation, textured rice paper, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, flowing black ink strokes, vermilion accents, ethereal mist, poetic composition"
+      }
     },
     {
       "id": "dunhuang_mural_fantasy",
@@ -255,7 +330,12 @@
       "prompt_prefix": "Dunhuang mineral-pigment mural art animation, gold leaf and lapis palette,",
       "prompt_suffix": "flowing silk ribbons, ornate Tang aesthetics, luminous mineral texture",
       "negative_prompt": "modern city, sci-fi metal, monochrome, harsh digital neon, text",
-      "recommended_for": "古风奇幻、东方美学 MV、文旅宣传片"
+      "recommended_for": "古风奇幻、东方美学 MV、文旅宣传片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【敦煌飞天岩彩壁画】典型效果：适用于古风奇幻、东方美学 MV、文旅宣传片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Dunhuang mineral-pigment mural art animation, gold leaf and lapis palette, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, flowing silk ribbons, ornate Tang aesthetics, luminous mineral texture"
+      }
     },
     {
       "id": "claymation_stopmotion",
@@ -271,7 +351,12 @@
       "prompt_prefix": "Handcrafted claymation stop-motion film still, miniature diorama lighting,",
       "prompt_suffix": "matte plasticine texture, tilt-shift macro shallow depth of field, cozy props",
       "negative_prompt": "smooth cgi, anime 2d, photorealistic human skin, neon cyberpunk, text",
-      "recommended_for": "趣味科普、反差搞笑、治愈日常、创意广告"
+      "recommended_for": "趣味科普、反差搞笑、治愈日常、创意广告",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【手工黏土定格动画】典型效果：适用于趣味科普、反差搞笑、治愈日常、创意广告，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Handcrafted claymation stop-motion film still, miniature diorama lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, matte plasticine texture, tilt-shift macro shallow depth of field, cozy props"
+      }
     },
     {
       "id": "commercial_studio_macro",
@@ -287,7 +372,12 @@
       "prompt_prefix": "Luxury commercial studio macro cinematography, precision rim lighting,",
       "prompt_suffix": "razor-sharp reflections, clean obsidian studio backdrop, ultra-high clarity",
       "negative_prompt": "cluttered room, amateur handheld, cartoon, anime, text, watermark",
-      "recommended_for": "产品宣传、咖啡/美食微距、品牌 TCV"
+      "recommended_for": "产品宣传、咖啡/美食微距、品牌 TCV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【高端商业棚拍产品大片】典型效果：适用于产品宣传、咖啡/美食微距、品牌 TCV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Luxury commercial studio macro cinematography, precision rim lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, razor-sharp reflections, clean obsidian studio backdrop, ultra-high clarity"
+      }
     },
     {
       "id": "film_noir_monochrome",
@@ -303,7 +393,12 @@
       "prompt_prefix": "1940s Film Noir black and white 35mm film still, chiaroscuro lighting,",
       "prompt_suffix": "Venetian blind shadows, smoky rain night, crisp monochrome silver-gelatin grain",
       "negative_prompt": "color, neon, cartoon, anime, flat bright lighting, text",
-      "recommended_for": "侦探悬疑、心理反转、复古独白"
+      "recommended_for": "侦探悬疑、心理反转、复古独白",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【1940s 黑白黑色电影（Film Noir）】典型效果：适用于侦探悬疑、心理反转、复古独白，一键锁定整体光影与质感。",
+        "sample_prompt_en": "1940s Film Noir black and white 35mm film still, chiaroscuro lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, Venetian blind shadows, smoky rain night, crisp monochrome silver-gelatin grain"
+      }
     },
     {
       "id": "wes_anderson_pastel",
@@ -319,7 +414,12 @@
       "prompt_prefix": "Symmetrical centered live-action cinema still, vintage pastel color palette,",
       "prompt_suffix": "meticulous retro set design, soft 35mm film texture, whimsical balanced framing",
       "negative_prompt": "dark horror, gritty grunge, chaotic handheld, cyberpunk neon, text",
-      "recommended_for": "冷幽默喜剧、复古品牌短片、童话轻喜剧"
+      "recommended_for": "冷幽默喜剧、复古品牌短片、童话轻喜剧",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【对称糖果色复古美学】典型效果：适用于冷幽默喜剧、复古品牌短片、童话轻喜剧，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Symmetrical centered live-action cinema still, vintage pastel color palette, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, meticulous retro set design, soft 35mm film texture, whimsical balanced framing"
+      }
     },
     {
       "id": "vhs_retro_1980s",
@@ -335,7 +435,12 @@
       "prompt_prefix": "1980s analog VHS video capture aesthetic, retro synthwave lighting,",
       "prompt_suffix": "soft chromatic bleed, subtle scanlines, nostalgic camcorder grain",
       "negative_prompt": "8k ultra sharp modern digital, 3d cgi, flat vector, text",
-      "recommended_for": "复古 MV、千禧/80s 怀旧剧情、伪纪录片"
+      "recommended_for": "复古 MV、千禧/80s 怀旧剧情、伪纪录片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【80 年代复古 VHS 录像带】典型效果：适用于复古 MV、千禧/80s 怀旧剧情、伪纪录片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "1980s analog VHS video capture aesthetic, retro synthwave lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, soft chromatic bleed, subtle scanlines, nostalgic camcorder grain"
+      }
     },
     {
       "id": "documentary_handheld_raw",
@@ -351,7 +456,12 @@
       "prompt_prefix": "Candid documentary film still, raw available natural lighting,",
       "prompt_suffix": "authentic unpolished realism, true-to-life colors, handheld immediacy",
       "negative_prompt": "glossy studio, anime, 3d render, heavy makeup, neon sci-fi, text",
-      "recommended_for": "街头采访、真实故事短片、生活 Vlog 风格"
+      "recommended_for": "街头采访、真实故事短片、生活 Vlog 风格",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【纪实纪录片真实抓拍】典型效果：适用于街头采访、真实故事短片、生活 Vlog 风格，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Candid documentary film still, raw available natural lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, authentic unpolished realism, true-to-life colors, handheld immediacy"
+      }
     },
     {
       "id": "madmax_wasteland_dust",
@@ -367,7 +477,12 @@
       "prompt_prefix": "Post-apocalyptic desert wasteland cinema still, scorching ochre sunlight,",
       "prompt_suffix": "billowing dust clouds, rusted steel and weathered leather, high-contrast epic scale",
       "negative_prompt": "clean modern office, pastel cute, anime, pristine plastic, text",
-      "recommended_for": "废土飙车、末世动作、硬核科幻短剧"
+      "recommended_for": "废土飙车、末世动作、硬核科幻短剧",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【废土末日焦土实拍】典型效果：适用于废土飙车、末世动作、硬核科幻短剧，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Post-apocalyptic desert wasteland cinema still, scorching ochre sunlight, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, billowing dust clouds, rusted steel and weathered leather, high-contrast epic scale"
+      }
     },
     {
       "id": "retro_90s_cel_anime",
@@ -383,7 +498,12 @@
       "prompt_prefix": "1990s classic Japanese cel anime on 35mm film, nostalgic city-pop lighting,",
       "prompt_suffix": "soft highlight bloom, vintage hand-inked outlines, subtle analog film grain",
       "negative_prompt": "modern 3d cgi, photorealistic, harsh digital vector, text",
-      "recommended_for": "City Pop MV、复古恋爱、怀旧热血番"
+      "recommended_for": "City Pop MV、复古恋爱、怀旧热血番",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【90 年代昭和复古赛璐璐动画】典型效果：适用于City Pop MV、复古恋爱、怀旧热血番，一键锁定整体光影与质感。",
+        "sample_prompt_en": "1990s classic Japanese cel anime on 35mm film, nostalgic city-pop lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, soft highlight bloom, vintage hand-inked outlines, subtle analog film grain"
+      }
     },
     {
       "id": "seinen_manga_ink",
@@ -399,7 +519,12 @@
       "prompt_prefix": "Japanese seinen manga ink animation, bold dip-pen linework and screentones,",
       "prompt_suffix": "dramatic speed lines, stark black and white contrast, crisp paper texture",
       "negative_prompt": "3d cgi, soft pastel, photorealistic, blurry gradient, text",
-      "recommended_for": "漫剧动态漫画、高燃反转、暗黑热血战斗"
+      "recommended_for": "漫剧动态漫画、高燃反转、暗黑热血战斗",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【日系黑白高反差漫画网点】典型效果：适用于漫剧动态漫画、高燃反转、暗黑热血战斗，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Japanese seinen manga ink animation, bold dip-pen linework and screentones, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, dramatic speed lines, stark black and white contrast, crisp paper texture"
+      }
     },
     {
       "id": "webtoon_manhwa_glossy",
@@ -415,7 +540,12 @@
       "prompt_prefix": "High-polish Korean webtoon manhwa art style, luminous romantic lighting,",
       "prompt_suffix": "glossy hair detail, jewel-like eyes, glowing rim light and subtle sparkles",
       "negative_prompt": "rough sketch, gritty western realism, claymation, low detail, text",
-      "recommended_for": "古偶/霸总漫剧、奇幻恋爱、偶像 MV"
+      "recommended_for": "古偶/霸总漫剧、奇幻恋爱、偶像 MV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【韩漫 Webtoon 华丽唯美厚涂】典型效果：适用于古偶/霸总漫剧、奇幻恋爱、偶像 MV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "High-polish Korean webtoon manhwa art style, luminous romantic lighting, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, glossy hair detail, jewel-like eyes, glowing rim light and subtle sparkles"
+      }
     },
     {
       "id": "kurzgesagt_flat_vector",
@@ -431,7 +561,12 @@
       "prompt_prefix": "Modern flat-vector educational animation, clean geometric illustration,",
       "prompt_suffix": "vibrant science color palette, crisp shapes, smooth gradient shading",
       "negative_prompt": "photorealistic, gritty noise, messy oil paint, 3d plastic skin, text",
-      "recommended_for": "知识科普、AI/科技解说、数据故事"
+      "recommended_for": "知识科普、AI/科技解说、数据故事",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【扁平矢量极简科普动画】典型效果：适用于知识科普、AI/科技解说、数据故事，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Modern flat-vector educational animation, clean geometric illustration, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, vibrant science color palette, crisp shapes, smooth gradient shading"
+      }
     },
     {
       "id": "isometric_diorama_3d",
@@ -447,7 +582,12 @@
       "prompt_prefix": "Isometric miniature 3D diorama render, cozy architectural cutaway,",
       "prompt_suffix": "soft studio global illumination, matte tactile toy materials, tilt-shift depth",
       "negative_prompt": "dark horror, messy photo, flat 2d lineart, blurry, text",
-      "recommended_for": "城市/商业科普、治愈小店、创意转场"
+      "recommended_for": "城市/商业科普、治愈小店、创意转场",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【等距微缩立体 3D 场景】典型效果：适用于城市/商业科普、治愈小店、创意转场，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Isometric miniature 3D diorama render, cozy architectural cutaway, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, soft studio global illumination, matte tactile toy materials, tilt-shift depth"
+      }
     },
     {
       "id": "brick_toy_3d",
@@ -463,7 +603,12 @@
       "prompt_prefix": "Interlocking plastic-brick 3D animated film still, glossy ABS plastic texture,",
       "prompt_suffix": "macro shallow depth of field, vibrant toy colors, cinematic studio lighting",
       "negative_prompt": "realistic human skin, anime 2d, watercolor, dark gritty grunge, text",
-      "recommended_for": "创意搞笑、名场面积木重制、品牌联名"
+      "recommended_for": "创意搞笑、名场面积木重制、品牌联名",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【积木玩具微缩 3D 世界】典型效果：适用于创意搞笑、名场面积木重制、品牌联名，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Interlocking plastic-brick 3D animated film still, glossy ABS plastic texture, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, macro shallow depth of field, vibrant toy colors, cinematic studio lighting"
+      }
     },
     {
       "id": "steampunk_brass_3d",
@@ -479,7 +624,12 @@
       "prompt_prefix": "Victorian steampunk 3D cinematic render, polished brass clockwork machinery,",
       "prompt_suffix": "billowing steam, warm amber gaslight, ornate copper and leather textures",
       "negative_prompt": "minimalist white modern, flat 2d vector, pastel kawaii, text",
-      "recommended_for": "奇幻冒险、微观机械宇宙、蒸汽朋克短剧"
+      "recommended_for": "奇幻冒险、微观机械宇宙、蒸汽朋克短剧",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【维多利亚蒸汽朋克机械 3D】典型效果：适用于奇幻冒险、微观机械宇宙、蒸汽朋克短剧，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Victorian steampunk 3D cinematic render, polished brass clockwork machinery, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, billowing steam, warm amber gaslight, ornate copper and leather textures"
+      }
     },
     {
       "id": "low_poly_stylized_3d",
@@ -495,7 +645,12 @@
       "prompt_prefix": "Stylized low-poly faceted 3D art animation, crisp geometric polygons,",
       "prompt_suffix": "vibrant sunset gradient lighting, clean atmospheric fog, indie-game aesthetic",
       "negative_prompt": "photorealistic skin, messy noise, hand-inked manga, text",
-      "recommended_for": "独立游戏风、抽象概念片、电子音乐 MV"
+      "recommended_for": "独立游戏风、抽象概念片、电子音乐 MV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【低多边形几何艺术 3D】典型效果：适用于独立游戏风、抽象概念片、电子音乐 MV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Stylized low-poly faceted 3D art animation, crisp geometric polygons, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, vibrant sunset gradient lighting, clean atmospheric fog, indie-game aesthetic"
+      }
     },
     {
       "id": "ukiyoe_woodblock",
@@ -511,7 +666,12 @@
       "prompt_prefix": "Traditional Japanese ukiyo-e woodblock print animation, textured washi paper,",
       "prompt_suffix": "Prussian blue and vermilion palette, bold ink outlines, stylized waves and clouds",
       "negative_prompt": "3d cgi, photorealistic, modern cyberpunk neon, glossy plastic, text",
-      "recommended_for": "和风怪谈、武士对决、艺术感 MV"
+      "recommended_for": "和风怪谈、武士对决、艺术感 MV",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【日系浮世绘木版画动画】典型效果：适用于和风怪谈、武士对决、艺术感 MV，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Traditional Japanese ukiyo-e woodblock print animation, textured washi paper, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, Prussian blue and vermilion palette, bold ink outlines, stylized waves and clouds"
+      }
     },
     {
       "id": "baroque_chiaroscuro_oil",
@@ -527,7 +687,12 @@
       "prompt_prefix": "Classical Baroque oil painting aesthetic, dramatic golden candlelight chiaroscuro,",
       "prompt_suffix": "rich impasto brushwork, velvet and gold textures, deep umber shadows",
       "negative_prompt": "modern neon, anime cel, flat vector, plastic 3d, text",
-      "recommended_for": "欧式宫廷、史诗历史、暗黑哥特、艺术大片"
+      "recommended_for": "欧式宫廷、史诗历史、暗黑哥特、艺术大片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【古典油画巴洛克明暗美学】典型效果：适用于欧式宫廷、史诗历史、暗黑哥特、艺术大片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Classical Baroque oil painting aesthetic, dramatic golden candlelight chiaroscuro, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, rich impasto brushwork, velvet and gold textures, deep umber shadows"
+      }
     },
     {
       "id": "storybook_pastel_crayon",
@@ -543,7 +708,12 @@
       "prompt_prefix": "Whimsical picture-book pastel and colored-pencil animation, cream cotton paper,",
       "prompt_suffix": "soft grainy crayon texture, warm cozy lighting, tender storybook charm",
       "negative_prompt": "dark horror, cyberpunk neon, photorealistic, harsh metallic 3d, text",
-      "recommended_for": "绘本故事、儿童动画、温暖治愈短片"
+      "recommended_for": "绘本故事、儿童动画、温暖治愈短片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【治愈系儿童绘本粉彩蜡笔】典型效果：适用于绘本故事、儿童动画、温暖治愈短片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Whimsical picture-book pastel and colored-pencil animation, cream cotton paper, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, soft grainy crayon texture, warm cozy lighting, tender storybook charm"
+      }
     },
     {
       "id": "paper_cutout_shadow",
@@ -559,7 +729,12 @@
       "prompt_prefix": "Layered paper-cutout and shadow-puppet animation, 3D paper parallax depth,",
       "prompt_suffix": "warm backlit lantern glow, intricate cut-paper silhouettes and soft shadows",
       "negative_prompt": "photorealistic human skin, modern sci-fi, glossy 3d plastic, text",
-      "recommended_for": "非遗文化、春节/节气短片、神话传说"
+      "recommended_for": "非遗文化、春节/节气短片、神话传说",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【国风剪纸 / 多层纸雕光影】典型效果：适用于非遗文化、春节/节气短片、神话传说，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Layered paper-cutout and shadow-puppet animation, 3D paper parallax depth, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, warm backlit lantern glow, intricate cut-paper silhouettes and soft shadows"
+      }
     },
     {
       "id": "pop_art_retro_poster",
@@ -575,7 +750,12 @@
       "prompt_prefix": "Bold pop-art screenprint poster animation, vibrant primary ink blocks,",
       "prompt_suffix": "crisp halftone dots, risograph texture, punchy retro graphic energy",
       "negative_prompt": "muted realistic photo, soft watercolor, dark muted horror, text",
-      "recommended_for": "潮流广告、快节奏卡点、品牌创意短片"
+      "recommended_for": "潮流广告、快节奏卡点、品牌创意短片",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【波普艺术复古印刷海报】典型效果：适用于潮流广告、快节奏卡点、品牌创意短片，一键锁定整体光影与质感。",
+        "sample_prompt_en": "Bold pop-art screenprint poster animation, vibrant primary ink blocks, a lone traveler standing at a rain-lit crossroads at dusk, expressive silhouette and tactile material detail, crisp halftone dots, risograph texture, punchy retro graphic energy"
+      }
     }
   ],
   "video_styles": [
@@ -588,7 +768,12 @@
       "prompt_skeleton": "Follow references/h3-prompt-spec.md strictly (Ref2VA 6-section or I2VA/FL2VA 3-section), matching this shot's narrative rhythm with one clean dominant camera move.",
       "prompt_skeleton_zh": "不套固定拍法模板，严格按 MiniMax-H3 官方规范（references/h3-prompt-spec.md）根据剧情自由发挥，保证单镜单一主运镜与音画同步。",
       "tips": "最通用，适合剧情自然推进，不强制风格化约束。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【无固定风格（按 H3 官方规范自由发挥）】典型应用：按「由导演 Agent 按单镜剧情自动挑选 1 个官方运镜三元组（Motion Type」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Follow references/h3-prompt-spec.md strictly (Ref2VA 6-section or I2VA/FL2VA 3-section), matching this shot's narrative rhythm with one clean dominant camera move."
+      }
     },
     {
       "id": "action_combat",
@@ -603,6 +788,11 @@
       "default_workflow_params": {
         "action_steps": 10,
         "sigma_scheduler": "beta"
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【⚔️ 高速武打 / 近身格斗】典型应用：按「Medium-wide Tracking Shot at fast speed + 」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Opens instantly mid-clash with zero warm-up. Break 5-8s into 2s sub-beats (0.00-2.00s / 2.00-4.00s / 4.00-6.00s). For every strike specify target, heavy recoil, lost footing, sparks/dust burst, fast shutter speed, crisp motion, realistic physical weight."
       }
     },
     {
@@ -617,6 +807,11 @@
       "default_workflow_id": "h3_rv2v_motion_transfer",
       "default_workflow_params": {
         "sparse_start_percent": 0.4
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🎥 一镜到底空间穿行跟拍】典型应用：按「Continuous Push In / Tracking Shot moving 」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Single unbroken camera trajectory gliding smoothly through foreground-to-background spatial layers. Preserve constant character count, lighting continuity, and end pose smoothly evolving into the next shot's opening framing."
       }
     },
     {
@@ -634,6 +829,11 @@
         "upscale_factor": 1.35,
         "pass2_steps": 4,
         "pass2_denoise": 0.32
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🎭 电影情绪特写与微表情】典型应用：按「Push In with small amplitude at slow speed」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Intimate close-up anchored to <Picture 1>. Focus on natural eye-darts, subtle breath, slight brow tension, realistic lip-sync for <d>[Language] ...</d>, and gentle settling hold in final 0.8s."
       }
     },
     {
@@ -645,7 +845,12 @@
       "prompt_skeleton": "Establish deadpan calm posture for first 40% of shot, snap into exaggerated comedic physical reaction or sudden reveal at peak beat, then freeze in comedic disbelief with crisp timing and punchy foley.",
       "prompt_skeleton_zh": "前半段一本正经铺垫，中段爆点瞬间切入夸张肢体/表情反差，配合干脆拟音音效与结尾定格冷幽默。",
       "tips": "6 步快审档即可出好效果，省 CU 且节奏明快。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【😂 反差搞笑喜剧节奏】典型应用：按「Static Shot or crisp Zoom In at fast speed」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Establish deadpan calm posture for first 40% of shot, snap into exaggerated comedic physical reaction or sudden reveal at peak beat, then freeze in comedic disbelief with crisp timing and punchy foley."
+      }
     },
     {
       "id": "anime_sakuga",
@@ -660,6 +865,11 @@
       "default_workflow_params": {
         "action_steps": 10,
         "sigma_scheduler": "beta"
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【⚡ 动漫热血爆燃作画】典型应用：按「Arc Shot at fast speed around hero chargin」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Explosive sakuga animation timing: hair and coat whipping violently in wind, glowing elemental particles swirling around weapon/hands, dramatic impact flash frame at climax, crisp 2D cel line consistency."
       }
     },
     {
@@ -677,6 +887,11 @@
         "upscale_factor": 1.35,
         "pass2_steps": 5,
         "pass2_denoise": 0.38
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🌌 科幻 / 魔法史诗大特效】典型应用：按「Pull Out with large amplitude at slow spee」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Grand volumetric energy waves, holographic HUDs or arcane runes assembling in mid-air with crisp light reflections cast onto character faces and wet surfaces, realistic camera inertia."
       }
     },
     {
@@ -691,6 +906,11 @@
       "default_workflow_id": "h3_digital_human_lipsync",
       "default_workflow_params": {
         "lip_steps": 8
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🎤 MV 演唱对口型与舞台运镜】典型应用：按「Smooth Arc Shot / Truck Right synchronized」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Singer performs expressively in tight sync with driving audio guide, natural jaw/breath movement on vocal phrases, rhythmic head/shoulder groove on downbeats, dramatic stage backlighting and lens haze."
       }
     },
     {
@@ -708,6 +928,11 @@
         "upscale_factor": 1.4,
         "pass2_steps": 5,
         "pass2_denoise": 0.35
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【💎 商业广告 / 高速微距产品大片】典型应用：按「Slow precision Push In or smooth Roll Cloc」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Ultra-clean studio macro motion: liquid droplets, rising steam, or specular light gliding slowly across brushed metal and glass surfaces with razor-sharp focus and tactile crisp foley."
       }
     },
     {
@@ -719,7 +944,12 @@
       "prompt_skeleton": "Oppressive quiet stillness broken by a single subtle environmental cue (flickering fluorescent hum, shadow crossing doorway, slow head turn into harsh side light). Maximize tension through restraint.",
       "prompt_skeleton_zh": "压抑死寂中以细微异动破局（闪烁日光灯嗡鸣、门缝掠影、缓慢回头迎向冷硬侧光），以克制制造极强悬疑张力。",
       "tips": "overall_soundscape 重点写环境低频嗡鸣与微弱脚步声。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【👁️ 悬疑惊悚心理压迫】典型应用：按「Creeping Push In with small amplitude at s」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Oppressive quiet stillness broken by a single subtle environmental cue (flickering fluorescent hum, shadow crossing doorway, slow head turn into harsh side light). Maximize tension through restraint."
+      }
     },
     {
       "id": "food_cozy",
@@ -736,6 +966,11 @@
         "upscale_factor": 1.35,
         "pass2_steps": 4,
         "pass2_denoise": 0.35
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🍜 深夜美食 / 烟火治愈微距】典型应用：按「Gentle Tilt Down + Push In with small ampl」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Warm golden tungsten light illuminating glistening broth, rising curls of translucent steam, gentle chopstick lift or sizzling pan droplets, rich ASMR culinary foley."
       }
     },
     {
@@ -747,7 +982,12 @@
       "prompt_skeleton": "Sweeping aerial establishing view gliding over drifting clouds, towering skyline or misty mountain peaks, tiny moving vehicles/birds providing scale, rich atmospheric perspective.",
       "prompt_skeleton_zh": "宏大航拍升格拉远，掠过流动云海、摩天楼群或烟雨山峦，以远处微小的车流或飞鸟衬托震撼空间比例。",
       "tips": "适合全片开场第 1 镜或结尾升华空镜。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🏔️ 史诗航拍 / 世界观建立空镜】典型应用：按「Pedestal Up + Pull Out with large amplitud」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Sweeping aerial establishing view gliding over drifting clouds, towering skyline or misty mountain peaks, tiny moving vehicles/birds providing scale, rich atmospheric perspective."
+      }
     },
     {
       "id": "fpv_pov_immersion",
@@ -762,6 +1002,11 @@
       "default_workflow_params": {
         "action_steps": 10,
         "sigma_scheduler": "beta"
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🥽 第一人称沉浸 POV（跑酷/驾驶/探索）】典型应用：按「POV with dynamic forward motion and natura」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "First-person POV perspective: hands or steering wheel/weapon visible at lower frame edge, rushing forward through narrow alleys or open sky with crisp parallax speed blur at edges and immersive spatial audio."
       }
     },
     {
@@ -777,6 +1022,11 @@
       "default_workflow_params": {
         "action_steps": 10,
         "sigma_scheduler": "beta"
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🏎️ 高速追车 / 贴地飙车跟拍】典型应用：按「Low-angle Tracking Shot at fast speed hugg」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Low road-hugging tracking shot racing alongside a drifting vehicle: tires screeching with white smoke and asphalt sparks, neon streaks zipping past reflections on glossy chassis, roaring engine exhaust."
       }
     },
     {
@@ -788,7 +1038,12 @@
       "prompt_skeleton": "Smooth heroic arc orbit circling the protagonist standing firm in the center while wind, debris, or glowing energy swirls around them, revealing the surrounding battlefield or skyline in one sweeping move.",
       "prompt_skeleton_zh": "以主角为圆心丝滑大弧度环绕运镜，狂风衣袂与飞溅粒子环绕周身，一气呵成交代主角霸气与四周战场全景。",
       "tips": "一镜内只做环绕、不要叠加推拉，人物脸型最稳。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🌀 360° 英雄环绕运镜（高光定场）】典型应用：按「Arc Shot with large amplitude at steady sp」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Smooth heroic arc orbit circling the protagonist standing firm in the center while wind, debris, or glowing energy swirls around them, revealing the surrounding battlefield or skyline in one sweeping move."
+      }
     },
     {
       "id": "bullet_time_slowmo",
@@ -803,6 +1058,11 @@
       "default_workflow_params": {
         "action_steps": 12,
         "sigma_scheduler": "karras"
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【⏳ 子弹时间 / 超慢动作冲击】典型应用：按「Arc Shot at slow speed gliding past suspen」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Ultra-slow-motion bullet-time moment: raindrops, shattering glass shards, or sparks hang nearly frozen in mid-air while the camera glides smoothly around the airborne character at dramatic razor-sharp clarity."
       }
     },
     {
@@ -814,7 +1074,12 @@
       "prompt_skeleton": "Classic over-the-shoulder medium close-up: foreground listener's blurred shoulder frames the speaking character (S1) delivering <d>[Language] ...</d> with natural eye contact, subtle nods, and grounded room tone.",
       "prompt_skeleton_zh": "经典过肩中近景：前景虚化肩膀构图，聚焦说话者自然眼神交流、精准口型与微点头反应，稳重耐看。",
       "tips": "文戏对话主力镜，用省 CU 档就能稳定出高质量口型。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🗣️ 双人过肩正反打对话】典型应用：按「Static Shot or Push In with small amplitud」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Classic over-the-shoulder medium close-up: foreground listener's blurred shoulder frames the speaking character (S1) delivering <d>[Language] ...</d> with natural eye contact, subtle nods, and grounded room tone."
+      }
     },
     {
       "id": "dolly_zoom_vertigo",
@@ -825,7 +1090,12 @@
       "prompt_skeleton": "Dramatic Hitchcock dolly-zoom effect: the protagonist's face stays centered and constant in size while the background corridor stretches and compresses unnervingly behind them, amplifying sudden realization or shock.",
       "prompt_skeleton_zh": "经典希区柯克变焦：主角面部大小居中不变，身后走廊/背景骤然拉伸压缩变形，瞬间引爆震惊或顿悟心理冲击。",
       "tips": "适合真相揭晓、发现背叛、惊悚高潮镜。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🌀 希区柯克变焦（震撼心理冲击）】典型应用：按「Simultaneous Pull Out while Zoom In (Verti」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Dramatic Hitchcock dolly-zoom effect: the protagonist's face stays centered and constant in size while the background corridor stretches and compresses unnervingly behind them, amplifying sudden realization or shock."
+      }
     },
     {
       "id": "low_angle_power_reveal",
@@ -836,7 +1106,12 @@
       "prompt_skeleton": "Imposing low-angle tilt-up reveal starting from heavy footsteps on wet stone and rising steadily up armored/tailored silhouette to a fierce backlit gaze framed against towering sky or glowing doorway.",
       "prompt_skeleton_zh": "极具压迫感的低机位慢速仰摇登场：从踏地脚步一路向上扫过挺拔身姿，最终定格在逆光凌厉眼神，气场全开。",
       "tips": "Boss 出场、英雄救场、高光亮相必用。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【👑 低机位仰拍威压登场】典型应用：按「Tilt Up with large amplitude at slow speed」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Imposing low-angle tilt-up reveal starting from heavy footsteps on wet stone and rising steadily up armored/tailored silhouette to a fierce backlit gaze framed against towering sky or glowing doorway."
+      }
     },
     {
       "id": "match_cut_mask_transition",
@@ -850,6 +1125,11 @@
       "default_workflow_id": "h3_fl2va_morph_transition",
       "default_workflow_params": {
         "sparse_start_percent": 0.3
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【✨ 遮挡/暗部无缝创意转场镜】典型应用：按「Push In or Truck Right at fast speed passi」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Seamless foreground wipe/match-cut motion: camera glides rapidly behind a passing pillar, coat sleeve, or dark aperture, emerging smoothly into the transformed lighting and geometry of the next beat."
       }
     },
     {
@@ -864,6 +1144,11 @@
       "default_workflow_id": "h3_fl2va_morph_transition",
       "default_workflow_params": {
         "sparse_start_percent": 0.3
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🔥 角色变身 / 换装特效高光】典型应用：按「Push In + subtle Arc Shot around character」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Spectacular mid-shot transformation: glowing nanotech armor plates, silk ribbons, or elemental aura cascade smoothly from chest to limbs, transforming wardrobe while keeping facial identity 100% locked."
       }
     },
     {
@@ -881,6 +1166,11 @@
         "upscale_factor": 1.35,
         "pass2_steps": 4,
         "pass2_denoise": 0.35
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【👠 时尚高定走秀 / 慢动作氛围大片】典型应用：按「Smooth Pull Out at slow speed in front of 」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "High-fashion editorial slow-motion stride: silk coat and hair billow gracefully in studio/street breeze, confident gaze straight into lens, sculpted rim lighting and creamy shallow-depth bokeh."
       }
     },
     {
@@ -896,6 +1186,11 @@
       "default_workflow_params": {
         "action_steps": 10,
         "sigma_scheduler": "beta"
+      },
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【⚡ 短视频开场 3 秒黄金视觉钩子】典型应用：按「Dynamic Push In at fast speed into an unex」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Immediate scroll-stopping visual hook within first 1.5 seconds: bold foreground-to-subject snap motion, unmistakable dramatic contrast or impossible physics reveal, punchy opening sound effect."
       }
     },
     {
@@ -907,7 +1202,12 @@
       "prompt_skeleton": "Directly overhead bird's-eye top-down perspective capturing clean geometric symmetry of streets, dinner table, or crowd movement below, slowly ascending to reveal expanding spatial patterns.",
       "prompt_skeleton_zh": "90° 垂直上帝视角俯拍，捕捉街道、餐桌或人群流动的极致几何秩序，镜头缓慢垂直拉升展现宏大格局。",
       "tips": "适合对称美学、城市节奏、结局升华。",
-      "default_workflow_id": "h3_standard_ref2va"
+      "default_workflow_id": "h3_standard_ref2va",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【🛸 上帝视角垂直俯拍几何构图】典型应用：按「Pedestal Up (top-down vertical pull-up) or」运镜推进，自动联动对应节点工作流。",
+        "sample_prompt_en": "Directly overhead bird's-eye top-down perspective capturing clean geometric symmetry of streets, dinner table, or crowd movement below, slowly ascending to reveal expanding spatial patterns."
+      }
     }
   ],
   "quality_presets": [

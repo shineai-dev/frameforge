@@ -1,5 +1,8 @@
-# Local video works & generated outputs (contain user assets, rendered videos, and local CU reports)
+# Local user data directory (works, series, user_recipes, templates/media, frameforge.db)
+data/
 works/
+series/
+user_recipes/
 
 # Downloaded local AI models (e.g. faster-whisper offline cache)
 assets/models/
