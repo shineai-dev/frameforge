@@ -215,6 +215,7 @@ export default function StyleTemplatesView({
             { id: 'video_styles', label: `🎬 单镜拍法 (${videoStyles.length})` },
             { id: 'workflow_templates', label: `🧩 节点工作流 (${workflowTemplates.length})` },
             { id: 'image_styles', label: `🎨 生图风格 (${imageStyles.length})` },
+            { id: 'quality_presets', label: `☁️ 画质预设 (${qualityPresets.length})` },
             { id: 'recipes', label: '📋 全片导演配方' },
           ].map((t) => (
             <button
@@ -559,6 +560,36 @@ export default function StyleTemplatesView({
                       </button>
                     )}
                   </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB: CLOUD QUALITY & SAMPLING PRESETS */}
+      {subTab === 'quality_presets' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200">
+            ☁️ <strong>云端 MiniMax-H3 画质与采样预设</strong>：类似“省电 / 均衡 / 高清”算力档位——文戏开稀疏注意力省 CU，高速打戏与一镜到底关闭稀疏注意力 + <code className="text-cyan-300">er_sde</code> 防糊手残影。可在作品全局设定默认档位，并按单镜单独覆写。
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {qualityPresets.map((qp) => (
+              <div key={qp.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-sm text-white">{qp.name}</strong>
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200 shrink-0">
+                    ~{qp.est_cu_per_shot} CU/镜
+                  </span>
+                </div>
+                <p className="text-slate-400 leading-relaxed">{qp.description}</p>
+                <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px] font-mono text-cyan-300">
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.steps} steps</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.sampler_name}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.megapixels} MP</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">
+                    {qp.use_sparse_attn ? `稀疏 start=${qp.sparse_start_percent}` : '全密集注意力 (关稀疏)'}
+                  </span>
                 </div>
               </div>
             ))}
