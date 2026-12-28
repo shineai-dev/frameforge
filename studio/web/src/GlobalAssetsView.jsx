@@ -16,6 +16,8 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
   // Create / Edit modal
   const [editModal, setEditModal] = useState(null); // null | { mode: 'create'|'edit', form }
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(null); // null | asset object
+  const [deleting, setDeleting] = useState(false);
 
   // Import-from-Work modal
   const [importOpen, setImportOpen] = useState(false);
@@ -188,18 +190,27 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
     }
   };
 
-  const handleDeleteAsset = async (asset) => {
+  const handleDeleteAsset = (asset) => {
     if (asset.ref_count > 0) {
       const names = (asset.referenced_by || []).map((r) => `《${r.title || r.work_id}》`).join('、');
       showToast(`无法删除：该资产正被 ${names} 引用，请先解除关联！`);
       return;
     }
+    setConfirmDelete(asset);
+  };
+
+  const executeDeleteAsset = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
     try {
-      await api(`/api/assets/${encodeURIComponent(asset.id)}`, { method: 'DELETE' });
-      showToast(`已删除资产「${asset.name}」`);
+      await api(`/api/assets/${encodeURIComponent(confirmDelete.id)}`, { method: 'DELETE' });
+      showToast(`已删除资产「${confirmDelete.name}」`);
+      setConfirmDelete(null);
       loadAssets();
     } catch (err) {
       showToast(err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -569,6 +580,47 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
                 className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium cursor-pointer disabled:opacity-50"
               >
                 {importing ? '导入中…' : linkOnImport ? '确认导入并建立关联' : '确认导入（独立复制）'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4" onClick={() => !deleting && setConfirmDelete(null)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[#131722] border border-rose-500/40 p-5 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h2 className="text-base font-bold text-white">⚠️ 确认删除全局资产</h2>
+              <button type="button" disabled={deleting} onClick={() => setConfirmDelete(null)} className="px-2 py-1 rounded bg-slate-800 text-slate-300 cursor-pointer">✕</button>
+            </div>
+            <div className="space-y-1.5 text-slate-300 leading-relaxed">
+              <p>
+                确定要永久删除资产 <strong className="text-white">「{confirmDelete.name}」</strong>（<code className="text-slate-400">{confirmDelete.id}</code>）吗？
+              </p>
+              <p className="text-[11px] text-rose-300/90">
+                删除后将同时清理 <code className="text-rose-200">data/assets/{confirmDelete.id}/</code> 中的媒体文件，此操作不可撤销。
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(null)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={executeDeleteAsset}
+                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer disabled:opacity-50"
+              >
+                {deleting ? '删除中…' : '确认删除'}
               </button>
             </div>
           </div>
