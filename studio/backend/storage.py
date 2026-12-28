@@ -346,6 +346,26 @@ def list_style_templates(cfg: dict[str, Any] | None = None) -> dict[str, list[di
     except Exception:
         pass
 
+    # Scan <data_root>/templates/media/ for convention-matched samples (<template_id>.<ext>)
+    # so Git built-in JSONs never contain dead links when media is absent, and light up automatically when present!
+    media_by_stem: dict[str, str] = {}
+    try:
+        mdir = get_template_media_dir(cfg)
+        ext_rank = {".mp4": 0, ".webm": 1, ".gif": 2, ".webp": 3, ".png": 4, ".jpg": 5, ".jpeg": 6}
+        best_rank: dict[str, int] = {}
+        for f in mdir.iterdir():
+            if not f.is_file():
+                continue
+            r = ext_rank.get(f.suffix.lower())
+            if r is None:
+                continue
+            stem = f.stem
+            if stem not in best_rank or r < best_rank[stem]:
+                best_rank[stem] = r
+                media_by_stem[stem] = f"/api/template-media/{f.name}"
+    except Exception:
+        pass
+
     out: dict[str, list[dict[str, Any]]] = {}
     for kind in VALID_STYLE_TEMPLATE_KINDS:
         merged: list[dict[str, Any]] = []
@@ -365,6 +385,15 @@ def list_style_templates(cfg: dict[str, Any] | None = None) -> dict[str, list[di
             else:
                 by_id[rec["id"]] = len(merged)
                 merged.append(rec)
+        for rec in merged:
+            auto_url = media_by_stem.get(rec["id"])
+            if auto_url:
+                ex = dict(rec.get("example") or {})
+                if not ex.get("preview_url"):
+                    ex["preview_url"] = auto_url
+                    rec["example"] = ex
+                if kind == "image_styles" and not rec.get("preview_image"):
+                    rec["preview_image"] = auto_url
         out[kind] = merged
     return out
 
