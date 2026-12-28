@@ -329,7 +329,7 @@ class TestStudioBackendAndMcp(unittest.TestCase):
             old_env = os.environ.get("FRAMEFORGE_CONFIG")
             os.environ["FRAMEFORGE_CONFIG"] = str(cfg_path)
             try:
-                studio_storage.save_config({"storage": {"mode": "local", "local_root": str(works_dir)}})
+                studio_storage.save_config({"storage": {"mode": "local", "local_works_dir": str(works_dir)}})
                 httpd = ThreadingHTTPServer(("127.0.0.1", 0), studio_server.StudioHandler)
                 port = httpd.server_address[1]
                 base_url = f"http://127.0.0.1:{port}"
