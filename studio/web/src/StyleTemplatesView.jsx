@@ -41,7 +41,7 @@ export default function StyleTemplatesView({
   showToast,
   renderRecipesContent,
 }) {
-  const [subTab, setSubTab] = useState('shot_templates'); // shot_templates | image_styles | recipes
+  const [subTab, setSubTab] = useState('video_styles'); // video_styles | workflow_templates | image_styles | recipes
   const [imgCat, setImgCat] = useState('全部');
   const [vidCat, setVidCat] = useState('全部');
   const [wfCat, setWfCat] = useState('全部');
@@ -186,7 +186,8 @@ export default function StyleTemplatesView({
         </div>
         <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs flex-wrap">
           {[
-            { id: 'shot_templates', label: `🎬 单镜模板（${videoStyles.length} 拍法 + ${workflowTemplates.length} 节点图）` },
+            { id: 'video_styles', label: `🎬 单镜拍法 (${videoStyles.length})` },
+            { id: 'workflow_templates', label: `🧩 节点工作流 (${workflowTemplates.length})` },
             { id: 'image_styles', label: `🎨 生图风格 (${imageStyles.length})` },
             { id: 'recipes', label: '📋 全片导演配方' },
           ].map((t) => (
@@ -204,21 +205,23 @@ export default function StyleTemplatesView({
         </div>
       </div>
 
-      {/* UNIFIED SUB-TAB: SHOT TEMPLATES (01 Shot Directing Styles -> 02 ComfyUI Node Workflows -> 03 Cloud Quality) */}
-      {subTab === 'shot_templates' && (
-        <div className="space-y-8">
-          <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200">
-            🔗 <strong>拍法与节点图自动联动</strong>：在分镜里选择任意「单镜拍法模板」时，系统会自动绑定对应的底层 <strong>ComfyUI 节点工作流 + 动态参数 + 云端画质档位</strong>（也支持在单镜里单独覆写）。底层节点图共用维护，无需重复复制 JSON。
+      {/* SUB-TAB 1: SHOT DIRECTING STYLES (auto-linked to reusable ComfyUI workflows) */}
+      {subTab === 'video_styles' && (
+        <div className="space-y-6">
+          <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              🔗 <strong>拍法自动联动底层节点图</strong>：选定任意单镜拍法时，分镜会自动绑定对应的 ComfyUI 节点工作流、动态参数与云端画质；点卡片上的绿色按钮可直接查看或修改对应节点 JSON。
+            </span>
+            <button
+              type="button"
+              onClick={() => setSubTab('workflow_templates')}
+              className="px-2.5 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white text-[11px] font-medium cursor-pointer shrink-0"
+            >
+              管理底层节点工作流 ({workflowTemplates.length}) →
+            </button>
           </div>
 
-          {/* 01 SHOT DIRECTING STYLES */}
           <section className="space-y-3">
-            <SectionHeader
-              badge="01"
-              title={`单镜拍法模板（${videoStyles.length} 套 · 自动联动底层 ComfyUI 节点图）`}
-              subtitle="按剧情/动作/转场场景一键选用，自动带入推荐的节点工作流、动态参数与画质档位"
-              className=""
-            />
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap text-xs">
                 {vidCats.map((cat) => (
@@ -240,7 +243,7 @@ export default function StyleTemplatesView({
                 <input
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
-                  placeholder="🔍 搜索拍法或节点图（如 武打/二采/变装/对口型）…"
+                  placeholder="🔍 搜索单镜拍法（如 武打/变装/对口型/俯拍）…"
                   className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-64"
                 />
                 <button
@@ -306,15 +309,13 @@ export default function StyleTemplatesView({
               })}
             </div>
           </section>
+        </div>
+      )}
 
-          {/* 02 COMFYUI NODE WORKFLOW ENGINE LIBRARY */}
-          <section className="space-y-3 pt-4 border-t border-slate-800/80">
-            <SectionHeader
-              badge="02"
-              title={`底层 ComfyUI 节点工作流引擎库（${workflowTemplates.length} 套 · 100% 原生节点 + 可导入自定义 JSON）`}
-              subtitle="上方拍法模板共享引用这里的节点图；支持动态 {{参数}} 渲染、空 LoRA 自动旁路与外部 API JSON 导入"
-              className=""
-            />
+      {/* SUB-TAB 2: COMFYUI NODE WORKFLOW ENGINE LIBRARY & CLOUD QUALITY PRESETS */}
+      {subTab === 'workflow_templates' && (
+        <div className="space-y-6">
+          <section className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap text-xs">
                 {wfCats.map((cat) => (
@@ -332,13 +333,21 @@ export default function StyleTemplatesView({
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={openNewWorkflowTemplate}
-                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
-              >
-                + 新建 / 导入 ComfyUI 节点模板
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <input
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="🔍 搜索节点工作流（如 二采/LoRA/RV2V/变装）…"
+                  className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 w-64"
+                />
+                <button
+                  type="button"
+                  onClick={openNewWorkflowTemplate}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
+                >
+                  + 新建 / 导入 ComfyUI 节点模板
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -353,7 +362,7 @@ export default function StyleTemplatesView({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <strong className="text-sm text-white block">{wt.name}</strong>
-                          <span className="text-[10px] font-mono text-slate-500">{wt.id} · 被 {usedByCount} 套拍法引用</span>
+                          <span className="text-[10px] font-mono text-slate-500">{wt.id} · 被 {usedByCount} 套单镜拍法复用</span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/35 text-emerald-300">{wt.category}</span>
@@ -433,9 +442,8 @@ export default function StyleTemplatesView({
             </div>
           </section>
 
-          {/* 03 CLOUD QUALITY PRESETS */}
           <section className="space-y-3 pt-4 border-t border-slate-800/80">
-            <SectionHeader badge="03" title="云端 MiniMax-H3 画质与采样预设（可全局设置或单镜覆盖）" subtitle="文戏省 CU、打戏/一镜到底开高清 er_sde + 关闭稀疏注意力" className="" />
+            <SectionHeader badge="☁️" title="云端 MiniMax-H3 画质与采样预设（可全局设置或单镜覆盖）" subtitle="文戏省 CU、打戏/一镜到底开高清 er_sde + 关闭稀疏注意力" className="" />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {qualityPresets.map((qp) => (
                 <div key={qp.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2 text-xs">
