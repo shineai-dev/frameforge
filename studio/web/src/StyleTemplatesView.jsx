@@ -482,31 +482,6 @@ export default function StyleTemplatesView({
               })}
             </div>
           </section>
-
-          <section className="space-y-3 pt-4 border-t border-slate-800/80">
-            <SectionHeader badge="☁️" title="云端 MiniMax-H3 画质与采样预设（可全局设置或单镜覆盖）" subtitle="文戏省 CU、打戏/一镜到底开高清 er_sde + 关闭稀疏注意力" className="" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {qualityPresets.map((qp) => (
-                <div key={qp.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm text-white">{qp.name}</strong>
-                    <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200">
-                      ~{qp.est_cu_per_shot} CU/镜
-                    </span>
-                  </div>
-                  <p className="text-slate-400 leading-relaxed">{qp.description}</p>
-                  <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px] font-mono text-cyan-300">
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.steps} steps</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.sampler_name}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.megapixels} MP</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">
-                      {qp.use_sparse_attn ? `稀疏 start=${qp.sparse_start_percent}` : '全密集注意力 (关稀疏)'}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
         </div>
       )}
 

@@ -493,7 +493,13 @@ export default function App() {
             showToast={showToast}
           />
         )}
-        {route.view === 'settings' && <SettingsView config={config} onSaved={(c) => { setConfig(c); loadGlobals(); showToast('系统配置已保存'); }} />}
+        {route.view === 'settings' && (
+          <SettingsView
+            config={config}
+            qualityPresets={styleTemplates.quality_presets || []}
+            onSaved={(c) => { setConfig(c); loadGlobals(); showToast('系统配置已保存'); }}
+          />
+        )}
       </main>
     </div>
   );
@@ -2506,7 +2512,8 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
   );
 }
 
-function SettingsView({ config, onSaved }) {
+function SettingsView({ config, qualityPresets = [], onSaved }) {
+  const [subTab, setSubTab] = useState('storage'); // storage | tts | quality_presets
   const [st, setSt] = useState(config?.storage || {});
   const [tts, setTts] = useState(config?.tts || { provider: 'edge_tts' });
   useEffect(() => {
@@ -2521,12 +2528,75 @@ function SettingsView({ config, onSaved }) {
   };
 
   return (
-    <form onSubmit={handleSave} className="max-w-2xl mx-auto space-y-5">
-      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
+    <div className="max-w-3xl mx-auto space-y-5">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-bold text-white">系统配置</h1>
-          <p className="text-xs text-slate-400 mt-1">统一管理存储模式（本地 / NAS / Google Drive）与 TTS 语音供应方等全局配置</p>
+          <h1 className="text-2xl font-bold text-white">系统配置与预设</h1>
+          <p className="text-xs text-slate-400 mt-1">统一管理数据目录/SQLite 数据库、TTS 语音供应方与云端画质采样预设</p>
         </div>
+        <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs">
+          {[
+            { id: 'storage', label: '💾 存储与数据库' },
+            { id: 'tts', label: '🎙️ TTS 语音供应方' },
+            { id: 'quality_presets', label: `☁️ 云端画质预设 (${qualityPresets.length})` },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              className={`px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
+                subTab === t.id ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {subTab === 'quality_presets' ? (
+        <div className="rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-white">☁️ 云端 MiniMax-H3 画质与采样预设</h2>
+            <p className="text-xs text-slate-400 mt-1">
+              类似“省电 / 均衡 / 高清”算力档位：文戏开稀疏注意力省 CU，高速打戏与一镜到底关闭稀疏注意力 + er_sde 防止糊手残影。可在作品全局设定默认档位，并按单镜单独覆写。
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {qualityPresets.map((qp) => (
+              <div key={qp.id} className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-sm text-white">{qp.name}</strong>
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200 shrink-0">
+                    ~{qp.est_cu_per_shot} CU/镜
+                  </span>
+                </div>
+                <p className="text-slate-400 leading-relaxed">{qp.description}</p>
+                <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px] font-mono text-cyan-300">
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.steps} steps</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.sampler_name}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">{qp.megapixels} MP</span>
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">
+                    {qp.use_sparse_attn ? `稀疏 start=${qp.sparse_start_percent}` : '全密集注意力 (关稀疏)'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+    <form onSubmit={handleSave} className="space-y-5">
+      <div className={`rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4 ${subTab !== 'storage' ? 'hidden' : ''}`}>
+        <div>
+          <h2 className="text-lg font-bold text-white">💾 存储模式与统一数据目录</h2>
+          <p className="text-xs text-slate-400 mt-1">所有用户数据（作品、连续剧、自定义配方、模板媒体与 SQLite 数据库）均归拢在同一数据根目录下</p>
+        </div>
+        {(config?.resolved_data_root || config?.resolved_db_path) && (
+          <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3.5 py-2.5 text-[11px] font-mono text-slate-300 space-y-1">
+            <div>📁 数据根目录：<span className="text-cyan-300">{config.resolved_data_root}</span></div>
+            <div>🗄️ SQLite 模板库：<span className="text-emerald-300">{config.resolved_db_path}</span></div>
+          </div>
+        )}
 
       <div>
         <label className="block text-xs text-slate-400 mb-1">存储模式</label>
@@ -2585,7 +2655,7 @@ function SettingsView({ config, onSaved }) {
       </div>
 
       {/* Multi-Provider TTS Configuration Card (Used by both Studio UI & studio_generate_tts MCP!) */}
-      <div className="rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4">
+      <div className={`rounded-2xl bg-[#131722] border border-slate-800 p-6 space-y-4 ${subTab !== 'tts' ? 'hidden' : ''}`}>
         <div>
           <h2 className="text-lg font-bold text-white">🎙️ TTS 语音合成供应方配置（MCP 与工作台共用）</h2>
           <p className="text-xs text-slate-400 mt-1">
@@ -2672,5 +2742,7 @@ function SettingsView({ config, onSaved }) {
         保存全部系统配置（存储 + TTS 供应方）
       </button>
     </form>
+      )}
+    </div>
   );
 }
