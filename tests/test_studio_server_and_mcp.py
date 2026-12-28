@@ -825,6 +825,55 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         with urllib.request.urlopen(req_del, timeout=5) as resp:
                             del_res = json.loads(resp.read().decode("utf-8"))
                             self.assertTrue(del_res["removed"])
+
+                        # 12. Verify Independent Global Asset Library (import copy vs copy+link, edit, 409 delete guard, unlink, delete)
+                        with urllib.request.urlopen(f"{base_url}/api/assets/importable/relay-demo", timeout=5) as resp:
+                            imp_list = json.loads(resp.read().decode("utf-8"))
+                            self.assertEqual(len(imp_list["items"]["cast"]), 1)
+
+                        # Import as copy + link=True
+                        req_imp = urllib.request.Request(
+                            f"{base_url}/api/assets/import-from-work",
+                            data=json.dumps({"work_id": "relay-demo", "items": [{"kind": "cast", "item_id": "hero"}], "link": True}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_imp, timeout=5) as resp:
+                            imp_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertEqual(len(imp_res["imported"]), 1)
+                            linked_aid = imp_res["imported"][0]["id"]
+
+                        # Edit asset name
+                        req_upd = urllib.request.Request(
+                            f"{base_url}/api/assets/{linked_aid}",
+                            data=json.dumps({"name": "主角（已改名）"}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="PUT",
+                        )
+                        with urllib.request.urlopen(req_upd, timeout=5) as resp:
+                            upd_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertEqual(upd_res["asset"]["name"], "主角（已改名）")
+                            self.assertEqual(upd_res["asset"]["ref_count"], 1)
+
+                        # Attempting to delete while referenced MUST fail with HTTP 409
+                        req_del_inuse = urllib.request.Request(f"{base_url}/api/assets/{linked_aid}", method="DELETE")
+                        with self.assertRaises(urllib.error.HTTPError) as ctx_409:
+                            urllib.request.urlopen(req_del_inuse, timeout=5)
+                        self.assertEqual(ctx_409.exception.code, 409)
+
+                        # Unlink from work -> now delete succeeds!
+                        req_unl = urllib.request.Request(
+                            f"{base_url}/api/works/relay-demo/unlink-asset",
+                            data=json.dumps({"asset_id": linked_aid}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_unl, timeout=5) as resp:
+                            self.assertGreaterEqual(json.loads(resp.read().decode("utf-8"))["unlinked_count"], 1)
+
+                        req_del_ok = urllib.request.Request(f"{base_url}/api/assets/{linked_aid}", method="DELETE")
+                        with urllib.request.urlopen(req_del_ok, timeout=5) as resp:
+                            self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()

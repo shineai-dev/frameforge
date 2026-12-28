@@ -82,6 +82,18 @@ from task_hub import (
     submit_task_result,
     unregister_worker,
 )
+from asset_library import (
+    AssetInUseError,
+    attach_asset_to_work,
+    create_asset,
+    delete_asset,
+    get_assets_media_root,
+    import_from_work,
+    list_assets,
+    list_importable_from_work,
+    unlink_asset_from_work,
+    update_asset,
+)
 
 
 class EventBus:
@@ -729,6 +741,30 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(list_global_assets())
             return
 
+        if path == "/api/assets":
+            kind = (qs.get("kind") or [""])[0] or None
+            self._send_json(list_assets(kind=kind))
+            return
+
+        m_ast_imp = re.match(r"^/api/assets/importable/([^/]+)$", path)
+        if m_ast_imp:
+            try:
+                self._send_json(list_importable_from_work(m_ast_imp.group(1)))
+            except FileNotFoundError as exc:
+                self._send_json({"error": str(exc)}, 404)
+            return
+
+        m_ast_med = re.match(r"^/api/assets/([^/]+)/media/([^/]+)$", path)
+        if m_ast_med:
+            aid = Path(m_ast_med.group(1)).name
+            fname = Path(m_ast_med.group(2)).name
+            fpath = get_assets_media_root() / aid / fname
+            if not fpath.is_file():
+                self._send_json({"error": "Asset media not found"}, 404)
+            else:
+                self._serve_file_with_range(fpath)
+            return
+
         if path == "/api/engines/probe":
             self._send_json(probe_engines())
             return
@@ -972,6 +1008,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(detail)
                 return
 
+            m_ast_put = re.match(r"^/api/assets/([^/]+)$", path)
+            if m_ast_put:
+                aid = m_ast_put.group(1)
+                res = update_asset(aid, body)
+                BUS.publish("assets_updated", {"asset_id": aid})
+                self._send_json(res)
+                return
+
             m_led_put = re.match(r"^/api/series/([^/]+)/ledger$", path)
             if m_led_put:
                 sid = m_led_put.group(1)
@@ -992,6 +1036,18 @@ class StudioHandler(BaseHTTPRequestHandler):
             if m_st_del:
                 res = delete_style_template(m_st_del.group(1), m_st_del.group(2))
                 BUS.publish("recipe_updated", {"kind": m_st_del.group(1), "deleted_id": m_st_del.group(2)})
+                self._send_json(res)
+                return
+
+            m_ast_del = re.match(r"^/api/assets/([^/]+)$", path)
+            if m_ast_del:
+                aid = m_ast_del.group(1)
+                try:
+                    res = delete_asset(aid)
+                except AssetInUseError as exc:
+                    self._send_json({"error": str(exc), "code": "ASSET_IN_USE", "referenced_by": exc.references}, 409)
+                    return
+                BUS.publish("assets_updated", {"deleted_id": aid})
                 self._send_json(res)
                 return
 
@@ -1026,6 +1082,43 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = urllib.parse.unquote(parsed.path)
         try:
             body = self._read_body_json()
+
+            if path == "/api/assets":
+                res = create_asset(body)
+                BUS.publish("assets_updated", {"asset_id": res["asset"]["id"]})
+                self._send_json(res, 201)
+                return
+
+            if path == "/api/assets/import-from-work":
+                wid = str(body.get("work_id") or "").strip()
+                sel_items = body.get("items") or []
+                link = bool(body.get("link", False))
+                res = import_from_work(wid, sel_items, link=link)
+                BUS.publish("assets_updated", {"imported_from": wid, "count": len(res["imported"])})
+                if link:
+                    BUS.publish("storyboard_updated", {"work_id": wid})
+                self._send_json(res, 201)
+                return
+
+            m_att = re.match(r"^/api/works/([^/]+)/attach-asset$", path)
+            if m_att:
+                wid = m_att.group(1)
+                aid = str(body.get("asset_id") or "").strip()
+                res = attach_asset_to_work(wid, aid)
+                BUS.publish("storyboard_updated", {"work_id": wid})
+                BUS.publish("assets_updated", {"attached_id": aid, "work_id": wid})
+                self._send_json(res)
+                return
+
+            m_unl = re.match(r"^/api/works/([^/]+)/unlink-asset$", path)
+            if m_unl:
+                wid = m_unl.group(1)
+                aid = str(body.get("asset_id") or "").strip()
+                res = unlink_asset_from_work(wid, aid)
+                BUS.publish("storyboard_updated", {"work_id": wid})
+                BUS.publish("assets_updated", {"unlinked_id": aid, "work_id": wid})
+                self._send_json(res)
+                return
 
             if path == "/api/recipes":
                 saved = save_recipe(body)

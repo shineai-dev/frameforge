@@ -36,6 +36,7 @@ function StyleSwatchPreview({ palette = ['#1e293b', '#4f46e5', '#06b6d4'], previ
 
 export default function StyleTemplatesView({
   styleTemplates = { image_styles: [], video_styles: [], quality_presets: [], workflow_templates: [] },
+  recipesCount = 0,
   api,
   onReload,
   showToast,
@@ -216,7 +217,7 @@ export default function StyleTemplatesView({
             { id: 'workflow_templates', label: `🧩 节点工作流 (${workflowTemplates.length})` },
             { id: 'image_styles', label: `🎨 生图风格 (${imageStyles.length})` },
             { id: 'quality_presets', label: `☁️ 画质预设 (${qualityPresets.length})` },
-            { id: 'recipes', label: '📋 全片导演配方' },
+            { id: 'recipes', label: `📋 全片导演配方 (${recipesCount})` },
           ].map((t) => (
             <button
               key={t.id}

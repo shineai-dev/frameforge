@@ -1,52 +1,245 @@
 import React, { useEffect, useState } from 'react';
-import SectionHeader from './SectionHeader';
 
-export default function GlobalAssetsView({ api, onOpenSeries, onOpenWork, showToast }) {
-  const [data, setData] = useState({ characters: [], scenes: [], props: [] });
-  const [tab, setTab] = useState('characters');
+const KIND_TABS = [
+  { id: 'cast', label: '👤 角色', accept: 'image/*' },
+  { id: 'voice', label: '🎙️ 音色', accept: 'audio/*' },
+  { id: 'bgm', label: '🎵 BGM', accept: 'audio/*' },
+  { id: 'scene', label: '🏞️ 场景', accept: 'image/*' },
+  { id: 'prop', label: '🔑 道具', accept: 'image/*' },
+];
+
+export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpenWork, showToast }) {
+  const [data, setData] = useState({ assets: [], by_kind: { cast: [], voice: [], bgm: [], scene: [], prop: [] }, counts: {} });
+  const [tab, setTab] = useState('cast');
   const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    api('/api/global-assets')
+  // Create / Edit modal
+  const [editModal, setEditModal] = useState(null); // null | { mode: 'create'|'edit', form }
+  const [saving, setSaving] = useState(false);
+
+  // Import-from-Work modal
+  const [importOpen, setImportOpen] = useState(false);
+  const [importWorkId, setImportWorkId] = useState('');
+  const [importable, setImportable] = useState(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState({}); // { "kind::item_id": true }
+  const [linkOnImport, setLinkOnImport] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const loadAssets = () => {
+    api('/api/assets')
       .then((res) => setData(res))
       .catch((err) => showToast(`加载资产库失败：${err.message}`));
+  };
+
+  useEffect(() => {
+    loadAssets();
   }, []);
 
-  const q = query.trim().toLowerCase();
-  const filterItem = (it) =>
-    !q ||
-    (it.name || '').toLowerCase().includes(q) ||
-    (it.source_title || '').toLowerCase().includes(q) ||
-    (it.description || '').toLowerCase().includes(q) ||
-    (it.description_zh || '').toLowerCase().includes(q);
+  const loadImportable = async (wid) => {
+    setImportWorkId(wid);
+    setSelectedKeys({});
+    if (!wid) {
+      setImportable(null);
+      return;
+    }
+    setImportLoading(true);
+    try {
+      const res = await api(`/api/assets/importable/${encodeURIComponent(wid)}`);
+      setImportable(res);
+    } catch (err) {
+      showToast(`读取作品可导入资产失败：${err.message}`);
+      setImportable(null);
+    } finally {
+      setImportLoading(false);
+    }
+  };
 
-  const chars = (data.characters || []).filter(filterItem);
-  const scenes = (data.scenes || []).filter(filterItem);
-  const props = (data.props || []).filter(filterItem);
+  const openImportModal = () => {
+    setImportOpen(true);
+    setLinkOnImport(false);
+    setSelectedKeys({});
+    const firstWid = importWorkId || works[0]?.work_id || '';
+    if (firstWid) loadImportable(firstWid);
+  };
+
+  const toggleSelectImport = (kind, itemId) => {
+    const k = `${kind}::${itemId}`;
+    setSelectedKeys((prev) => ({ ...prev, [k]: !prev[k] }));
+  };
+
+  const runImport = async () => {
+    const chosen = Object.entries(selectedKeys)
+      .filter(([, v]) => v)
+      .map(([k]) => {
+        const [kind, ...rest] = k.split('::');
+        return { kind, item_id: rest.join('::') };
+      });
+    if (!importWorkId || chosen.length === 0) {
+      showToast('请先勾选至少一项要导入的资产');
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await api('/api/assets/import-from-work', {
+        method: 'POST',
+        body: JSON.stringify({ work_id: importWorkId, items: chosen, link: linkOnImport }),
+      });
+      showToast(`已导入 ${res.imported?.length || 0} 项资产${linkOnImport ? '（并与原作品建立引用关联）' : '（独立副本）'}`);
+      setImportOpen(false);
+      loadAssets();
+    } catch (err) {
+      showToast(`导入失败：${err.message}`);
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const readFileAsDataUrl = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('读取文件失败'));
+      reader.readAsDataURL(file);
+    });
+
+  const openCreateModal = () => {
+    setEditModal({
+      mode: 'create',
+      form: {
+        kind: tab,
+        name: '',
+        description_zh: '',
+        description: '',
+        prompt_zh: '',
+        prompt: '',
+        media_base64: '',
+        media_filename: '',
+        voice_base64: '',
+        voice_filename: '',
+      },
+    });
+  };
+
+  const openEditModal = (asset) => {
+    setEditModal({
+      mode: 'edit',
+      id: asset.id,
+      form: {
+        kind: asset.kind,
+        name: asset.name || '',
+        description_zh: asset.description_zh || '',
+        description: asset.description || '',
+        prompt_zh: asset.prompt_zh || '',
+        prompt: asset.prompt || '',
+        media_base64: '',
+        media_filename: '',
+        voice_base64: '',
+        voice_filename: '',
+      },
+    });
+  };
+
+  const handleSaveAsset = async (e) => {
+    e.preventDefault();
+    if (!editModal?.form?.name?.trim()) {
+      showToast('请填写资产名称');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (editModal.mode === 'create') {
+        await api('/api/assets', { method: 'POST', body: JSON.stringify(editModal.form) });
+        showToast('已新建全局资产');
+      } else {
+        await api(`/api/assets/${encodeURIComponent(editModal.id)}`, { method: 'PUT', body: JSON.stringify(editModal.form) });
+        showToast('已更新资产信息');
+      }
+      setEditModal(null);
+      loadAssets();
+    } catch (err) {
+      showToast(`保存失败：${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteAsset = async (asset) => {
+    if (asset.ref_count > 0) {
+      const names = (asset.referenced_by || []).map((r) => `《${r.title || r.work_id}》`).join('、');
+      showToast(`无法删除：该资产正被 ${names} 引用，请先解除关联！`);
+      return;
+    }
+    try {
+      await api(`/api/assets/${encodeURIComponent(asset.id)}`, { method: 'DELETE' });
+      showToast(`已删除资产「${asset.name}」`);
+      loadAssets();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleUnlinkFromWork = async (workId, assetId) => {
+    try {
+      await api(`/api/works/${encodeURIComponent(workId)}/unlink-asset`, {
+        method: 'POST',
+        body: JSON.stringify({ asset_id: assetId }),
+      });
+      showToast(`已解除作品 ${workId} 对该资产的引用关联`);
+      loadAssets();
+    } catch (err) {
+      showToast(`解除关联失败：${err.message}`);
+    }
+  };
+
+  const q = query.trim().toLowerCase();
+  const list = ((data.by_kind || {})[tab] || []).filter(
+    (it) =>
+      !q ||
+      (it.name || '').toLowerCase().includes(q) ||
+      (it.id || '').toLowerCase().includes(q) ||
+      (it.description_zh || '').toLowerCase().includes(q) ||
+      (it.description || '').toLowerCase().includes(q) ||
+      (it.prompt_zh || '').toLowerCase().includes(q)
+  );
+  const counts = data.counts || {};
+  const isAudioKind = tab === 'voice' || tab === 'bgm';
 
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-white">全局共享资产库（Characters / Scenes / Props）</h1>
+          <h1 className="text-2xl font-bold text-white">独立全局资产库</h1>
           <p className="text-xs text-slate-400 mt-1">
-            汇总所有连续剧与单集作品中的角色定妆照、锁定声纹、无人空景场景与关键道具，方便跨剧复用与检索
+            独立存储于 <code className="text-emerald-300">data/frameforge.db</code> 与 <code className="text-cyan-300">data/assets/</code>：支持从作品提取（复制或建立关联）、新建/编辑/删除（被作品引用时自动禁止删除防误删）
           </p>
         </div>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索角色 / 场景 / 道具 / 所属作品…"
-          className="w-64 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
-        />
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="🔍 搜索资产名 / ID / 描述…"
+            className="w-52 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+          />
+          <button
+            type="button"
+            onClick={openImportModal}
+            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer"
+          >
+            📥 从作品导入资产
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
+          >
+            + 新建资产
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-slate-800">
-        {[
-          { id: 'characters', label: `👤 角色与声纹 (${chars.length})` },
-          { id: 'scenes', label: `🏞️ 无人空景场景 (${scenes.length})` },
-          { id: 'props', label: `🔑 关键道具 (${props.length})` },
-        ].map((t) => (
+      <div className="flex items-center gap-1 border-b border-slate-800 flex-wrap">
+        {KIND_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -55,102 +248,320 @@ export default function GlobalAssetsView({ api, onOpenSeries, onOpenWork, showTo
               tab === t.id ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            {t.label}
+            {t.label} ({counts[t.id] || 0})
           </button>
         ))}
       </div>
 
-      {tab === 'characters' && (
-        <section>
-          <SectionHeader badge="01" title="全站角色与锁定音色" subtitle={`共 ${chars.length} 位角色`} />
-          {chars.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center text-xs text-slate-500">暂无角色资产</div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {chars.map((c, i) => (
-                <div key={`${c.source_id}-${c.id}-${i}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2.5 text-xs">
-                  <div className="h-48 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                    {c.sheet_url || c.image_url ? (
-                      <img src={c.sheet_url || c.image_url} alt={c.name} className="w-full h-full object-contain" />
+      {list.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center space-y-3 text-xs text-slate-400">
+          <div>当前分类暂无独立资产。</div>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={openImportModal}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-white cursor-pointer"
+            >
+              📥 从已有作品提取导入
+            </button>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+            >
+              + 手动新建资产
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {list.map((a) => (
+            <div key={a.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs flex flex-col justify-between">
+              <div className="space-y-2.5">
+                {isAudioKind ? (
+                  <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+                    <div className="text-[11px] text-cyan-300 font-medium">
+                      {a.kind === 'voice' ? '🎙️ 角色音色样本' : '🎵 配乐 BGM 音频'}
+                    </div>
+                    {a.media_url ? (
+                      <audio controls className="w-full h-8" src={a.media_url} />
                     ) : (
-                      <span className="text-slate-600">暂无定妆照</span>
+                      <div className="text-[11px] text-slate-500">暂无音频文件（可点编辑上传）</div>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm text-white truncate">{c.name}</strong>
-                    <button
-                      type="button"
-                      onClick={() => (c.source_kind === 'series' ? onOpenSeries(c.source_id) : onOpenWork(c.source_id))}
-                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-indigo-300 shrink-0 cursor-pointer"
-                    >
-                      {c.source_kind === 'series' ? '📺 ' : '🎬 '}{c.source_title}
-                    </button>
+                ) : (
+                  <div className="h-44 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden border border-slate-800/80">
+                    {a.media_url ? (
+                      <img src={a.media_url} alt={a.name} className="w-full h-full object-contain" />
+                    ) : (
+                      <span className="text-slate-600">暂无预览图</span>
+                    )}
                   </div>
-                  <p className="text-slate-400 line-clamp-2">{c.description_zh || c.description || '—'}</p>
-                  {c.voice_url && <audio controls className="w-full h-8" src={c.voice_url} />}
+                )}
+
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <strong className="text-sm text-white block">{a.name}</strong>
+                    <span className="text-[10px] font-mono text-slate-500">{a.id}</span>
+                  </div>
+                  {a.ref_count > 0 ? (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 shrink-0">
+                      🔗 被 {a.ref_count} 处引用
+                    </span>
+                  ) : (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
+                      独立未关联
+                    </span>
+                  )}
                 </div>
-              ))}
+
+                <p className="text-slate-300 line-clamp-2 leading-relaxed">{a.description_zh || a.prompt_zh || a.description || a.prompt || '—'}</p>
+
+                {a.kind === 'cast' && a.voice_url && (
+                  <audio controls className="w-full h-8" src={a.voice_url} />
+                )}
+
+                {a.ref_count > 0 && (
+                  <div className="rounded-lg bg-amber-950/20 border border-amber-500/25 p-2 space-y-1">
+                    <div className="text-[10px] text-amber-300">引用此资产的作品（解除后方可删除）：</div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(a.referenced_by || []).map((r, i) => (
+                        <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] text-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => (r.source_kind === 'series' ? onOpenSeries(r.work_id) : onOpenWork(r.work_id))}
+                            className="hover:text-indigo-300 cursor-pointer"
+                          >
+                            {r.source_kind === 'series' ? '📺' : '🎬'} {r.title || r.work_id}
+                          </button>
+                          {r.source_kind !== 'series' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUnlinkFromWork(r.work_id, a.id)}
+                              title="解除该作品对此资产的引用关联"
+                              className="text-rose-400 hover:text-rose-300 cursor-pointer ml-0.5"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-slate-500 truncate">
+                  {a.source_work_id ? `提取自：${a.source_work_id}` : '手动创建'}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(a)}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAsset(a)}
+                    className={`px-2.5 py-1 rounded border cursor-pointer ${
+                      a.ref_count > 0
+                        ? 'bg-slate-900 border-slate-700 text-slate-500 hover:text-amber-300'
+                        : 'bg-rose-950/60 border-rose-500/30 text-rose-300 hover:bg-rose-900/60'
+                    }`}
+                    title={a.ref_count > 0 ? '正被作品引用，无法直接删除' : '删除此资产'}
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
             </div>
-          )}
-        </section>
+          ))}
+        </div>
       )}
 
-      {tab === 'scenes' && (
-        <section>
-          <SectionHeader badge="02" title="全站无人空景场景" subtitle={`共 ${scenes.length} 个场景`} />
-          {scenes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center text-xs text-slate-500">暂无场景资产</div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-              {scenes.map((sc, i) => (
-                <div key={`${sc.source_id}-${sc.id}-${i}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2">
-                  <div className="h-40 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                    {sc.image_url ? <img src={sc.image_url} alt={sc.name} className="w-full h-full object-contain" /> : <span className="text-slate-600">暂无场景图</span>}
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-white">🏞️ {sc.name} ({sc.time_of_day || '上午'})</strong>
-                    <button
-                      type="button"
-                      onClick={() => (sc.source_kind === 'series' ? onOpenSeries(sc.source_id) : onOpenWork(sc.source_id))}
-                      className="text-[10px] text-indigo-300 hover:underline cursor-pointer"
-                    >
-                      {sc.source_title}
-                    </button>
-                  </div>
-                </div>
-              ))}
+      {/* IMPORT FROM WORK MODAL */}
+      {importOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4" onClick={() => setImportOpen(false)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-4 text-xs max-h-[86vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h2 className="text-base font-bold text-white">📥 从作品提取 / 导入资产</h2>
+              <button type="button" onClick={() => setImportOpen(false)} className="px-2 py-1 rounded bg-slate-800 text-slate-300 cursor-pointer">✕</button>
             </div>
-          )}
-        </section>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="block text-slate-400 mb-1">选择源作品</label>
+                <select
+                  value={importWorkId}
+                  onChange={(e) => loadImportable(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100"
+                >
+                  <option value="">-- 请选择作品 --</option>
+                  {works.map((w) => (
+                    <option key={w.work_id} value={w.work_id}>{w.title} ({w.work_id})</option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={linkOnImport}
+                  onChange={(e) => setLinkOnImport(e.target.checked)}
+                />
+                <span>
+                  <strong className="text-amber-300">导入后与原作品建立关联</strong>
+                  <span className="block text-[10px] text-slate-400">勾选=原作品改为引用新资产 ID；不勾选=纯复制独立副本</span>
+                </span>
+              </label>
+            </div>
+
+            {importLoading ? (
+              <div className="py-10 text-center text-slate-400">正在扫描作品内的角色、音色、BGM、场景与道具…</div>
+            ) : importable ? (
+              <div className="space-y-3">
+                {KIND_TABS.map((kt) => {
+                  const arr = (importable.items || {})[kt.id] || [];
+                  if (arr.length === 0) return null;
+                  return (
+                    <div key={kt.id} className="rounded-xl bg-slate-950/70 border border-slate-800 p-3 space-y-2">
+                      <div className="font-semibold text-slate-200">{kt.label}（{arr.length}）</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {arr.map((it) => {
+                          const key = `${kt.id}::${it.item_id}`;
+                          const checked = Boolean(selectedKeys[key]);
+                          return (
+                            <label
+                              key={key}
+                              className={`flex items-center gap-2.5 rounded-lg p-2 border cursor-pointer transition ${
+                                checked ? 'bg-emerald-950/35 border-emerald-500/50' : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                              }`}
+                            >
+                              <input type="checkbox" checked={checked} onChange={() => toggleSelectImport(kt.id, it.item_id)} />
+                              {it.preview_url && kt.id !== 'voice' && kt.id !== 'bgm' && (
+                                <img src={it.preview_url} alt={it.name} className="w-10 h-10 rounded object-cover shrink-0 bg-black" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-white truncate">{it.name}</div>
+                                <div className="text-[10px] text-slate-400 truncate">{it.description || it.item_id}</div>
+                                {it.linked_asset_id && (
+                                  <div className="text-[10px] text-amber-300">已关联：{it.linked_asset_id}</div>
+                                )}
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-slate-500">请先在上方选择一部作品</div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button type="button" onClick={() => setImportOpen(false)} className="px-3.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">取消</button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={runImport}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium cursor-pointer disabled:opacity-50"
+              >
+                {importing ? '导入中…' : linkOnImport ? '确认导入并建立关联' : '确认导入（独立复制）'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
-      {tab === 'props' && (
-        <section>
-          <SectionHeader badge="03" title="全站关键道具" subtitle={`共 ${props.length} 件道具`} />
-          {props.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center text-xs text-slate-500">暂无道具资产</div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-              {props.map((pr, i) => (
-                <div key={`${pr.source_id}-${pr.id}-${i}`} className="rounded-2xl bg-[#131722] border border-slate-800 p-3.5 space-y-2">
-                  <div className="h-40 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden">
-                    {pr.image_url ? <img src={pr.image_url} alt={pr.name} className="w-full h-full object-contain" /> : <span className="text-slate-600">暂无道具图</span>}
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-white">🔑 {pr.name}</strong>
-                    <button
-                      type="button"
-                      onClick={() => (pr.source_kind === 'series' ? onOpenSeries(pr.source_id) : onOpenWork(pr.source_id))}
-                      className="text-[10px] text-indigo-300 hover:underline cursor-pointer"
-                    >
-                      {pr.source_title}
-                    </button>
-                  </div>
-                </div>
-              ))}
+      {/* CREATE / EDIT ASSET MODAL */}
+      {editModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4" onClick={() => setEditModal(null)}>
+          <form
+            onSubmit={handleSaveAsset}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl bg-[#131722] border border-slate-700 p-5 space-y-3 text-xs max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h2 className="text-base font-bold text-white">
+                {editModal.mode === 'create' ? '+ 新建独立全局资产' : `✏️ 编辑资产（${editModal.id}）`}
+              </h2>
+              <button type="button" onClick={() => setEditModal(null)} className="px-2 py-1 rounded bg-slate-800 text-slate-300 cursor-pointer">✕</button>
             </div>
-          )}
-        </section>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-slate-400 mb-1">资产类型</label>
+                <select
+                  disabled={editModal.mode === 'edit'}
+                  value={editModal.form.kind}
+                  onChange={(e) => setEditModal({ ...editModal, form: { ...editModal.form, kind: e.target.value } })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 disabled:opacity-60"
+                >
+                  {KIND_TABS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">资产名称</label>
+                <input
+                  value={editModal.form.name}
+                  onChange={(e) => setEditModal({ ...editModal, form: { ...editModal.form, name: e.target.value } })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-slate-400 mb-1">中文说明 / 提示词</label>
+              <textarea
+                rows={2}
+                value={editModal.form.description_zh}
+                onChange={(e) => setEditModal({ ...editModal, form: { ...editModal.form, description_zh: e.target.value, prompt_zh: e.target.value } })}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">英文描述 / 提示词</label>
+              <textarea
+                rows={2}
+                value={editModal.form.description}
+                onChange={(e) => setEditModal({ ...editModal, form: { ...editModal.form, description: e.target.value, prompt: e.target.value } })}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-400 mb-1">
+                上传{editModal.form.kind === 'voice' || editModal.form.kind === 'bgm' ? '音频文件 (WAV / MP3)' : '图片文件 (JPG / PNG / WEBP)'}（可选）
+              </label>
+              <input
+                type="file"
+                accept={editModal.form.kind === 'voice' || editModal.form.kind === 'bgm' ? 'audio/*' : 'image/*'}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const b64 = await readFileAsDataUrl(f);
+                  setEditModal((prev) => ({ ...prev, form: { ...prev.form, media_base64: b64, media_filename: f.name } }));
+                }}
+                className="w-full text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-cyan-300"
+              />
+              {editModal.form.media_filename && <div className="text-[10px] text-emerald-300 mt-1">已选择：{editModal.form.media_filename}</div>}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button type="button" onClick={() => setEditModal(null)} className="px-3.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">取消</button>
+              <button type="submit" disabled={saving} className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium cursor-pointer disabled:opacity-50">
+                {saving ? '保存中…' : '保存'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

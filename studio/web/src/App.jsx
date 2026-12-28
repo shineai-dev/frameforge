@@ -454,6 +454,7 @@ export default function App() {
         {route.view === 'assets' && (
           <GlobalAssetsView
             api={api}
+            works={works}
             onOpenSeries={(sid) => navigate(`#/series/${encodeURIComponent(sid)}`)}
             onOpenWork={(wid) => navigate(`#/works/${encodeURIComponent(wid)}?tab=design`)}
             showToast={showToast}
@@ -476,6 +477,7 @@ export default function App() {
         {route.view === 'recipes' && (
           <StyleTemplatesView
             styleTemplates={styleTemplates}
+            recipesCount={recipes.length}
             api={api}
             onReload={loadGlobals}
             showToast={showToast}
@@ -2409,12 +2411,25 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
   const [reaDir, setReaDir] = useState('');
   const [sourceVideo, setSourceVideo] = useState('');
   const [remakeNotes, setRemakeNotes] = useState('');
+  const [globalAssets, setGlobalAssets] = useState([]);
+  const [pickedAssetIds, setPickedAssetIds] = useState([]);
+
+  useEffect(() => {
+    api('/api/assets')
+      .then((res) => setGlobalAssets(res?.assets || []))
+      .catch(() => {});
+  }, []);
+
+  const toggleAssetPick = (aid) => {
+    setPickedAssetIds((prev) => (prev.includes(aid) ? prev.filter((x) => x !== aid) : [...prev, aid]));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      const wid = workId.trim();
       const payload = {
-        work_id: workId.trim(),
+        work_id: wid,
         title: title.trim(),
         recipe: useRea ? 'video-drive-remake' : recipe,
         logline,
@@ -2429,7 +2444,23 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      onCreated(workId.trim());
+      // Attach any selected global assets directly by asset_id (cast first so voice can bind if selected)
+      const ordered = [...pickedAssetIds].sort((a, b) => {
+        const ka = globalAssets.find((x) => x.id === a)?.kind === 'voice' ? 1 : 0;
+        const kb = globalAssets.find((x) => x.id === b)?.kind === 'voice' ? 1 : 0;
+        return ka - kb;
+      });
+      for (const aid of ordered) {
+        try {
+          await api(`/api/works/${encodeURIComponent(wid)}/attach-asset`, {
+            method: 'POST',
+            body: JSON.stringify({ asset_id: aid }),
+          });
+        } catch {
+          // ignore non-fatal attach error
+        }
+      }
+      onCreated(wid);
     } catch (err) {
       showToast(`创建失败: ${err.message}`);
     }
@@ -2500,6 +2531,35 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
         <label className="block text-xs text-slate-400 mb-1">故事梗概 / 创意说明</label>
         <textarea rows={3} value={logline} onChange={(e) => setLogline(e.target.value)} placeholder="输入你的创意或参考视频要求，创建后让你的 AI Agent 接手展开导演级分镜…" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
       </div>
+
+      {globalAssets.length > 0 && (
+        <div className="rounded-xl bg-emerald-950/20 border border-emerald-500/30 p-3.5 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-emerald-300 font-medium">📚 直接引用全局资产（可选，创建后自动写入 asset_id 关联）</span>
+            <span className="text-[11px] text-slate-400">已选 {pickedAssetIds.length} 项</span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap max-h-32 overflow-y-auto">
+            {globalAssets.map((a) => {
+              const on = pickedAssetIds.includes(a.id);
+              const icon = { cast: '👤', voice: '🎙️', bgm: '🎵', scene: '🏞️', prop: '🔑' }[a.kind] || '📦';
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => toggleAssetPick(a.id)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer transition ${
+                    on
+                      ? 'bg-emerald-600 border-emerald-400 text-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500/50'
+                  }`}
+                >
+                  {icon} {a.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div>
         <label className="block text-xs text-slate-400 mb-1">期望画风（可选）</label>
         <input value={style} onChange={(e) => setStyle(e.target.value)} placeholder="例如：好莱坞 IMAX 实拍 / 2D 日式热血作画 / 3D 皮克斯" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
