@@ -66,18 +66,25 @@ def save():
 save()
 
 shot_dur_map = {s["id"]: float(s.get("duration_sec", 6.0)) for s in sb.get("shots", [])}
-acestep_segs = [
-    seg for seg in sb.get("bgm_segments", [])
-    if seg.get("provider") == "colab_acestep"
-    and (not only_bgm or seg["id"] in only_bgm)
-]
+    acestep_segs = [
+        seg for seg in sb.get("bgm_segments", [])
+        if seg.get("provider") == "colab_acestep"
+        and (not only_bgm or seg["id"] in only_bgm)
+    ]
+    vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
+    only_cover = bool(cfg.get("only_cover"))
+    needs_cover = (
+        bool(vr_cfg.get("enabled"))
+        and vr_cfg.get("provider", "colab_acestep_cover") == "colab_acestep_cover"
+        and (only_cover or cfg.get("force") or not (WORK / "audio" / "cover_song.wav").is_file())
+    )
 
-if not acestep_segs:
-    if phase_mode == "bgm":
-        state["phase"] = "bgm_done"
-        state["done"] = True
-        save()
-    sys.exit(0)
+    if not acestep_segs and not needs_cover:
+        if phase_mode == "bgm":
+            state["phase"] = "bgm_done"
+            state["done"] = True
+            save()
+        sys.exit(0)
 
 try:
     try:
@@ -123,6 +130,88 @@ try:
             "duration_sec": round(target_dur, 1),
             "elapsed_sec": round(time.time() - t0, 1),
             "remote_file": f"content/ff_work/bgm/{sid}.wav",
+        }
+        save()
+
+    # ---------- Parody / Cover Vocal Remix (ACE-Step 1.5 Cover/Repaint + Cloud L4 Demucs) ----------
+    if needs_cover:
+        AUDIO_OUT = WORK / "audio"
+        AUDIO_OUT.mkdir(parents=True, exist_ok=True)
+        src_song = AUDIO_OUT / "source_song.wav"
+        cover_dst = AUDIO_OUT / "cover_song.wav"
+        cover_vocals = AUDIO_OUT / "cover_vocals.wav"
+        if not src_song.is_file():
+            raise RuntimeError("Vocal remix enabled but /content/ff_work/audio/source_song.wav was not uploaded")
+
+        # Probe source song duration
+        pr_dur = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", str(src_song)],
+            check=True, capture_output=True, text=True,
+        )
+        song_dur = max(10.0, min(240.0, float(pr_dur.stdout.strip() or 30.0)))
+        c_seed = int(override_seed) if override_seed is not None else (
+            int(vr_cfg["seed"]) if int(vr_cfg.get("seed", -1)) >= 0 else random.randint(0, 2**31 - 1)
+        )
+        ref_strength = float(vr_cfg.get("ref_audio_strength", 0.65))
+        style_p = (vr_cfg.get("style_prompt") or "expressive studio lead vocal, crisp diction, well-balanced mix").strip()
+        lyrics_txt = (vr_cfg.get("lyrics") or "[inst]").strip()
+        r_start = vr_cfg.get("repaint_start")
+        r_end = vr_cfg.get("repaint_end")
+
+        state["phase"] = "vocal_remix"
+        state["vocal_remix"] = {"status": "running", "seed": c_seed, "duration_sec": round(song_dur, 1)}
+        save()
+        t_vr = time.time()
+
+        pipe_kwargs = {
+            "audio_duration": song_dur,
+            "prompt": style_p,
+            "lyrics": lyrics_txt,
+            "infer_step": 27,
+            "guidance_scale": 12.0,
+            "manual_seeds": [c_seed],
+            "audio2audio_enable": True,
+            "ref_audio_input": str(src_song),
+            "ref_audio_strength": ref_strength,
+            "save_path": str(cover_dst),
+        }
+        if r_start is not None and r_end is not None and float(r_end) > float(r_start):
+            pipe_kwargs["task"] = "repaint"
+            pipe_kwargs["repaint_start"] = float(r_start)
+            pipe_kwargs["repaint_end"] = float(r_end)
+            pipe_kwargs["src_audio_path"] = str(src_song)
+        try:
+            pipe(**pipe_kwargs)
+        except TypeError:
+            # Graceful fallback for ACE-Step pipeline signature variants
+            for _drop in ("task", "repaint_start", "repaint_end", "src_audio_path"):
+                pipe_kwargs.pop(_drop, None)
+            pipe(**pipe_kwargs)
+
+        # Extract clean vocals stem from the new cover song on L4 GPU (~3-5s) for H3 lip-sync!
+        vocals_ok = False
+        try:
+            if shutil.which("demucs") is None:
+                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "demucs"], check=True)
+            sep_out = AUDIO_OUT / "demucs_out"
+            subprocess.run(
+                [sys.executable, "-m", "demucs", "--two-stems=vocals", "-o", str(sep_out), str(cover_dst)],
+                check=True, capture_output=True,
+            )
+            found_v = list(sep_out.rglob("vocals.wav"))
+            if found_v:
+                shutil.copy2(str(found_v[0]), str(cover_vocals))
+                vocals_ok = True
+        except Exception as derr:
+            print(f"[vocal_remix] cloud demucs stem extraction skipped: {derr}")
+
+        state["vocal_remix"] = {
+            "status": "done",
+            "seed": c_seed,
+            "duration_sec": round(song_dur, 1),
+            "elapsed_sec": round(time.time() - t_vr, 1),
+            "remote_file": "content/ff_work/audio/cover_song.wav",
+            "vocals_remote_file": "content/ff_work/audio/cover_vocals.wav" if vocals_ok else "",
         }
         save()
 
@@ -523,7 +612,7 @@ def run_comfy_prompt(wf):
 
 prev_mp4 = None
 try:
-    # ---------- Phase -1: AI Segmented/Global BGM (isolated subprocess -> 100% VRAM reclaimed) ----------
+    # ---------- Phase -1: AI Segmented/Global BGM & Parody Cover Vocal Remix (isolated subprocess -> 100% VRAM reclaimed) ----------
     if phase_mode in ("all", "bgm", "audio"):
         needs_bgm = [
             seg for seg in sb.get("bgm_segments", [])
@@ -531,10 +620,18 @@ try:
             and (not only_bgm or seg["id"] in only_bgm)
             and (not (WORK / "bgm" / f"{seg['id']}.wav").is_file() or seg["id"] in only_bgm)
         ]
-        if needs_bgm and (WORK / "run_bgm.py").is_file():
+        _vr = (sb.get("audio") or {}).get("vocal_remix") or {}
+        needs_cover = (
+            bool(_vr.get("enabled"))
+            and _vr.get("provider", "colab_acestep_cover") == "colab_acestep_cover"
+            and (bool(cfg.get("only_cover")) or bool(cfg.get("force")) or not (WORK / "audio" / "cover_song.wav").is_file())
+        )
+        if (needs_bgm or needs_cover) and (WORK / "run_bgm.py").is_file():
             subprocess.run([sys.executable, "-u", str(WORK / "run_bgm.py")], check=True)
             refreshed = json.loads(STATE_PATH.read_text(encoding="utf-8"))
             state["bgm"] = refreshed.get("bgm", state["bgm"])
+            if "vocal_remix" in refreshed:
+                state["vocal_remix"] = refreshed["vocal_remix"]
             save()
     if phase_mode == "bgm":
         state["phase"] = "bgm_done"
@@ -937,6 +1034,7 @@ def upload_job(
     phase: str = "all",
     only_bgm: list[str] | None = None,
     only_voices: list[str] | None = None,
+    only_cover: bool = False,
     config_only: bool = False,
 ) -> dict[str, Any]:
     sb_path = work_dir / "storyboard.json"
@@ -945,7 +1043,7 @@ def upload_job(
     if errs:
         raise ValueError("Invalid storyboard.json:\n- " + "\n- ".join(errs))
 
-    for d in ("content/ff_work", "content/ff_work/bgm"):
+    for d in ("content/ff_work", "content/ff_work/bgm", "content/ff_work/audio"):
         try:
             proxy_put_json(base, token, d, {"type": "directory"})
         except Exception:
@@ -956,6 +1054,22 @@ def upload_job(
     only_b_set = set(only_bgm or [])
 
     if not config_only:
+        vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
+        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_acestep_cover") == "colab_acestep_cover":
+            raw_src = str(vr_cfg.get("source_song_path") or (sb.get("audio") or {}).get("source_audio_path") or "").strip()
+            if raw_src:
+                sp = Path(raw_src) if Path(raw_src).is_absolute() else (work_dir / raw_src)
+                if sp.is_file():
+                    srp = "content/ff_work/audio/source_song.wav"
+                    if sp.suffix.lower() == ".wav":
+                        proxy_upload_bytes(base, token, srp, sp.read_bytes())
+                    else:
+                        tmp_wav = work_dir / "audio" / "_upload_source_song.wav"
+                        tmp_wav.parent.mkdir(parents=True, exist_ok=True)
+                        subprocess.run(["ffmpeg", "-y", "-i", str(sp), "-ar", "44100", "-ac", "2", str(tmp_wav)], check=True, capture_output=True)
+                        proxy_upload_bytes(base, token, srp, tmp_wav.read_bytes())
+                        tmp_wav.unlink(missing_ok=True)
+                    uploaded.append(srp)
         for seg in sb.get("bgm_segments", []):
             sid = seg["id"]
             if seg.get("provider") == "colab_acestep" and sid not in only_b_set and not force:
@@ -1029,6 +1143,7 @@ def upload_job(
         "only_shots": only_shots or [],
         "only_bgm": only_bgm or [],
         "only_voices": only_voices or [],
+        "only_cover": bool(only_cover),
         "skip_shots": skips,
         "override_seed": override_seed,
         "force": force,
@@ -1131,6 +1246,31 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
                 downloaded_bgm.add(bid)
                 print(f"[BGM_DOWNLOADED] {bid} -> {bdst.name} ({binfo.get('elapsed_sec')}s)", flush=True)
 
+        # Sync Parody / Cover Vocal Remix immediately so Tab 3 plays & reviews it live on the warm GPU!
+        vr_info = remote_st.get("vocal_remix")
+        if isinstance(vr_info, dict) and vr_info:
+            local_state["vocal_remix"] = dict(vr_info)
+            if vr_info.get("status") == "done" and "vocal_remix" not in downloaded_bgm and vr_info.get("remote_file"):
+                adst = work_dir / "audio" / "cover_song.wav"
+                adst.parent.mkdir(parents=True, exist_ok=True)
+                adst.write_bytes(proxy_get_bytes(base, token, vr_info["remote_file"]))
+                vdst_cov = None
+                if vr_info.get("vocals_remote_file"):
+                    vdst_cov = work_dir / "audio" / "cover_vocals.wav"
+                    vdst_cov.write_bytes(proxy_get_bytes(base, token, vr_info["vocals_remote_file"]))
+                # Auto-wire cover song into storyboard.audio for downstream lip-sync & Gate 4 postprocess
+                try:
+                    sb_p = work_dir / "storyboard.json"
+                    sb_cur = json.loads(sb_p.read_text(encoding="utf-8"))
+                    sb_cur.setdefault("audio", {})["source_audio_path"] = "audio/cover_song.wav"
+                    if vdst_cov and vdst_cov.is_file():
+                        sb_cur["audio"]["vocals_path"] = "audio/cover_vocals.wav"
+                    sb_p.write_text(json.dumps(sb_cur, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                except Exception:
+                    pass
+                downloaded_bgm.add("vocal_remix")
+                print(f"[COVER_DOWNLOADED] cover_song.wav ({vr_info.get('elapsed_sec')}s)", flush=True)
+
         # Sync Phase 0 cast voice anchors immediately so Tab 3 plays them live
         for cid, vinfo in remote_st.get("voices", {}).items():
             local_state["voices"][cid] = dict(vinfo)
@@ -1194,6 +1334,7 @@ def main() -> int:
     p_up.add_argument("--only", nargs="*", default=None)
     p_up.add_argument("--only-bgm", nargs="*", default=None)
     p_up.add_argument("--only-voice", nargs="*", default=None)
+    p_up.add_argument("--only-cover", action="store_true", help="Reroll only the ACE-Step Cover/Repaint vocal remix")
     p_up.add_argument("--force", action="store_true")
     p_up.add_argument("--seed", type=int, default=None)
     p_up.add_argument(
@@ -1220,6 +1361,7 @@ def main() -> int:
             phase=args.phase,
             only_bgm=args.only_bgm,
             only_voices=args.only_voice,
+            only_cover=args.only_cover,
             config_only=args.config_only,
         )
         return 0

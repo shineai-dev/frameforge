@@ -48,3 +48,18 @@ Never cut an MV shot in the middle of a sung word or phrase. Before authoring `s
   1. Applies `setpts` exact millisecond alignment to `target_duration_sec` on each shot (zero cumulative drift across the entire song);
   2. Overlays the full studio-quality `audio.source_file` seamlessly across the entire MV;
   3. Runs `faster-whisper` **once** against the full `audio.source_file` (when `subtitle_align == "whisper"`) to align lyric subtitles cleanly.
+
+---
+
+## 4. Parody / Cover Vocal Remix MV (Keep Melody, Rewrite Lyrics via ACE-Step 1.5)
+
+When the user wants to keep an original song's melody/arrangement while rewriting the lyrics (recipe `parody-cover-mv`):
+
+1. **Step 1 — Separate & Rewrite Lyrics (0 CU, Local)**:
+   - Run `video_remake.py separate-audio --work works/<wid> --mode local_onnx` (or choose `cloud_demucs` for 95-score L4 GPU separation during Gate 3.2).
+   - Run `analyze-audio` on the original vocals to get per-phrase character counts & timestamps, then rewrite new lyrics (`audio.vocal_remix.lyrics`) matching each phrase's syllable/character count and rhyme scheme.
+2. **Step 2 — Gate 3.2 Cloud L4 Hot-Review Confirmation (BEFORE rendering video shots!)**:
+   - Upload & run with `--phase audio`: Colab L4 runs **ACE-Step 1.5 Cover/Repaint** (~15–20s) → `audio/cover_song.wav` + L4 Demucs stem extraction (~3–5s) → `audio/cover_vocals.wav`.
+   - Enter the standard **2-min Hot-Review (`studio_start_review` + `doorbell_watch.py --once`)**: the user auditions **Original vs Cover Song vs New Vocals** live in Tab ③ (`🎤 原曲改词翻唱实时试听与热机确认`), and can click **🔁 标重唱** (`--phase audio --only-cover [--seed N]`) or set `repaint_start/repaint_end` for localized line fixes while the L4 GPU stays warm.
+3. **Step 3 — Lip-Sync MV Shots**:
+   - Once the cover song is approved, `sync_loop` has already wired `audio.source_audio_path = "audio/cover_song.wav"` and `audio.vocals_path = "audio/cover_vocals.wav"`. Run `analyze-audio --apply` + `slice-audio-guides`, bind singing shots to `h3_digital_human_lipsync`, and proceed to `--phase shots`!

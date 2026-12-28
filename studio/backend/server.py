@@ -67,7 +67,7 @@ from series_manager import (
     update_series_ledger,
 )
 from video_md import lint_storyboard, render_video_md, validate_storyboard
-from video_remake import analyze_audio_for_mv, slice_audio_guides
+from video_remake import analyze_audio_for_mv, separate_audio_stems, slice_audio_guides
 from code_engines import probe_engines, render_work_local_shots
 from tts_engine import generate_work_tts
 from task_hub import (
@@ -473,12 +473,26 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
                 assets["cast_lineup_image"] = f"cast/lineup{ext}"
                 break
     audio_cfg = sb.get("audio") or {}
-    if audio_cfg.get("mode") == "source_audio" and audio_cfg.get("source_file"):
-        sa = Path(audio_cfg["source_file"])
+    if audio_cfg.get("mode") == "source_audio" and (audio_cfg.get("source_file") or audio_cfg.get("source_audio_path")):
+        sa = Path(audio_cfg.get("source_file") or audio_cfg.get("source_audio_path"))
         if not sa.is_absolute():
             sa = wdir / sa
         if sa.is_file():
             assets["has_source_audio"] = True
+    vr_cfg = audio_cfg.get("vocal_remix") or {}
+    raw_orig = str(vr_cfg.get("source_song_path") or "").strip()
+    if raw_orig:
+        op = Path(raw_orig)
+        if not op.is_absolute() and (wdir / op).is_file():
+            assets["original_song"] = raw_orig
+    if (wdir / "audio" / "cover_song.wav").is_file():
+        assets["cover_song"] = "audio/cover_song.wav"
+    if (wdir / "audio" / "cover_vocals.wav").is_file():
+        assets["cover_vocals"] = "audio/cover_vocals.wav"
+    if (wdir / "audio" / "stems" / "vocals.wav").is_file():
+        assets["stems_vocals"] = "audio/stems/vocals.wav"
+    if (wdir / "audio" / "stems" / "instrumental.wav").is_file():
+        assets["stems_instrumental"] = "audio/stems/instrumental.wav"
     for c in sb.get("cast", []):
         cid = c["id"]
         if c.get("image_path") and (wdir / c["image_path"]).is_file():
@@ -1358,10 +1372,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             if m_rst:
                 wid = m_rst.group(1)
                 wdir = get_work_dir(wid)
-                kind = str(body.get("kind") or "shots")  # shots | voices | bgm
+                kind = str(body.get("kind") or "shots")  # shots | voices | bgm | vocal_remix
                 item_id = str(body.get("id") or "").strip()
+                if kind == "vocal_remix":
+                    st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
+                    st["vocal_remix"] = {"status": "pending", "reset_at": datetime.now(timezone.utc).isoformat()}
+                    _write_json(wdir / "state.json", st)
+                    BUS.publish("progress_updated", {"work_id": wid, "reset": {"vocal_remix": "cover"}})
+                    self._send_json({"ok": True, "state": st})
+                    return
                 if kind not in ("shots", "voices", "bgm") or not item_id:
-                    self._send_json({"error": "kind (shots|voices|bgm) and id are required"}, 400)
+                    self._send_json({"error": "kind (shots|voices|bgm|vocal_remix) and id are required"}, 400)
                     return
                 st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
                 st.setdefault(kind, {})[item_id] = {"status": "pending", "reset_at": datetime.now(timezone.utc).isoformat()}
@@ -1384,6 +1405,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                 audio_override = Path(body["audio_path"]) if body.get("audio_path") else None
                 res = slice_audio_guides(wdir, audio_path=audio_override, force_all=bool(body.get("force_all")))
                 BUS.publish("storyboard_updated", {"work_id": wid, "audio_guides_sliced": len(res.get("sliced") or [])})
+                self._send_json(res)
+                return
+
+            m_sep_post = re.match(r"^/api/works/([^/]+)/separate-audio$", path)
+            if m_sep_post:
+                wid = m_sep_post.group(1)
+                wdir = get_work_dir(wid)
+                mode = str(body.get("mode") or "local_onnx").strip()
+                res = separate_audio_stems(wdir, mode=mode)
+                BUS.publish("storyboard_updated", {"work_id": wid, "audio_separated": mode})
                 self._send_json(res)
                 return
 

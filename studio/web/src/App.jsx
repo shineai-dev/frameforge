@@ -958,6 +958,20 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
     }
   };
 
+  const triggerSeparateAudio = async (mode = 'local_onnx') => {
+    try {
+      showToast(mode === 'cloud_demucs' ? '已设为云端 L4 Demucs 高精分离…' : '正在本机执行词曲分离（0 CU）…');
+      const res = await api(`/api/works/${encodeURIComponent(wid)}/separate-audio`, {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+      });
+      showToast(res.message || '音频分离完成');
+      onReload();
+    } catch (err) {
+      showToast(`词曲分离失败：${err.message}`);
+    }
+  };
+
   const triggerSliceAudioGuides = async (forceAll = false) => {
     try {
       const res = await api(`/api/works/${encodeURIComponent(wid)}/slice-audio-guides`, {
@@ -1432,6 +1446,7 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
               onOpenRegen={openRegenFor}
               onSliceAudioGuides={triggerSliceAudioGuides}
               onAnalyzeAudio={triggerAnalyzeAudio}
+              onSeparateAudio={triggerSeparateAudio}
               onSliceGroupPrevis={triggerSliceGroupPrevis}
               onSubmitZhPromptRevision={submitZhPromptRevision}
               onOpenHistory={openHistoryModal}
@@ -2074,6 +2089,76 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
                         </button>
                   </div>
                 ))}
+              </div>
+            </section>
+          )}
+
+          {(sb.audio?.vocal_remix?.enabled || st?.vocal_remix || assets.cover_song) && (
+            <section>
+              <SectionHeader
+                badge="🎤"
+                tone="amber"
+                title="原曲改词翻唱实时试听与热机确认（Gate 3.2）"
+                subtitle="先在热机阶段听清翻唱成品与新干声，确认满意后再开跑分镜视频（支持标重唱或局部 Repaint）"
+              />
+              <div className="rounded-2xl bg-[#131722] border border-amber-500/35 p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <strong className="text-sm text-white">ACE-Step 1.5 改词翻唱产物</strong>
+                    <StatusPill status={st?.vocal_remix?.status || (assets.cover_song ? 'done' : 'pending')} />
+                    {st?.vocal_remix?.seed && <span className="font-mono text-[11px] text-slate-400">seed={st.vocal_remix.seed}</span>}
+                    {st?.vocal_remix?.elapsed_sec && <span className="text-[11px] text-emerald-300">耗时 {st.vocal_remix.elapsed_sec}s</span>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => resetItem('vocal_remix', 'cover')}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600/45 text-amber-200 border border-amber-500/40 cursor-pointer"
+                    >
+                      🔁 标重唱（换种子）
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openRegenFor({
+                        targetType: 'bgm',
+                        targetId: 'vocal_remix',
+                        targetLabel: '原曲改词翻唱 · 改词 / 局部 Repaint',
+                        currentPrompt: sb.audio?.vocal_remix?.lyrics || '',
+                        currentProvider: sb.audio?.vocal_remix?.provider || 'colab_acestep_cover',
+                        providerOptions: { colab_acestep_cover: '云端 L4 ACE-Step 1.5 改词重唱', local_file: '外部翻唱音频' },
+                      })}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 cursor-pointer"
+                    >
+                      ✏️ 提改词 / 局部 Repaint 修订
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-3 space-y-1.5">
+                    <div className="text-[11px] text-slate-400 font-medium">📀 原曲对照</div>
+                    {assets.original_song ? (
+                      <audio controls className="w-full h-8" src={fileUrl(wid, assets.original_song)} />
+                    ) : (
+                      <div className="text-[11px] text-slate-500">{sb.audio?.vocal_remix?.source_song_path || '未上传原曲'}</div>
+                    )}
+                  </div>
+                  <div className="rounded-xl bg-amber-950/20 border border-amber-500/35 p-3 space-y-1.5">
+                    <div className="text-[11px] text-amber-300 font-medium">🎵 改词翻唱成品（cover_song.wav）</div>
+                    {assets.cover_song ? (
+                      <audio controls className="w-full h-8" src={fileUrl(wid, assets.cover_song)} />
+                    ) : (
+                      <div className="text-[11px] text-slate-500">等待云端 L4 ACE-Step 1.5 生成…</div>
+                    )}
+                  </div>
+                  <div className="rounded-xl bg-cyan-950/20 border border-cyan-500/35 p-3 space-y-1.5">
+                    <div className="text-[11px] text-cyan-300 font-medium">🎙️ 新纯人声干声（用于 H3 对口型）</div>
+                    {assets.cover_vocals ? (
+                      <audio controls className="w-full h-8" src={fileUrl(wid, assets.cover_vocals)} />
+                    ) : (
+                      <div className="text-[11px] text-slate-500">翻唱生成后由 L4 Demucs 自动提取</div>
+                    )}
+                  </div>
+                </div>
               </div>
             </section>
           )}

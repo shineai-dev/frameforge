@@ -704,6 +704,104 @@ def analyze_audio_for_mv(
     return report
 
 
+def separate_audio_stems(
+    work_dir: Path,
+    source_audio: Path | None = None,
+    mode: str = "local_onnx",
+) -> dict[str, Any]:
+    """Separate a song into vocals.wav + instrumental.wav (local_onnx 0-CU or defer to cloud_demucs)."""
+    work_dir = Path(work_dir)
+    sb_path = work_dir / "storyboard.json"
+    sb = json.loads(sb_path.read_text(encoding="utf-8")) if sb_path.is_file() else {}
+    aud = sb.setdefault("audio", {})
+    vr = aud.setdefault("vocal_remix", {})
+
+    if mode == "cloud_demucs":
+        vr["separator"] = "cloud_demucs"
+        if sb_path.is_file():
+            sb_path.write_text(json.dumps(sb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {
+            "ok": True,
+            "mode": "cloud_demucs",
+            "deferred_to_cloud": True,
+            "message": "已切换为云端 L4 Demucs 高精分离（Gate 3.2 音频热机阶段自动 3–5 秒分离）",
+        }
+
+    src = source_audio
+    if src is None:
+        raw_p = str(vr.get("source_song_path") or aud.get("source_audio_path") or "").strip()
+        if raw_p:
+            p = Path(raw_p)
+            src = p if p.is_absolute() else (work_dir / p)
+    if not src or not src.is_file():
+        raise FileNotFoundError("未找到原曲音频文件，请先填写或上传 source_song_path / source_audio_path")
+
+    stems_dir = work_dir / "audio" / "stems"
+    stems_dir.mkdir(parents=True, exist_ok=True)
+    vocals_wav = stems_dir / "vocals.wav"
+    inst_wav = stems_dir / "instrumental.wav"
+    engine_used = "ffmpeg_midside_fallback"
+
+    # 1. Prefer local onnxruntime UVR-MDX-NET via audio-separator if installed
+    try:
+        from audio_separator.separator import Separator  # type: ignore
+        sep = Separator(output_dir=str(stems_dir), output_format="WAV")
+        sep.load_model("UVR-MDX-NET-Inst_HQ_3.onnx")
+        out_files = [stems_dir / Path(f).name for f in sep.separate(str(src))]
+        for f in out_files:
+            low = f.name.lower()
+            if "vocal" in low and f.is_file():
+                shutil.copy2(str(f), str(vocals_wav))
+            elif ("inst" in low or "no_vocal" in low) and f.is_file():
+                shutil.copy2(str(f), str(inst_wav))
+        if vocals_wav.is_file() and inst_wav.is_file():
+            engine_used = "local_onnx_mdx"
+    except Exception:
+        pass
+
+    # 2. Zero-dependency offline fallback via FFmpeg stereo center/side + vocal bandpass (0 CU, instant)
+    if engine_used != "local_onnx_mdx":
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(src),
+                "-af", "pan=mono|c0=0.5*c0+0.5*c1,highpass=f=180,lowpass=f=4500",
+                "-ar", "44100", str(vocals_wav),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(src),
+                "-af", "stereotools=mlev=0.15:slev=1.2",
+                "-ar", "44100", str(inst_wav),
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+    vr["separator"] = "local_onnx"
+    vr["stems_vocals_path"] = "audio/stems/vocals.wav"
+    vr["stems_instrumental_path"] = "audio/stems/instrumental.wav"
+    if not aud.get("vocals_path"):
+        aud["vocals_path"] = "audio/stems/vocals.wav"
+    if sb_path.is_file():
+        sb_path.write_text(json.dumps(sb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    return {
+        "ok": True,
+        "mode": "local_onnx",
+        "engine": engine_used,
+        "vocals_path": "audio/stems/vocals.wav",
+        "instrumental_path": "audio/stems/instrumental.wav",
+        "message": (
+            "本地 ONNX MDX-Net 分离完成"
+            if engine_used == "local_onnx_mdx"
+            else "已完成本地轻量人声/伴奏分离（建议 Gate 3.2 热机开启云端 L4 Demucs 获取 95 分棚级伴奏）"
+        ),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="FrameForge video remake slicer & rea-video importer")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -742,6 +840,11 @@ def main() -> int:
     p_aa.add_argument("--prefer-sec", type=float, default=7.0)
     p_aa.add_argument("--max-sec", type=float, default=9.0)
     p_aa.add_argument("--apply", action="store_true", help="Write beat-snapped durations to storyboard.json and slice audio guides")
+
+    p_sep = sub.add_parser("separate-audio", help="Separate song into vocals.wav and instrumental.wav (local_onnx or cloud_demucs)")
+    p_sep.add_argument("--work", required=True, help="Target works/<work_id> directory")
+    p_sep.add_argument("--audio", default=None, help="Optional override source song path")
+    p_sep.add_argument("--mode", choices=["local_onnx", "cloud_demucs"], default="local_onnx")
 
     args = ap.parse_args()
     if args.cmd == "slice-drive":
@@ -786,6 +889,14 @@ def main() -> int:
             max_sec=args.max_sec,
             apply_to_storyboard=bool(args.apply),
         )
+        return 0
+    if args.cmd == "separate-audio":
+        res = separate_audio_stems(
+            Path(args.work),
+            source_audio=Path(args.audio) if args.audio else None,
+            mode=args.mode,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
     return 1
 

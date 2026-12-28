@@ -45,6 +45,7 @@ export default function BlueprintEditor({
   onOpenRegen,
   onSliceAudioGuides,
   onAnalyzeAudio,
+  onSeparateAudio,
   onSliceGroupPrevis,
   onSubmitZhPromptRevision,
   onOpenHistory,
@@ -640,6 +641,151 @@ export default function BlueprintEditor({
                 </select>
               </div>
             </div>
+
+            {/* Parody / Cover Vocal Remix MV Config (Local ONNX or Cloud L4 Demucs + ACE-Step 1.5 Cover/Repaint) */}
+            {(() => {
+              const vr = audio.vocal_remix || {};
+              const setVr = (patch) => mutate((d) => {
+                d.audio = { ...(d.audio || {}), vocal_remix: { ...(d.audio?.vocal_remix || {}), ...patch } };
+              });
+              return (
+                <div className="rounded-xl bg-amber-950/20 border border-amber-500/30 px-3.5 py-3 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="flex items-center gap-2 text-amber-200 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(vr.enabled)}
+                        onChange={(e) => setVr({
+                          enabled: e.target.checked,
+                          provider: vr.provider || 'colab_acestep_cover',
+                          separator: vr.separator || 'cloud_demucs',
+                          ref_audio_strength: vr.ref_audio_strength ?? 0.65,
+                        })}
+                      />
+                      <span>🎤 启用原曲改词翻唱 MV（保留原曲旋律，用新歌词重唱 · 第 3 阶段热机先试听确认再出视频）</span>
+                    </label>
+                    {vr.enabled && onSeparateAudio && (
+                      <button
+                        type="button"
+                        onClick={() => onSeparateAudio(vr.separator || 'local_onnx')}
+                        className="px-2.5 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-white text-[11px] font-medium cursor-pointer"
+                      >
+                        ✂️ {vr.separator === 'cloud_demucs' ? '标记云端 L4 Demucs 分离' : '立即执行本地词曲分离 (0 CU)'}
+                      </button>
+                    )}
+                  </div>
+                  {vr.enabled && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-slate-400 mb-1">改词重唱引擎</label>
+                          <select
+                            value={vr.provider || 'colab_acestep_cover'}
+                            onChange={(e) => setVr({ provider: e.target.value })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                          >
+                            <option value="colab_acestep_cover">☁️ 云端 L4 ACE-Step 1.5 Cover/Repaint（开源免费 · ~20 秒）</option>
+                            <option value="local_file">📁 直接使用外部翻唱音频（Suno / SynthV 成品）</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">人声 / 伴奏分离方式</label>
+                          <select
+                            value={vr.separator || 'cloud_demucs'}
+                            onChange={(e) => setVr({ separator: e.target.value })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                          >
+                            <option value="cloud_demucs">☁️ 云端 L4 Demucs 高精分离（95 分 · 3–5 秒 · 0 占本机盘）</option>
+                            <option value="local_onnx">🖥️ 本地轻量分离（0 CU · 策划/扒词阶段秒用）</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">原曲音频路径（相对作品目录或绝对路径）</label>
+                          <input
+                            value={vr.source_song_path || ''}
+                            onChange={(e) => setVr({ source_song_path: e.target.value })}
+                            placeholder="如 audio/original.mp3"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-slate-400 mb-1">原曲旋律保留强度（0.3 自由改编 ~ 0.9 紧贴原曲）</label>
+                          <input
+                            type="number"
+                            min={0.2}
+                            max={0.95}
+                            step={0.05}
+                            value={vr.ref_audio_strength ?? 0.65}
+                            onChange={(e) => setVr({ ref_audio_strength: Number(e.target.value) })}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-amber-200"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">局部 Repaint 起点（秒，留空=整首重唱）</label>
+                          <input
+                            type="number"
+                            step={0.5}
+                            value={vr.repaint_start ?? ''}
+                            onChange={(e) => setVr({ repaint_start: e.target.value === '' ? null : Number(e.target.value) })}
+                            placeholder="可选，如 12.0"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 mb-1">局部 Repaint 终点（秒）</label>
+                          <input
+                            type="number"
+                            step={0.5}
+                            value={vr.repaint_end ?? ''}
+                            onChange={(e) => setVr({ repaint_end: e.target.value === '' ? null : Number(e.target.value) })}
+                            placeholder="可选，如 24.0"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        <BilingualPromptField
+                          label="唱腔 / 人声与编曲风格提示词"
+                          rows={2}
+                          enValue={vr.style_prompt || ''}
+                          zhValue={vr.style_prompt_zh || ''}
+                          onChangeEn={(val) => setVr({ style_prompt: val })}
+                          onChangeZh={(val) => setVr({ style_prompt_zh: val })}
+                        />
+                        <div>
+                          <label className="block text-slate-400 mb-1">✍️ 改写后的新歌词（建议保持与原句字数/韵脚相近）</label>
+                          <textarea
+                            rows={4}
+                            value={vr.lyrics || ''}
+                            onChange={(e) => setVr({ lyrics: e.target.value })}
+                            placeholder="[verse]&#10;第一句新歌词...&#10;[chorus]&#10;副歌新歌词..."
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 leading-relaxed"
+                          />
+                        </div>
+                      </div>
+                      {(assets?.stems_vocals || assets?.stems_instrumental) && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                          {assets?.stems_vocals && (
+                            <div className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-1">
+                              <div className="text-[11px] text-cyan-300">🎙️ 已分离原唱干声 (stems/vocals.wav)</div>
+                              <audio controls className="w-full h-8" src={fileUrl(workId, assets.stems_vocals)} />
+                            </div>
+                          )}
+                          {assets?.stems_instrumental && (
+                            <div className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 space-y-1">
+                              <div className="text-[11px] text-emerald-300">🎼 已分离原曲伴奏 (stems/instrumental.wav)</div>
+                              <audio controls className="w-full h-8" src={fileUrl(workId, assets.stems_instrumental)} />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {(audio.mode === 'source_audio' || assets?.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && onSliceAudioGuides && (
               <div className="space-y-3 text-xs bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl px-3.5 py-3">

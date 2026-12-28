@@ -896,6 +896,29 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                             base_url=base_url,
                         )
                         self.assertTrue(mcp_att["ok"])
+
+                        # 14. Verify Parody Cover MV separate-audio (cloud_demucs + local_onnx) & vocal_remix reset-state
+                        req_sep_cloud = urllib.request.Request(
+                            f"{base_url}/api/works/relay-demo/separate-audio",
+                            data=json.dumps({"mode": "cloud_demucs"}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_sep_cloud, timeout=5) as resp:
+                            sep_c = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(sep_c["ok"])
+                            self.assertTrue(sep_c["deferred_to_cloud"])
+
+                        req_vr_rst = urllib.request.Request(
+                            f"{base_url}/api/works/relay-demo/reset-state",
+                            data=json.dumps({"kind": "vocal_remix", "id": "cover"}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_vr_rst, timeout=5) as resp:
+                            rst_vr = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(rst_vr["ok"])
+                            self.assertEqual(rst_vr["state"]["vocal_remix"]["status"], "pending")
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()
