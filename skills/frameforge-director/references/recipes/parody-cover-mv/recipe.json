@@ -1,0 +1,105 @@
+{
+  "name": "parody-cover-mv",
+  "title": "🎤 自制 MV / 原曲改词翻唱 MV 方案",
+  "category": "音乐MV",
+  "description": "完整自制 MV 成熟方案：支持直接用原曲生成卡点对口型画面，或开启「原曲改词翻唱」保留曲子旋律、用 ACE-Step 1.5 替换歌词与人声，在热机阶段先试听确认翻唱后再锁音对口型生成 1080p MV。",
+  "defaults": {
+    "resolution": { "width": 1920, "height": 1080, "fps": 24 },
+    "audio": {
+      "mode": "source_audio",
+      "default_audio_guide_intent": "lip_sync",
+      "subtitles": true,
+      "subtitle_mode": "single",
+      "subtitle_align": "whisper",
+      "vocal_remix": {
+        "enabled": true,
+        "provider": "colab_acestep_cover",
+        "separator": "cloud_demucs",
+        "source_song_path": "",
+        "lyrics": "",
+        "style_prompt": "expressive studio lead vocal, crisp diction, well-balanced mix",
+        "style_prompt_zh": "富有表现力的棚录主唱人声，咬字清晰，人声与伴奏融合自然",
+        "ref_audio_strength": 0.65
+      }
+    },
+    "render_options": {
+      "quality_preset": "balanced_cinema",
+      "cloud_upscale": "1080p_photo",
+      "cloud_fps": 24,
+      "workflow_template_id": "h3_digital_human_lipsync",
+      "representative_gate": true
+    },
+    "style_template_id": "wong_kar_wai_hk_neon",
+    "video_style_id": "mv_performance",
+    "cast_sheet_mode": "deluxe",
+    "cast_voice_provider": "none",
+    "bgm_provider": "none",
+    "video_provider": "colab_h3",
+    "h3_mode": "ref2va"
+  },
+  "pipeline_steps": [
+    { "id": "separate", "label": "① 原曲词曲分离 & 扒词扒拍 (0 CU)", "desc": "分离原唱干声与伴奏，分析每句歌词字数与重拍点" },
+    { "id": "cover_gate", "label": "② 热机改词翻唱试听确认 (Gate 3.2)", "desc": "可选：ACE-Step 1.5 保留旋律唱新词，热机试听满意或局部 Repaint 后放行", "optional": true },
+    { "id": "beat_cut", "label": "③ 歌词句界 + 重拍吸附切镜", "desc": "按 4–9s 黄金时长切分分镜，绝不在歌词中间拦腰切断" },
+    { "id": "lipsync_render", "label": "④ 锁音对口型生视频 & 1080p 云端增强", "desc": "主唱镜头用干声驱动 h3_digital_human_lipsync，自动 1080p 超分" },
+    { "id": "final_mv", "label": "⑤ 全曲零漂移合片 & 歌词字幕", "desc": "setpts 精确贴拍 + 全曲无损音轨铺底 + Whisper 歌词轴" }
+  ],
+  "input_fields": [
+    {
+      "key": "source_song_path",
+      "label": "原曲音频路径（MP3 / WAV，留空可建完后再填）",
+      "type": "text",
+      "default": "",
+      "placeholder": "如 audio/original.mp3 或本地绝对路径"
+    },
+    {
+      "key": "enable_vocal_remix",
+      "label": "是否替换原唱歌词与人声（保留原曲旋律，ACE-Step 1.5 改词重唱）",
+      "type": "checkbox",
+      "default": true
+    },
+    {
+      "key": "separator_mode",
+      "label": "词曲分离方式",
+      "type": "select",
+      "default": "cloud_demucs",
+      "options": [
+        { "value": "cloud_demucs", "label": "☁️ 云端 L4 Demucs 高精分离（95 分 · 3–5 秒）" },
+        { "value": "local_onnx", "label": "🖥️ 本地轻量分离（0 CU · 策划阶段秒用）" }
+      ]
+    },
+    {
+      "key": "resolution_preset",
+      "label": "默认成片画幅与帧率（可在 Gate 1 修改）",
+      "type": "select",
+      "default": "16x9_1080p_24",
+      "options": [
+        { "value": "16x9_1080p_24", "label": "16:9 横屏 1080p · 24fps（MV 电影质感推荐）" },
+        { "value": "16x9_1080p_60", "label": "16:9 横屏 1080p · 60fps（云端 AI 超分 + RIFE 补帧）" },
+        { "value": "9x16_1080p_24", "label": "9:16 竖屏 1080p · 24fps（短视频 MV）" },
+        { "value": "16x9_720p_24", "label": "16:9 横屏 720p · 24fps（极速省 CU 预览）" }
+      ]
+    },
+    {
+      "key": "remix_lyrics_theme",
+      "label": "改词主题或新歌词草稿（选填，留空则由导演 Agent 协助填词）",
+      "type": "textarea",
+      "default": "",
+      "placeholder": "例如：把原曲改成打工人周五下班的欢快吐槽歌词，保持原句字数押韵…"
+    }
+  ],
+  "rhythm_template": {
+    "pacing": "前奏空镜建立氛围 → 主歌近景对口型叙事 → 副歌高光舞台/剧情情绪爆发 → 间奏蒙太奇 → 尾奏定格收尾",
+    "shot_length_curve": "严格按 analyze-audio 歌词换气间隙 + 重拍吸附切分（4–9s/镜）",
+    "representative_shot_rule": "优先抽 1 个副歌主唱对口型特写镜做 Gate 3.3 验收"
+  },
+  "prompt_rules": [
+    "先扒原曲每句字数与毫秒时间轴，新歌词每句字数尽量与原句误差 <= 1–2 字，避免 ACE-Step 赶拍或吞字。",
+    "主唱特写镜头使用 h3_digital_human_lipsync 工作流并绑定干声切片（slice_vocals），避免大幅度背身或遮挡嘴部。",
+    "纯伴奏前奏/间奏镜头切为 beat_sync（slice_source_audio）或自由空镜（none），与演唱特写形成节奏对比。"
+  ],
+  "lessons": [
+    "务必在 Gate 3.2（音频热机审听阶段）先试听确认 cover_song.wav 与 cover_vocals.wav 满意后，再开启全片分镜视频渲染。",
+    "翻唱确认后，直接用新生成的 cover_vocals.wav 跑 analyze-audio --apply 重拍吸附切镜，保证零累计漂移。"
+  ]
+}

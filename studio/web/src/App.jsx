@@ -2512,26 +2512,77 @@ function RecipesView({ recipes, onSaved, showToast }) {
         <h1 className="text-2xl font-bold text-white">视频创作配方库（Recipes）</h1>
         <p className="text-xs text-slate-400 mt-1">沉淀验证过的爆款节奏、提示词规范与避坑经验，Agent 通过 MCP 自动读取与回写经验</p>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {recipes.map((r) => (
-          <div key={r.name} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <strong className="text-white">{r.title}</strong>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-indigo-300">{r.name} · {r._source}</span>
-            </div>
-            <p className="text-xs text-slate-400">{r.description}</p>
-            {r.rhythm_template?.pacing && (
-              <div className="text-xs bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 text-slate-300">
-                <strong>节奏：</strong>{r.rhythm_template.pacing}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {recipes.map((r) => {
+          const defs = r.defaults || {};
+          const res = defs.resolution || {};
+          const ro = defs.render_options || {};
+          const steps = r.pipeline_steps || [];
+          const fields = r.input_fields || [];
+          return (
+            <div key={r.name} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <strong className="text-sm text-white block">{r.title}</strong>
+                  <span className="text-[10px] font-mono text-slate-500">{r.name}</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {r.category && <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-500/35 text-indigo-300">{r.category}</span>}
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">{r._source}</span>
+                </div>
               </div>
-            )}
-            {(r.prompt_rules || []).length > 0 && (
-              <ul className="text-xs text-slate-400 list-disc pl-4 space-y-1">
-                {r.prompt_rules.slice(0, 3).map((pr, i) => <li key={i}>{pr}</li>)}
-              </ul>
-            )}
-          </div>
-        ))}
+              <p className="text-slate-400 leading-relaxed">{r.description}</p>
+
+              {/* Pre-configured Defaults */}
+              <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono">
+                {res.width && <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">{res.width}×{res.height} @ {res.fps || 24}fps</span>}
+                {ro.quality_preset && <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/35 text-amber-200">☁️ {ro.quality_preset}</span>}
+                {ro.workflow_template_id && <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/35 text-emerald-200">🧩 {ro.workflow_template_id}</span>}
+                {defs.style_template_id && defs.style_template_id !== 'none' && <span className="px-2 py-0.5 rounded bg-indigo-950/60 border border-indigo-500/35 text-indigo-200">🎨 {defs.style_template_id}</span>}
+                {defs.video_provider && defs.video_provider !== 'colab_h3' && <span className="px-2 py-0.5 rounded bg-sky-950/60 border border-sky-500/35 text-sky-200">💻 {defs.video_provider}</span>}
+              </div>
+
+              {/* Pre-defined Pipeline Steps */}
+              {steps.length > 0 && (
+                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 space-y-1.5">
+                  <div className="text-[11px] text-indigo-300 font-medium">🛤️ 预制生产流程（共 {steps.length} 步）</div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {steps.map((st) => (
+                      <span
+                        key={st.id}
+                        title={st.desc}
+                        className={`px-2 py-0.5 rounded-lg border text-[10px] ${
+                          st.optional
+                            ? 'bg-amber-950/30 border-amber-500/35 text-amber-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-200'
+                        }`}
+                      >
+                        {st.label}{st.optional ? '（可选）' : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {fields.length > 0 && (
+                <div className="text-[11px] text-slate-400">
+                  🎛️ 建作品可选参数：{fields.map((f) => f.label.split('（')[0]).join(' · ')}
+                </div>
+              )}
+
+              {r.rhythm_template?.pacing && (
+                <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2 text-slate-300">
+                  <strong>节奏：</strong>{r.rhythm_template.pacing}
+                </div>
+              )}
+              {(r.prompt_rules || []).length > 0 && (
+                <ul className="text-slate-400 list-disc pl-4 space-y-1">
+                  {r.prompt_rules.slice(0, 3).map((pr, i) => <li key={i}>{pr}</li>)}
+                </ul>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <form onSubmit={createRecipe} className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-3">
@@ -2560,6 +2611,18 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
   const [remakeNotes, setRemakeNotes] = useState('');
   const [globalAssets, setGlobalAssets] = useState([]);
   const [pickedAssetIds, setPickedAssetIds] = useState([]);
+  const [recipeInputs, setRecipeInputs] = useState({});
+
+  const activeRecipeName = useRea ? 'video-drive-remake' : recipe;
+  const activeRecipe = recipes.find((r) => r.name === activeRecipeName) || recipes[0] || null;
+
+  useEffect(() => {
+    const next = {};
+    (activeRecipe?.input_fields || []).forEach((f) => {
+      next[f.key] = f.default ?? (f.type === 'checkbox' ? false : '');
+    });
+    setRecipeInputs(next);
+  }, [activeRecipeName, recipes.length]);
 
   useEffect(() => {
     api('/api/assets')
@@ -2578,7 +2641,8 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
       const payload = {
         work_id: wid,
         title: title.trim(),
-        recipe: useRea ? 'video-drive-remake' : recipe,
+        recipe: activeRecipeName,
+        recipe_inputs: recipeInputs,
         logline,
         style,
       };
@@ -2632,6 +2696,104 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
         <label className="block text-xs text-slate-400 mb-1">作品标题</label>
         <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：雪王大战瑞幸鹿 第二集" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
       </div>
+
+      {/* Dynamic Recipe Playbook Preview & Configurable Input Fields */}
+      {activeRecipe && (
+        <div className="rounded-xl bg-indigo-950/25 border border-indigo-500/35 p-4 space-y-3 text-xs">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div>
+              <div className="font-semibold text-indigo-200">📋 配方方案：{activeRecipe.title}</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">{activeRecipe.description}</div>
+            </div>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300 shrink-0">
+              {activeRecipe.name}
+            </span>
+          </div>
+
+          {(activeRecipe.pipeline_steps || []).length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(activeRecipe.pipeline_steps || []).map((st) => (
+                <span
+                  key={st.id}
+                  title={st.desc}
+                  className={`px-2 py-0.5 rounded-lg border text-[10px] ${
+                    st.optional
+                      ? 'bg-amber-950/35 border-amber-500/35 text-amber-200'
+                      : 'bg-slate-900/90 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {st.label}{st.optional ? '（可选）' : ''}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {(activeRecipe.input_fields || []).length > 0 && (
+            <div className="space-y-2.5 pt-2 border-t border-indigo-500/20">
+              <div className="text-[11px] text-cyan-300 font-medium">🎛️ 配方预制参数与可选输入（创建后仍可在 Gate 1 随时修改）</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {(activeRecipe.input_fields || []).map((f) => {
+                  const val = recipeInputs[f.key] ?? f.default ?? '';
+                  if (f.type === 'checkbox') {
+                    return (
+                      <label key={f.key} className="md:col-span-2 flex items-center gap-2 rounded-lg bg-slate-900/80 border border-slate-700 px-3 py-2 cursor-pointer text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(val)}
+                          onChange={(e) => setRecipeInputs((prev) => ({ ...prev, [f.key]: e.target.checked }))}
+                        />
+                        <span>{f.label}</span>
+                      </label>
+                    );
+                  }
+                  if (f.type === 'textarea') {
+                    return (
+                      <div key={f.key} className="md:col-span-2">
+                        <label className="block text-slate-400 mb-1">{f.label}</label>
+                        <textarea
+                          rows={2}
+                          value={val}
+                          placeholder={f.placeholder || ''}
+                          onChange={(e) => setRecipeInputs((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                        />
+                      </div>
+                    );
+                  }
+                  if (f.type === 'select' && Array.isArray(f.options)) {
+                    return (
+                      <div key={f.key}>
+                        <label className="block text-slate-400 mb-1">{f.label}</label>
+                        <select
+                          value={val}
+                          onChange={(e) => setRecipeInputs((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                        >
+                          {f.options.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={f.key}>
+                      <label className="block text-slate-400 mb-1">{f.label}</label>
+                      <input
+                        type={f.type === 'number' ? 'number' : 'text'}
+                        value={val}
+                        placeholder={f.placeholder || ''}
+                        onChange={(e) => setRecipeInputs((prev) => ({ ...prev, [f.key]: f.type === 'number' ? Number(e.target.value) : e.target.value }))}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Optional rea-video Remake Import Block */}
       <div className="rounded-xl bg-violet-950/25 border border-violet-500/35 p-4 space-y-3">

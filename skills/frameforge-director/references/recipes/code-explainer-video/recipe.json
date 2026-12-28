@@ -1,0 +1,78 @@
+{
+  "name": "code-explainer-video",
+  "title": "📊 0 算力代码动画 / 科普数据解说方案",
+  "category": "科普动画",
+  "description": "全程本地 0 CU 零云端算力：系统配置 TTS 自动配音并校准分镜时长 + HyperFrames/Remotion/Blender 2D/3D 代码动画 + 矢量精准箭头标注，适合技术讲解、产品演示与数据可视化短视频。",
+  "defaults": {
+    "resolution": { "width": 1920, "height": 1080, "fps": 30 },
+    "audio": {
+      "mode": "local_tts",
+      "subtitles": true,
+      "subtitle_mode": "single",
+      "subtitle_align": "script"
+    },
+    "render_options": {
+      "quality_preset": "fast_preview",
+      "cloud_upscale": "none",
+      "cloud_fps": 24,
+      "representative_gate": false
+    },
+    "style_template_id": "none",
+    "cast_voice_provider": "local_tts",
+    "bgm_provider": "local_catalog",
+    "video_provider": "hyperframes",
+    "h3_mode": "ref2va"
+  },
+  "pipeline_steps": [
+    { "id": "script", "label": "① 科普大纲 & 分镜解说词", "desc": "拆解核心知识点与每镜可视化动画构思" },
+    { "id": "tts_sync", "label": "② 系统 TTS 一键配音 & 自动校准时长 (0 CU)", "desc": "按系统配置的 Edge/Gemini/OpenAI TTS 生成旁白并自动校准每镜秒数" },
+    { "id": "code_render", "label": "③ 本地代码动画渲染 (HyperFrames / Blender)", "desc": "纯本地 Chromium/Blender 渲染 1080p 矢量/3D 动画 + 精准标注" },
+    { "id": "assemble", "label": "④ 背景音乐混音 & 字幕成片交付", "desc": "本地秒级合成 1080p 成片，全程 0 CU" }
+  ],
+  "input_fields": [
+    {
+      "key": "code_engine",
+      "label": "默认本地代码渲染引擎",
+      "type": "select",
+      "default": "hyperframes",
+      "options": [
+        { "value": "hyperframes", "label": "🌐 HyperFrames（HTML/CSS/SVG/GSAP 高颜值动效，推荐）" },
+        { "value": "blender_3d", "label": "🧊 Blender 2D/3D（Grease Pencil / 3D 物理演示）" },
+        { "value": "remotion", "label": "⚛️ Remotion（React 组件化数据动画）" }
+      ]
+    },
+    {
+      "key": "resolution_preset",
+      "label": "画幅与分辨率",
+      "type": "select",
+      "default": "16x9_1080p_30",
+      "options": [
+        { "value": "16x9_1080p_30", "label": "16:9 横屏 1080p · 30fps（B站/YouTube 科普推荐）" },
+        { "value": "9x16_1080p_30", "label": "9:16 竖屏 1080p · 30fps（抖音/小红书知识卡）" }
+      ]
+    },
+    {
+      "key": "subtitle_mode",
+      "label": "字幕模式",
+      "type": "select",
+      "default": "single",
+      "options": [
+        { "value": "single", "label": "单语字幕（推荐）" },
+        { "value": "bilingual", "label": "中英双语字幕" },
+        { "value": "none", "label": "无字幕" }
+      ]
+    }
+  ],
+  "rhythm_template": {
+    "pacing": "3 秒抛出痛点/结论钩子 → 3–4 个递进可视化原理镜 → 总结金句卡片收尾",
+    "shot_length_curve": "由 TTS 真实语音时长自动校准，每镜 4–12s",
+    "representative_shot_rule": "纯本地 0 CU 秒级重渲染，无需云端代表镜门禁"
+  },
+  "prompt_rules": [
+    "所有图表、文字卡片与精准箭头标注必须用代码引擎（HTML/SVG/Blender）渲染，绝不让视频扩散模型硬画小字。",
+    "每镜先跑 studio_generate_tts 校准真实语音时长，再把精确秒数写入动画脚本。"
+  ],
+  "lessons": [
+    "HyperFrames 动画直接输出 1080p 透明或实底帧，字体边缘锐利无压缩糊字。"
+  ]
+}

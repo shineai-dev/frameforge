@@ -1,14 +1,55 @@
 {
   "name": "video-drive-remake",
-  "title": "rea-video 高保真视频锁动作重制配方",
-  "description": "沉淀自《雪王 vs 瑞幸鹿》67s 热血打斗重制实战：rea-video 拆解 + 4–9s 连续驱动切片 + Colab L4 MiniMax-H3 ref_videos.ref_video_0 锁动作换主角 + setpts 精确对齐原片 BGM + 并排对比片。",
+  "title": "🎥 参考片高保真仿拍 / 换角重制（RV2V）",
+  "category": "仿拍重制",
+  "description": "沉淀自《雪王 vs 瑞幸鹿》67s 热血打斗重制实战：rea-video 拆解 + 4–9s 连续驱动切片 + RV2V 锁动作换主角 + setpts 精确对齐原片 BGM + 自动输出左原右新对比片。",
   "defaults": {
     "resolution": { "width": 1280, "height": 720, "fps": 24 },
     "audio": { "mode": "source_audio", "source_sfx_volume": 0.35, "subtitles": false, "subtitle_mode": "none" },
+    "render_options": {
+      "quality_preset": "action_hq",
+      "cloud_upscale": "none",
+      "cloud_fps": 24,
+      "workflow_template_id": "h3_rv2v_motion_transfer",
+      "representative_gate": true
+    },
+    "video_style_id": "action_combat",
+    "cast_sheet_mode": "deluxe",
     "cast_voice_provider": "none",
+    "bgm_provider": "none",
     "video_provider": "colab_h3",
     "h3_mode": "video_drive"
   },
+  "pipeline_steps": [
+    { "id": "decompose", "label": "① 参考片拆解 & 4–9s 连续切片", "desc": "按自然切镜点切分无声驱动切片，剥离原片伴奏" },
+    { "id": "recast", "label": "② 新主角定妆照 & 换角提示词", "desc": "画好新主角与新兵器定妆照，绑定 RV2V 动作迁移" },
+    { "id": "rep_shot", "label": "③ 代表切片先验 (Gate 3.3)", "desc": "先跑动作最难的 1 段验证换角一致性与动作贴合度" },
+    { "id": "compare_out", "label": "④ 全片渲染 & 并排对比片交付", "desc": "精准对齐原片 BGM 并生成左原右新 compare.mp4" }
+  ],
+  "input_fields": [
+    {
+      "key": "resolution_preset",
+      "label": "成片规格与帧率",
+      "type": "select",
+      "default": "16x9_720p_24",
+      "options": [
+        { "value": "16x9_720p_24", "label": "16:9 横屏 720p · 24fps（仿拍默认推荐）" },
+        { "value": "16x9_1080p_60", "label": "16:9 横屏 1080p · 60fps（云端 AI 超分 + RIFE）" },
+        { "value": "9x16_720p_24", "label": "9:16 竖屏 720p · 24fps" }
+      ]
+    },
+    {
+      "key": "quality_preset",
+      "label": "云端画质档位",
+      "type": "select",
+      "default": "action_hq",
+      "options": [
+        { "value": "action_hq", "label": "🔥 动作高清档（10 步 er_sde · 关稀疏，推荐）" },
+        { "value": "balanced_cinema", "label": "🎬 电影均衡档（8 步 er_sde）" },
+        { "value": "fast_preview", "label": "⚡ 极速省 CU 档（6 步）" }
+      ]
+    }
+  ],
   "rhythm_template": {
     "pacing": "完全锁定参考原片节奏与硬切点，按 4–9s H3 黄金训练区间连续切分无声驱动切片",
     "shot_length_curve": "每段 4–9s 连续切片（严格贴合 breakdown.json 自然切镜点），后期按原片毫秒时长 setpts 精确还原",

@@ -1315,35 +1315,103 @@ class StudioHandler(BaseHTTPRequestHandler):
                 recipe_name = body.get("recipe") or "comedy-short-drama"
                 rec = get_recipe(recipe_name) or {}
                 defs = rec.get("defaults") or {}
+                r_inputs = body.get("recipe_inputs") if isinstance(body.get("recipe_inputs"), dict) else {}
                 rea_dir = str(body.get("rea_dir") or ((body.get("storyboard") or {}).get("remake") or {}).get("rea_dir") or "").strip()
                 source_video = str(body.get("source_video") or ((body.get("storyboard") or {}).get("remake") or {}).get("source_video") or "").strip()
                 remake_notes = str(body.get("remake_notes") or "").strip()
 
-                sb = body.get("storyboard") or {
-                    "version": "1.0",
-                    "work_id": wid,
-                    "title": title,
-                    "recipe": recipe_name,
-                    "logline": body.get("logline", ""),
-                    "style": body.get("style", ""),
-                    "resolution": defs.get("resolution") or {"width": 1280, "height": 720, "fps": 24},
-                    "audio": defs.get("audio") or {"mode": "native_h3", "subtitles": True, "subtitle_mode": "bilingual"},
-                    "render_options": {"representative_gate": True},
-                    "cast": [],
-                    "bgm_segments": [],
-                    "shots": [
-                        {
-                            "id": "shot_01",
-                            "title": "开场镜头（待导演 Agent 展开）",
-                            "duration_sec": 6,
-                            "video_provider": defs.get("video_provider", "colab_h3"),
-                            "h3_mode": "video_drive" if rea_dir else defs.get("h3_mode", "ref2va"),
-                            "prompt": body.get("logline") or remake_notes or "Draft shot prompt",
-                            "transition_out": "cut",
-                            "representative": True,
-                        }
-                    ],
-                }
+                if body.get("storyboard"):
+                    sb = body["storyboard"]
+                else:
+                    import copy as _copy
+                    res_obj = _copy.deepcopy(defs.get("resolution") or {"width": 1280, "height": 720, "fps": 24})
+                    aud_obj = _copy.deepcopy(defs.get("audio") or {"mode": "native_h3", "subtitles": True, "subtitle_mode": "bilingual"})
+                    ro_obj = _copy.deepcopy(defs.get("render_options") or {"representative_gate": True})
+                    v_prov = str(r_inputs.get("code_engine") or defs.get("video_provider") or "colab_h3")
+                    h3_m = "video_drive" if rea_dir else str(defs.get("h3_mode") or "ref2va")
+                    style_tpl = str(body.get("style_template_id") or defs.get("style_template_id") or "")
+
+                    # Apply dynamic recipe_inputs overrides (user can still edit everything in Gate 1)
+                    rp_map = {
+                        "16x9_720p_24": (1280, 720, 24, "none", 24),
+                        "9x16_720p_24": (720, 1280, 24, "none", 24),
+                        "16x9_1080p_24": (1920, 1080, 24, "1080p_photo", 24),
+                        "9x16_1080p_24": (1080, 1920, 24, "1080p_photo", 24),
+                        "16x9_1080p_30": (1920, 1080, 30, "none", 24),
+                        "9x16_1080p_30": (1080, 1920, 30, "none", 24),
+                        "16x9_1080p_60": (1920, 1080, 60, "1080p_photo", 60),
+                        "9x16_1080p_60": (1080, 1920, 60, "1080p_photo", 60),
+                    }
+                    if r_inputs.get("resolution_preset") in rp_map:
+                        rw, rh, rfps, rcup, rcfps = rp_map[r_inputs["resolution_preset"]]
+                        res_obj = {"width": rw, "height": rh, "fps": rfps}
+                        if v_prov == "colab_h3":
+                            ro_obj["cloud_upscale"] = rcup
+                            ro_obj["cloud_fps"] = rcfps
+                    if r_inputs.get("quality_preset"):
+                        ro_obj["quality_preset"] = str(r_inputs["quality_preset"])
+                    if r_inputs.get("action_workflow"):
+                        ro_obj["workflow_template_id"] = str(r_inputs["action_workflow"])
+                    if r_inputs.get("subtitle_mode"):
+                        sm = str(r_inputs["subtitle_mode"])
+                        aud_obj["subtitle_mode"] = sm
+                        aud_obj["subtitles"] = sm != "none"
+                    if "enable_vocal_remix" in r_inputs:
+                        aud_obj.setdefault("vocal_remix", {})["enabled"] = bool(r_inputs["enable_vocal_remix"])
+                    if r_inputs.get("source_song_path"):
+                        ssp = str(r_inputs["source_song_path"]).strip()
+                        aud_obj["source_audio_path"] = ssp
+                        aud_obj.setdefault("vocal_remix", {})["source_song_path"] = ssp
+                    if r_inputs.get("separator_mode"):
+                        aud_obj.setdefault("vocal_remix", {})["separator"] = str(r_inputs["separator_mode"])
+                    if r_inputs.get("remix_lyrics_theme"):
+                        aud_obj.setdefault("vocal_remix", {})["lyrics"] = str(r_inputs["remix_lyrics_theme"])
+
+                    first_shot: dict[str, Any] = {
+                        "id": "shot_01",
+                        "title": "开场镜头（待导演 Agent 展开）",
+                        "duration_sec": 6,
+                        "video_provider": v_prov,
+                        "h3_mode": h3_m,
+                        "prompt": body.get("logline") or remake_notes or "Draft shot prompt",
+                        "transition_out": "cut",
+                        "representative": True,
+                    }
+                    if defs.get("video_style_id"):
+                        first_shot["video_style_id"] = defs["video_style_id"]
+                    if ro_obj.get("workflow_template_id"):
+                        first_shot["workflow_template_id"] = ro_obj["workflow_template_id"]
+                    if ro_obj.get("quality_preset"):
+                        first_shot["quality_preset"] = ro_obj["quality_preset"]
+
+                    sb = {
+                        "version": "1.0",
+                        "work_id": wid,
+                        "title": title,
+                        "recipe": recipe_name,
+                        "logline": body.get("logline", ""),
+                        "style": body.get("style", ""),
+                        "resolution": res_obj,
+                        "audio": aud_obj,
+                        "render_options": ro_obj,
+                        "cast": [],
+                        "bgm_segments": [],
+                        "shots": [first_shot],
+                    }
+                    if style_tpl:
+                        sb["style_template_id"] = style_tpl
+                    if r_inputs:
+                        sb["recipe_inputs"] = r_inputs
+                    if r_inputs.get("use_white_model"):
+                        sb["shot_groups"] = [{
+                            "id": "grp_01",
+                            "title": "一镜到底白模预演组 1",
+                            "mode": "continuous_oner",
+                            "previs_engine": "threejs_previs",
+                            "previs_master_video": "groups/grp_01/master_previs.mp4",
+                            "auto_chain_continuity": True,
+                        }]
+                        first_shot["group_id"] = "grp_01"
                 if rea_dir or source_video or remake_notes:
                     rm = dict(sb.get("remake") or {})
                     if rea_dir:

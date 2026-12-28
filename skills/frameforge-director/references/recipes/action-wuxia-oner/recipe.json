@@ -1,0 +1,80 @@
+{
+  "name": "action-wuxia-oner",
+  "title": "⚔️ 高燃武打 / 一镜到底动作大片（1080p 60fps）",
+  "category": "动作大片",
+  "description": "专为武侠打戏、机甲对战与一镜到底空间穿行设计：默认启用 1080p 60fps 云端 L4 AI 超分 + RIFE 补帧、action_hq 全密集注意力 + 自定义 Sigmas（防糊手拖影），可选配合 3D 白模分镜组锁运镜。",
+  "defaults": {
+    "resolution": { "width": 1920, "height": 1080, "fps": 60 },
+    "audio": {
+      "mode": "native_h3",
+      "subtitles": false,
+      "subtitle_mode": "none",
+      "subtitle_align": "script"
+    },
+    "render_options": {
+      "quality_preset": "action_hq",
+      "cloud_upscale": "1080p_photo",
+      "cloud_fps": 60,
+      "workflow_template_id": "h3_action_lora_sigmas",
+      "representative_gate": true
+    },
+    "style_template_id": "dark_wuxia_3d_myth",
+    "video_style_id": "action_combat",
+    "cast_sheet_mode": "deluxe",
+    "cast_voice_provider": "none",
+    "bgm_provider": "none",
+    "video_provider": "colab_h3",
+    "h3_mode": "ref2va"
+  },
+  "pipeline_steps": [
+    { "id": "choreo", "label": "① 武指动作拆拍 & 场景设计", "desc": "按 2s 节拍拆清起手→撞击→受击反作用力，拒绝隔空打太极" },
+    { "id": "previs", "label": "② 可选 3D 白模一镜到底预演 (0 CU)", "desc": "复杂连续长镜可派发子 Agent 生成 Three.js/Blender 白模切片", "optional": true },
+    { "id": "action_render", "label": "③ Action HQ 关稀疏 + 自定义 Sigmas 渲染", "desc": "10 步 er_sde 全密集注意力，兵器/拳脚锐利无果冻拖影" },
+    { "id": "cloud_enh", "label": "④ 云端 L4 1080p AI 超分 + RIFE 60fps", "desc": "L4 GPU 顺手跑 Real-ESRGAN + RIFE 补帧，丝滑流畅" }
+  ],
+  "input_fields": [
+    {
+      "key": "resolution_preset",
+      "label": "成片规格与帧率（默认 1080p 60fps 云端增强）",
+      "type": "select",
+      "default": "16x9_1080p_60",
+      "options": [
+        { "value": "16x9_1080p_60", "label": "16:9 横屏 1080p · 60fps（武打丝滑推荐）" },
+        { "value": "16x9_1080p_24", "label": "16:9 横屏 1080p · 24fps（电影胶片感）" },
+        { "value": "9x16_1080p_60", "label": "9:16 竖屏 1080p · 60fps（短视频动作大片）" },
+        { "value": "16x9_720p_24", "label": "16:9 横屏 720p · 24fps（快速试拍省 CU）" }
+      ]
+    },
+    {
+      "key": "action_workflow",
+      "label": "默认节点工作流",
+      "type": "select",
+      "default": "h3_action_lora_sigmas",
+      "options": [
+        { "value": "h3_action_lora_sigmas", "label": "⚔️ 高速武打 / LoRA 槽 + 自定义 Sigmas（推荐）" },
+        { "value": "h3_two_pass_latent_upscale", "label": "⚡ 二阶段 3D 潜空间精修（兵器/细节极致锐利）" },
+        { "value": "h3_rv2v_motion_transfer", "label": "🎭 RV2V 动作视频/白模迁移（有参考动作视频时用）" }
+      ]
+    },
+    {
+      "key": "use_white_model",
+      "label": "启用一镜到底 3D 白模分镜组（支持子 Agent 接单预演）",
+      "type": "checkbox",
+      "default": false
+    }
+  ],
+  "rhythm_template": {
+    "pacing": "开帧即交锋（零热身）→ 每 2 秒一换攻防与受击反馈 → 高潮硬碰硬火星/气浪死锁 → 1 秒稳势定格",
+    "shot_length_curve": "单镜 5–8s 黄金动作时长，超长连招拆为 2 镜 prev_tail 续接",
+    "representative_shot_rule": "打斗最激烈的那 1 镜设为 representative=true 先验"
+  },
+  "prompt_rules": [
+    "单镜内最多安排 2–3 组核心招式，留足发力停顿与受击反作用力，避免 8 秒硬塞 5 招导致动作过快变形。",
+    "每招必须写清击中部位、火星/尘土/水花物理、高速快门（fast shutter speed, crisp motion clarity）。",
+    "一镜到底多段续拍时，后续分镜务必设 keyframe_start_mode=prev_tail 衔接上一镜真实尾帧。"
+  ],
+  "lessons": [
+    "高速武打必须关闭 BlockSparseAttention（action_hq 档）并用 er_sde + 自定义 Sigmas，否则极易糊手或武器消失。",
+    "1080p + 60fps 务必开启 render_options.cloud_upscale 与 cloud_fps，交给云端 L4 跑 Real-ESRGAN + RIFE。"
+  ]
+}

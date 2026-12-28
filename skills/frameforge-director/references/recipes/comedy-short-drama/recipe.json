@@ -1,15 +1,85 @@
 {
   "name": "comedy-short-drama",
-  "title": "反差搞笑微短剧配方（30–45s）",
-  "description": "沉淀自《奶蛙与牛来》《报社老板音波》实战经验：适合强反差剧情、经典梗表情与多角色声纹锁定的 30–45 秒短剧。",
+  "title": "🎬 剧情 / 反差搞笑微短剧（30–45s）",
+  "category": "剧情短剧",
+  "description": "沉淀自《奶蛙与牛来》《报社老板音波》实战经验：一套完整的多角色短剧方案，内置 3 结局提案、豪华多格角色设定卡、棚录锁音、代表镜先验与双语字幕合成。",
   "defaults": {
-    "resolution": { "width": 1280, "height": 720, "fps": 24 },
-    "audio": { "mode": "native_h3", "subtitles": true, "subtitle_mode": "bilingual", "subtitle_align": "whisper", "whisper_model": "small" },
+    "resolution": { "width": 720, "height": 1280, "fps": 24 },
+    "audio": {
+      "mode": "native_h3",
+      "subtitles": true,
+      "subtitle_mode": "bilingual",
+      "subtitle_align": "whisper",
+      "whisper_model": "small"
+    },
+    "render_options": {
+      "quality_preset": "balanced_cinema",
+      "cloud_upscale": "none",
+      "cloud_fps": 24,
+      "workflow_template_id": "h3_standard_ref2va",
+      "representative_gate": true
+    },
+    "style_template_id": "hollywood_35mm_film",
+    "video_style_id": "comedy_deadpan",
+    "cast_sheet_mode": "deluxe",
     "cast_voice_provider": "bootstrap_first",
     "bgm_provider": "none",
     "video_provider": "colab_h3",
     "h3_mode": "ref2va"
   },
+  "pipeline_steps": [
+    { "id": "pitch", "label": "① 3 结局创意提案 & 剧本蓝图", "desc": "先给 3 个反转结局选定方向，再展开完整分镜" },
+    { "id": "cast_sheet", "label": "② 豪华多格角色设定卡 & 场景空镜", "desc": "生成 3:4 多格角色设定卡锁脸，并产出首帧" },
+    { "id": "audio_gate", "label": "③ 热机角色棚录锁音 (Gate 3.2)", "desc": "先听音色满意后再拍全片，支持热机重录" },
+    { "id": "rep_shot", "label": "④ 代表镜先验 (Gate 3.3)", "desc": "优先跑最难的高潮镜验收画风与动态" },
+    { "id": "full_render", "label": "⑤ 全片渲染 & Whisper 双语字幕合成", "desc": "自动对齐毫秒双语字幕交付成片" }
+  ],
+  "input_fields": [
+    {
+      "key": "resolution_preset",
+      "label": "默认画幅与规格（创建前可改）",
+      "type": "select",
+      "default": "9x16_720p_24",
+      "options": [
+        { "value": "9x16_720p_24", "label": "9:16 竖屏 720p · 24fps（短视频省 CU 推荐）" },
+        { "value": "9x16_1080p_60", "label": "9:16 竖屏 1080p · 60fps（云端 L4 AI 超分+RIFE）" },
+        { "value": "16x9_720p_24", "label": "16:9 横屏 720p · 24fps" },
+        { "value": "16x9_1080p_60", "label": "16:9 横屏 1080p · 60fps（云端 L4 AI 超分+RIFE）" }
+      ]
+    },
+    {
+      "key": "quality_preset",
+      "label": "云端画质与采样档位",
+      "type": "select",
+      "default": "balanced_cinema",
+      "options": [
+        { "value": "fast_preview", "label": "⚡ 极速省 CU 档（6 步 · 0.4 MP）" },
+        { "value": "balanced_cinema", "label": "🎬 电影均衡档（8 步 er_sde · 0.6 MP）" },
+        { "value": "action_hq", "label": "🔥 高清档（10 步 er_sde · 关稀疏）" }
+      ]
+    },
+    {
+      "key": "subtitle_mode",
+      "label": "字幕模式",
+      "type": "select",
+      "default": "bilingual",
+      "options": [
+        { "value": "bilingual", "label": "中英双语字幕" },
+        { "value": "single", "label": "仅中文字幕" },
+        { "value": "none", "label": "无字幕" }
+      ]
+    },
+    {
+      "key": "cast_sheet_mode",
+      "label": "角色定妆卡类型",
+      "type": "select",
+      "default": "deluxe",
+      "options": [
+        { "value": "deluxe", "label": "💎 豪华多格角色设定卡（6角度+特写+表情+色卡）" },
+        { "value": "standard", "label": "标准三视图（省生图时间）" }
+      ]
+    }
+  ],
   "rhythm_template": {
     "pacing": "前 5–6s 强冲突铺垫 → 中段 5–6s 反差登场 → 9–11s 一镜高潮爆发 → 8–10s 反转结果 → 6–8s 金句收尾",
     "shot_length_curve": "6s - 6s - 11s(climax) - 10s - 8s",
@@ -21,12 +91,12 @@
     "3 人及以上同框镜头严禁单镜内写 [Shot 1]->[Shot 2] 内部硬切，改单一连续机位并显式声明全员始终同框。",
     "多角色同镜开口时，提示词必须按 cast_refs 顺序显式绑定 Audio 1 / Audio 2 / Audio 3。",
     "每个 H3 分镜提示词结尾必须写明 non_diegetic_music: None，防止单镜自带冲突配乐。",
-    "连续镜头（非跨场景转场）必须自动设 keyframe_end_mode=next_start 复用下一镜首帧（不画多余尾帧），且当前镜 action_beats.end 与 prompt 结尾 1–1.5 秒必须显式写出过渡到下一镜开场构图与动作的演进过程。"
+    "连续镜头（非跨场景转场）必须自动设 keyframe_end_mode=next_start 复用下一镜首帧，且当前镜结尾 1–1.5 秒必须显式写出过渡到下一镜开场构图与动作的演进过程。"
   ],
   "lessons": [
     "9:16 竖屏字幕必须按短边 min(width, height) 计算字号并显式插入 \\N 中文换行。",
     "硬切拼接使用 25ms 原位微淡入淡出 + concat v=1:a=1，严禁对音频用 acrossfade 造成累计漂移。",
-    "使用外部商业生图 MCP 时，若单次超时（~3分钟）优先排查是否命中知名 IP 版权词，及时提供原创改款配色或切换 colab_image；批量 10+ 张关键帧优先使用可断点续传的 CLI 批跑。",
-    "Gate 3.3 代表镜通过切到全量剩余分镜、或 Gate 3.5 单镜热重抽且未更换图片时，upload 务必加 --config-only，可将上传耗时从 3 分钟降至 2 秒内。"
+    "使用外部商业生图 MCP 时，若单次超时（~3分钟）优先排查是否命中知名 IP 版权词，及时提供原创改款配色或切换 colab_image。",
+    "Gate 3.3 代表镜通过切到全量剩余分镜、或 Gate 3.5 单镜热重抽且未更换图片时，upload 务必加 --config-only。"
   ]
 }
