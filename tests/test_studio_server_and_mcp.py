@@ -874,6 +874,28 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         req_del_ok = urllib.request.Request(f"{base_url}/api/assets/{linked_aid}", method="DELETE")
                         with urllib.request.urlopen(req_del_ok, timeout=5) as resp:
                             self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
+
+                        # 13. Verify new MCP tools: studio_list_templates, studio_import_work_assets, studio_list_assets, studio_attach_asset
+                        mcp_tpls = director_mcp.handle_tool_call("studio_list_templates", {"kind": "workflow_templates"}, base_url=base_url)
+                        self.assertGreaterEqual(len(mcp_tpls["workflow_templates"]), 5)
+
+                        mcp_imp = director_mcp.handle_tool_call(
+                            "studio_import_work_assets",
+                            {"work_id": "relay-demo", "items": [{"kind": "cast", "item_id": "hero", "with_voice": True}], "link": False},
+                            base_url=base_url,
+                        )
+                        self.assertGreaterEqual(len(mcp_imp["imported"]), 1)
+                        cast_aid_mcp = next(x["id"] for x in mcp_imp["imported"] if x["kind"] == "cast")
+
+                        mcp_assets = director_mcp.handle_tool_call("studio_list_assets", {"kind": "cast"}, base_url=base_url)
+                        self.assertTrue(any(x["id"] == cast_aid_mcp for x in mcp_assets["assets"]))
+
+                        mcp_att = director_mcp.handle_tool_call(
+                            "studio_attach_asset",
+                            {"work_id": ep1["work_id"], "asset_id": cast_aid_mcp},
+                            base_url=base_url,
+                        )
+                        self.assertTrue(mcp_att["ok"])
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()

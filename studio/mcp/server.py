@@ -342,6 +342,70 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "studio_list_templates",
+        "description": "List all built-in + user-custom templates from SQLite DB: image_styles (36+), video_styles (24+, with default_workflow_id), workflow_templates (ComfyUI API JSON + dynamic params), and quality_presets.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["image_styles", "video_styles", "workflow_templates", "quality_presets"],
+                    "description": "Optional filter to return only one template category.",
+                },
+            },
+        },
+    },
+    {
+        "name": "studio_list_assets",
+        "description": "List standalone assets in the Global Asset Library (SQLite data/frameforge.db): cast (with bound_voice), voice, bgm, scene, prop, plus reference counts.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["cast", "voice", "bgm", "scene", "prop"],
+                    "description": "Optional asset category filter.",
+                },
+            },
+        },
+    },
+    {
+        "name": "studio_attach_asset",
+        "description": "Attach a Global Asset Library item (by asset_id) directly into a work's storyboard (stamping asset_id, copying media & bound cast voice automatically).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "work_id": {"type": "string"},
+                "asset_id": {"type": "string", "description": "Global asset ID from studio_list_assets (e.g. ast_cast_xxxx)."},
+            },
+            "required": ["work_id", "asset_id"],
+        },
+    },
+    {
+        "name": "studio_import_work_assets",
+        "description": "Extract cast/voice/bgm/scene/prop items from a work into the Global Asset Library (copy-only or copy+link; supports with_voice on cast to auto-import & bind voice).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "work_id": {"type": "string"},
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["cast", "voice", "bgm", "scene", "prop"]},
+                            "item_id": {"type": "string"},
+                            "with_voice": {"type": "boolean"},
+                        },
+                        "required": ["kind", "item_id"],
+                    },
+                },
+                "link": {"type": "boolean", "description": "If true, stamp asset_id onto the source work to link them; false = independent copy."},
+            },
+            "required": ["work_id", "items"],
+        },
+    },
 ]
 
 
@@ -517,6 +581,29 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
             "feedback": str(args.get("feedback") or ""),
         })
         res["studio_url"] = _deep_link(url, wid, "progress")
+        return res
+    if name == "studio_list_templates":
+        res = _http_json(url, "GET", "/api/style-templates")
+        k = args.get("kind")
+        if k and k in res:
+            return {"kind": k, k: res[k]}
+        return res
+    if name == "studio_list_assets":
+        k = args.get("kind")
+        qs = f"?{urllib.parse.urlencode({'kind': k})}" if k else ""
+        return _http_json(url, "GET", f"/api/assets{qs}")
+    if name == "studio_attach_asset":
+        wid = args["work_id"]
+        res = _http_json(url, "POST", f"/api/works/{wid}/attach-asset", {"asset_id": args["asset_id"]})
+        res["studio_url"] = _deep_link(url, wid, "design")
+        return res
+    if name == "studio_import_work_assets":
+        res = _http_json(url, "POST", "/api/assets/import-from-work", {
+            "work_id": args["work_id"],
+            "items": args.get("items") or [],
+            "link": bool(args.get("link", False)),
+        })
+        res["studio_url"] = f"{url}/#/assets"
         return res
     if name == "studio_wait_task_update":
         wait_timeout = float(args.get("timeout") or 60.0)
