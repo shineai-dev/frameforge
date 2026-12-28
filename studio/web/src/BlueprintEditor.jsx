@@ -38,6 +38,7 @@ export default function BlueprintEditor({
   assets,
   reference,
   recipes,
+  styleTemplates = { image_styles: [], video_styles: [], quality_presets: [] },
   lintWarnings,
   audioAnalysis,
   onResetItem,
@@ -719,7 +720,55 @@ export default function BlueprintEditor({
                 </button>
               }
             />
-            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5">
+            <div className="rounded-2xl bg-[#131722] border border-slate-800 p-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pb-3 border-b border-slate-800/80">
+                <div>
+                  <label className="block text-indigo-300 font-medium mb-1">🎨 一键选用生图风格模板（可选，或选「无固定风格」自由发挥）</label>
+                  <select
+                    value={draft.style_template_id || 'none'}
+                    onChange={(e) => {
+                      const tid = e.target.value;
+                      const hit = (styleTemplates.image_styles || []).find((x) => x.id === tid);
+                      mutate((d) => {
+                        d.style_template_id = tid;
+                        if (hit && tid !== 'none') {
+                          d.style = hit.style_anchor_en || '';
+                          d.style_anchor = {
+                            ...(d.style_anchor || {}),
+                            description: hit.style_anchor_en || '',
+                            description_zh: hit.style_anchor_zh || '',
+                          };
+                        }
+                      });
+                    }}
+                    className="w-full bg-slate-900 border border-indigo-500/40 rounded-lg px-2.5 py-2 text-slate-100"
+                  >
+                    {(styleTemplates.image_styles || [{ id: 'none', name: '无固定风格（由 AI 自由发挥）', category: '通用' }]).map((st) => (
+                      <option key={st.id} value={st.id}>
+                        [{st.category}] {st.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-cyan-300 font-medium mb-1">🔥 全片默认云端画质 / 采样档位（各分镜可单独覆盖）</label>
+                  <select
+                    value={draft.render_options?.quality_preset || 'fast_preview'}
+                    onChange={(e) => mutate((d) => {
+                      d.render_options = { ...(d.render_options || {}), quality_preset: e.target.value };
+                    })}
+                    className="w-full bg-slate-900 border border-cyan-500/40 rounded-lg px-2.5 py-2 text-slate-100"
+                  >
+                    {(styleTemplates.quality_presets || [
+                      { id: 'fast_preview', name: '⚡ 极速省 CU 档（6 步 · 0.4 MP）' },
+                      { id: 'balanced_cinema', name: '🎬 电影均衡档（8 步 er_sde · 0.6 MP）' },
+                      { id: 'action_hq', name: '🔥 动作/打戏高清档（10 步 er_sde · 0.75 MP · 关稀疏）' },
+                    ]).map((qp) => (
+                      <option key={qp.id} value={qp.id}>{qp.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
                 <div>
                   <label className="block text-slate-400 mb-1">故事梗概</label>
@@ -1577,6 +1626,52 @@ export default function BlueprintEditor({
                             )}
                           </div>
                         </div>
+
+                        {/* Per-Shot Video Directing Style & Cloud Quality Override */}
+                        {(() => {
+                          const vStyles = styleTemplates.video_styles || [];
+                          const qPresets = styleTemplates.quality_presets || [];
+                          const curVs = vStyles.find((x) => x.id === (s.video_style_id || 'none'));
+                          return (
+                            <div className="rounded-xl bg-slate-950/55 border border-slate-800 p-2.5 space-y-1.5">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-slate-400 mb-1">🎬 本镜视频拍法模板（默认按 H3 官方规范自由发挥）</label>
+                                  <select
+                                    value={s.video_style_id || 'none'}
+                                    onChange={(e) => mutate((d) => { d.shots[idx].video_style_id = e.target.value; })}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  >
+                                    {(vStyles.length > 0 ? vStyles : [{ id: 'none', name: '无固定风格（按 H3 官方规范自由发挥）', category: '通用' }]).map((vs) => (
+                                      <option key={vs.id} value={vs.id}>[{vs.category}] {vs.name}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-slate-400 mb-1">🔥 本镜云端画质档位（可覆盖全局，如打戏单独开高清）</label>
+                                  <select
+                                    value={s.quality_preset || ''}
+                                    onChange={(e) => mutate((d) => {
+                                      if (e.target.value) d.shots[idx].quality_preset = e.target.value;
+                                      else delete d.shots[idx].quality_preset;
+                                    })}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                                  >
+                                    <option value="">跟随全片默认档位</option>
+                                    {qPresets.map((qp) => (
+                                      <option key={qp.id} value={qp.id}>{qp.name}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                              {curVs && curVs.id !== 'none' && (
+                                <div className="text-[11px] text-cyan-200/85 bg-cyan-950/25 border border-cyan-500/25 rounded-lg px-2.5 py-1">
+                                  🎥 运镜建议：{curVs.camera_recipe} · 💡 {curVs.tips}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {/* Orthogonal MV Audio Guide: (1) Drive Intent × (2) Audio Source */}
                         {(() => {

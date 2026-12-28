@@ -693,6 +693,29 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                         )
                         self.assertIn("global-pool-agent", scoped_task["notified_workers"])
                         self.assertNotIn("other-work-agent", scoped_task["notified_workers"])
+
+                        # 11. Verify built-in & custom style templates API (image_styles, video_styles, quality_presets)
+                        with urllib.request.urlopen(f"{base_url}/api/style-templates", timeout=5) as resp:
+                            tpls = json.loads(resp.read().decode("utf-8"))
+                            self.assertGreaterEqual(len(tpls["image_styles"]), 16)
+                            self.assertGreaterEqual(len(tpls["video_styles"]), 10)
+                            self.assertEqual(len(tpls["quality_presets"]), 3)
+
+                        req_st = urllib.request.Request(
+                            f"{base_url}/api/style-templates/image_styles",
+                            data=json.dumps({"id": "my_custom_noir", "name": "自定义黑白电影", "category": "自定义", "style_anchor_en": "noir"}).encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_st, timeout=5) as resp:
+                            st_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(st_res["ok"])
+                            self.assertTrue(any(x["id"] == "my_custom_noir" for x in st_res["templates"]["image_styles"]))
+
+                        req_del = urllib.request.Request(f"{base_url}/api/style-templates/image_styles/my_custom_noir", method="DELETE")
+                        with urllib.request.urlopen(req_del, timeout=5) as resp:
+                            del_res = json.loads(resp.read().decode("utf-8"))
+                            self.assertTrue(del_res["removed"])
                     finally:
                         wh_srv.shutdown()
                         wh_srv.server_close()

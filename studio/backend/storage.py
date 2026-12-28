@@ -223,3 +223,99 @@ def archive_work(work_id: str, cfg: dict[str, Any] | None = None) -> dict[str, A
         return {"ok": False, "mode": mode, "message": "Configure gdrive_sync_dir or gdrive_rclone_remote first"}
 
     return {"ok": True, "mode": "local", "target": str(src), "message": "Local storage mode — no external archive needed"}
+
+
+BUILTIN_STYLE_TEMPLATES_PATH = REPO_ROOT / "skills" / "frameforge-director" / "references" / "style_templates.json"
+VALID_STYLE_TEMPLATE_KINDS = ("image_styles", "video_styles", "quality_presets")
+
+
+def _user_style_templates_path() -> Path:
+    return get_config_path().parent / "user_style_templates.json"
+
+
+def list_style_templates() -> dict[str, list[dict[str, Any]]]:
+    """Return merged built-in + user-custom image styles, video shot styles, and quality presets."""
+    builtin: dict[str, Any] = {"image_styles": [], "video_styles": [], "quality_presets": []}
+    if BUILTIN_STYLE_TEMPLATES_PATH.is_file():
+        try:
+            loaded = json.loads(BUILTIN_STYLE_TEMPLATES_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                builtin.update(loaded)
+        except Exception:
+            pass
+
+    user_data: dict[str, Any] = {}
+    up = _user_style_templates_path()
+    if up.is_file():
+        try:
+            loaded = json.loads(up.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                user_data = loaded
+        except Exception:
+            pass
+
+    out: dict[str, list[dict[str, Any]]] = {}
+    for kind in VALID_STYLE_TEMPLATE_KINDS:
+        merged: list[dict[str, Any]] = []
+        by_id: dict[str, int] = {}
+        for item in (builtin.get(kind) or []):
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            rec = {**item, "source": "builtin"}
+            by_id[rec["id"]] = len(merged)
+            merged.append(rec)
+        for item in (user_data.get(kind) or []):
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            rec = {**item, "source": "user"}
+            if rec["id"] in by_id:
+                merged[by_id[rec["id"]]] = rec
+            else:
+                by_id[rec["id"]] = len(merged)
+                merged.append(rec)
+        out[kind] = merged
+    return out
+
+
+def save_style_template(kind: str, item: dict[str, Any]) -> dict[str, Any]:
+    if kind not in VALID_STYLE_TEMPLATE_KINDS:
+        raise ValueError(f"kind must be one of {VALID_STYLE_TEMPLATE_KINDS}")
+    tid = str(item.get("id") or "").strip()
+    if not tid:
+        raise ValueError("Template id is required")
+    up = _user_style_templates_path()
+    up.parent.mkdir(parents=True, exist_ok=True)
+    user_data: dict[str, list[dict[str, Any]]] = {}
+    if up.is_file():
+        try:
+            loaded = json.loads(up.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                user_data = loaded
+        except Exception:
+            pass
+    lst = [x for x in (user_data.get(kind) or []) if x.get("id") != tid]
+    clean = {k: v for k, v in item.items() if k != "source"}
+    clean["id"] = tid
+    lst.append(clean)
+    user_data[kind] = lst
+    up.write_text(json.dumps(user_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"ok": True, "kind": kind, "item": {**clean, "source": "user"}, "templates": list_style_templates()}
+
+
+def delete_style_template(kind: str, item_id: str) -> dict[str, Any]:
+    if kind not in VALID_STYLE_TEMPLATE_KINDS:
+        raise ValueError(f"kind must be one of {VALID_STYLE_TEMPLATE_KINDS}")
+    up = _user_style_templates_path()
+    user_data: dict[str, list[dict[str, Any]]] = {}
+    if up.is_file():
+        try:
+            loaded = json.loads(up.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                user_data = loaded
+        except Exception:
+            pass
+    before = len(user_data.get(kind) or [])
+    user_data[kind] = [x for x in (user_data.get(kind) or []) if x.get("id") != item_id]
+    up.parent.mkdir(parents=True, exist_ok=True)
+    up.write_text(json.dumps(user_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"ok": True, "removed": len(user_data[kind]) < before, "templates": list_style_templates()}

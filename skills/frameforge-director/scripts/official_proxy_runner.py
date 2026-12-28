@@ -173,6 +173,11 @@ def save():
 save()
 
 def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None, audio_guide=None):
+    QUALITY_PRESETS = {
+        "fast_preview": {"steps": 6, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "megapixels": 0.4, "use_sparse_attn": True, "sparse_start_percent": 0.2},
+        "balanced_cinema": {"steps": 8, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 0.6, "use_sparse_attn": True, "sparse_start_percent": 0.5},
+        "action_hq": {"steps": 10, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 0.75, "use_sparse_attn": False, "sparse_start_percent": 1.0},
+    }
     mode = shot.get("h3_mode", "ref2va")
     wf = copy.deepcopy(wf_ext_tpl if mode == "motion_extend" else wf_ref_tpl)
     if override_seed is not None and (not only_shots or shot["id"] in only_shots):
@@ -180,10 +185,22 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
     else:
         raw_seed = int(shot.get("seed", -1))
         seed = raw_seed if raw_seed >= 0 else random.randint(0, 2**31 - 1)
+    q_name = shot.get("quality_preset") or (sb.get("render_options") or {}).get("quality_preset") or "fast_preview"
+    qp = QUALITY_PRESETS.get(q_name, QUALITY_PRESETS["fast_preview"])
     wf["5"]["inputs"]["image"] = primary_img
     wf["56"]["inputs"]["value"] = max(2, int(round(float(shot["duration_sec"]))))
-    wf["61"]["inputs"]["megapixels"] = float(shot.get("megapixels", 0.4))
+    wf["61"]["inputs"]["megapixels"] = float(shot.get("megapixels") or qp["megapixels"])
     wf["54"]["inputs"]["seed"] = seed
+    wf["54"]["inputs"]["steps"] = int(shot.get("steps") or qp["steps"])
+    wf["54"]["inputs"]["cfg"] = float(shot.get("cfg") or qp["cfg"])
+    wf["54"]["inputs"]["sampler_name"] = str(shot.get("sampler_name") or qp["sampler_name"])
+    wf["54"]["inputs"]["scheduler"] = str(shot.get("scheduler") or qp["scheduler"])
+    if "59" in wf:
+        if qp.get("use_sparse_attn", True):
+            wf["59"]["inputs"]["start_percent"] = float(qp.get("sparse_start_percent", 0.2))
+            wf["54"]["inputs"]["model"] = ["59", 0]
+        else:
+            wf["54"]["inputs"]["model"] = ["1", 0]
     wf["16"]["inputs"]["filename_prefix"] = f"frameforge/{sb['work_id']}_{shot['id']}"
 
     if mode == "fl2va":

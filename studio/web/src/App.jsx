@@ -6,6 +6,7 @@ import RegenerateModal from './RegenerateModal';
 import RevisionSidebar from './RevisionSidebar';
 import SectionHeader from './SectionHeader';
 import { SeriesDetailView, SeriesListView } from './SeriesView';
+import StyleTemplatesView from './StyleTemplatesView';
 import TimelineView from './TimelineView';
 import {
   AUDIO_GUIDE_MODE_LABELS,
@@ -76,6 +77,7 @@ export default function App() {
   const [works, setWorks] = useState([]);
   const [seriesList, setSeriesList] = useState([]);
   const [recipes, setRecipes] = useState([]);
+  const [styleTemplates, setStyleTemplates] = useState({ image_styles: [], video_styles: [], quality_presets: [] });
   const [workers, setWorkers] = useState([]);
   const [doorbellOverview, setDoorbellOverview] = useState({ latest_seq: 0, supported_worker_kinds: ['threejs_previs', 'blender_3d'], directors: [], workers: [] });
   const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
@@ -100,12 +102,13 @@ export default function App() {
 
   const loadGlobals = useCallback(async () => {
     try {
-      const [cfg, wk, ser, rec, db] = await Promise.all([
+      const [cfg, wk, ser, rec, db, stpl] = await Promise.all([
         api('/api/config'),
         api('/api/works'),
         api('/api/series'),
         api('/api/recipes'),
         api('/api/doorbell/status').catch(() => ({ latest_seq: 0, supported_worker_kinds: ['threejs_previs', 'blender_3d'], directors: [], workers: [] })),
+        api('/api/style-templates').catch(() => ({ image_styles: [], video_styles: [], quality_presets: [] })),
       ]);
       setConfig(cfg);
       setWorks(wk.works || []);
@@ -113,6 +116,7 @@ export default function App() {
       setRecipes(rec.recipes || []);
       setDoorbellOverview(db);
       setWorkers(db.workers || []);
+      setStyleTemplates(stpl);
     } catch (err) {
       console.error(err);
     }
@@ -459,6 +463,7 @@ export default function App() {
           <WorkDetailView
             detail={workDetail}
             recipes={recipes}
+            styleTemplates={styleTemplates}
             workers={workers}
             activeTab={route.tab}
             onTab={(t) => navigate(`#/works/${route.workId}?tab=${t}`)}
@@ -468,7 +473,15 @@ export default function App() {
             showToast={showToast}
           />
         )}
-        {route.view === 'recipes' && <RecipesView recipes={recipes} onSaved={loadGlobals} showToast={showToast} />}
+        {route.view === 'recipes' && (
+          <StyleTemplatesView
+            styleTemplates={styleTemplates}
+            api={api}
+            onReload={loadGlobals}
+            showToast={showToast}
+            renderRecipesContent={() => <RecipesView recipes={recipes} onSaved={loadGlobals} showToast={showToast} />}
+          />
+        )}
         {route.view === 'create' && (
           <CreateWorkView
             recipes={recipes}
@@ -560,7 +573,7 @@ function WorksView({ works, onOpen, onNew }) {
   );
 }
 
-function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBack, onOpenSeries, onReload, showToast }) {
+function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeTab, onTab, onBack, onOpenSeries, onReload, showToast }) {
   const [viewMode, setViewMode] = useState('steps'); // 'steps' | 'timeline'
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
@@ -1343,6 +1356,7 @@ function WorkDetailView({ detail, recipes, workers = [], activeTab, onTab, onBac
               assets={assets}
               reference={reference}
               recipes={recipes}
+              styleTemplates={styleTemplates}
               lintWarnings={detail.lint_warnings}
               audioAnalysis={detail.audio_analysis}
               onResetItem={resetItem}

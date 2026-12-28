@@ -605,9 +605,12 @@ class TestM4Regression(unittest.TestCase):
         import subprocess
         import official_proxy_runner as opr
 
-        # 1. Remote runner script must check keyframe_start_mode == "prev_tail" in addition to motion_extend
+        # 1. Remote runner script must check keyframe_start_mode == "prev_tail" and quality_preset injection
         self.assertIn('shot.get("keyframe_start_mode") == "prev_tail"', opr.REMOTE_RUNNER_TEMPLATE)
         self.assertIn('"primary_img": primary', opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn('"action_hq"', opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn('"er_sde"', opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertTrue((ROOT / "skills" / "frameforge-director" / "references" / "h3-prompt-spec.md").is_file())
 
         # 2. Local upload must extract and upload prev_tail.jpg for ref2va + keyframe_start_mode="prev_tail"
         with tempfile.TemporaryDirectory() as tmp:

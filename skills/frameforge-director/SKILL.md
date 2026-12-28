@@ -115,6 +115,16 @@ After user confirms:
 
 ---
 
+## Gate 1: Director Blueprint & Style Selection Sign-Off (0 CU)
+
+- **Let the User Pick Visual & Video Styles in Studio Web UI**: Before locking `storyboard.json`, direct the user to FrameForge Studio (`#/recipes` → `🎨 生图风格库` & `🎬 生视频风格与画质`, or directly inside Tab ① `设计与总方案` / per-shot cards) to choose:
+  1. A global **Image Style Template** (`style_template_id`, e.g. `hollywood_35mm_film`, `shinkai_luminous_anime`, `ue5_cinematic_3d`, or `none` for freeform);
+  2. A default **Cloud Quality Preset** (`render_options.quality_preset`: `fast_preview` / `balanced_cinema` / `action_hq`, overridable per shot — e.g. use `action_hq` on fight/oner shots and `fast_preview` on dialogue shots!);
+  3. Optional per-shot **Video Style Template** (`shots[].video_style_id`, or `none` to let the Director write freely).
+- **Mandatory MiniMax-H3 Official Prompt Spec (`references/h3-prompt-spec.md`)**: Whether the user picks a style template OR chooses **"No Fixed Style (`none`)"**, ALWAYS read and strictly follow `references/h3-prompt-spec.md` (official 6-section Ref2VA / 3-section I2VA-FL2VA structure, official 12 camera motion triplets, `(S1)` + `<d>[Language] ...</d>` dialogue/voiceover syntax, and action causality rules) when authoring `shots[].prompt`.
+
+---
+
 ## Universal 3-Tier Pluggable Provider Matrix (Present Choices to User in Gate 1)
 
 Every one of the 5 media layers supports the same 3 tiers — **Local source** / **Current Agent's dynamically discovered MCPs, Skills, or Subagents** / **Built-in FrameForge engines**. Never hardcode or assume a specific vendor tool name: in Gate 0/1, inspect what image, audio/TTS/music, or video tools/MCPs/skills are currently available in your own runtime, and present them to the user as `agent_*` choices.

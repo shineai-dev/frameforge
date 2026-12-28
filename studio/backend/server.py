@@ -38,13 +38,16 @@ sys.path.insert(0, str(SKILL_SCRIPTS))
 from storage import (
     BUILTIN_RECIPES_DIR,
     archive_work,
+    delete_style_template,
     detect_lan_ip,
     get_series_dir,
     get_user_recipes_dir,
     get_work_dir,
     get_works_root,
+    list_style_templates,
     load_config,
     save_config,
+    save_style_template,
 )
 from series_manager import (
     create_next_episode,
@@ -684,6 +687,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"recipes": list_all_recipes()})
             return
 
+        if path == "/api/style-templates":
+            self._send_json(list_style_templates())
+            return
+
         m_rec = re.match(r"^/api/recipes/([^/]+)$", path)
         if m_rec:
             rec = get_recipe(m_rec.group(1))
@@ -900,6 +907,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "work_id": wid})
                 return
 
+            m_st_del = re.match(r"^/api/style-templates/([^/]+)/([^/]+)$", path)
+            if m_st_del:
+                res = delete_style_template(m_st_del.group(1), m_st_del.group(2))
+                BUS.publish("recipe_updated", {"kind": m_st_del.group(1), "deleted_id": m_st_del.group(2)})
+                self._send_json(res)
+                return
+
             m_wk_del = re.match(r"^/api/workers/([^/]+)$", path)
             if m_wk_del:
                 res = unregister_worker(m_wk_del.group(1))
@@ -953,6 +967,13 @@ class StudioHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            m_st_del = re.match(r"^/api/style-templates/([^/]+)/([^/]+)$", path)
+            if m_st_del:
+                res = delete_style_template(m_st_del.group(1), m_st_del.group(2))
+                BUS.publish("recipe_updated", {"kind": m_st_del.group(1), "deleted_id": m_st_del.group(2)})
+                self._send_json(res)
+                return
+
             m_wk_del = re.match(r"^/api/workers/([^/]+)$", path)
             if m_wk_del:
                 res = unregister_worker(m_wk_del.group(1))
@@ -988,6 +1009,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path == "/api/recipes":
                 saved = save_recipe(body)
                 self._send_json(saved, 201)
+                return
+
+            m_st_save = re.match(r"^/api/style-templates/([^/]+)$", path)
+            if m_st_save:
+                res = save_style_template(m_st_save.group(1), body)
+                BUS.publish("recipe_updated", {"kind": m_st_save.group(1), "id": res["item"]["id"]})
+                self._send_json(res, 201)
                 return
 
             m_les = re.match(r"^/api/recipes/([^/]+)/lessons$", path)
