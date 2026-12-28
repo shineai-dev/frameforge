@@ -709,7 +709,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not fpath.is_file():
                 self._send_json({"error": "Template media not found"}, 404)
             else:
-                self._serve_file(fpath)
+                self._serve_file_with_range(fpath)
             return
 
         m_rec = re.match(r"^/api/recipes/([^/]+)$", path)
