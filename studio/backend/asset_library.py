@@ -394,6 +394,9 @@ def list_importable_from_work(work_id: str, cfg: dict[str, Any] | None = None) -
         img_rel = c.get("sheet_path") or c.get("image_path") or ""
         if img_rel and not (wdir / img_rel).is_file():
             img_rel = c.get("image_path") or ""
+        vrel = c.get("voice_path") or f"cast/{cid}_voice.wav"
+        has_voice_file = bool(vrel and (wdir / vrel).is_file())
+        has_voice = bool(has_voice_file or c.get("voice_prompt"))
         items["cast"].append({
             "kind": "cast",
             "item_id": cid,
@@ -401,10 +404,9 @@ def list_importable_from_work(work_id: str, cfg: dict[str, Any] | None = None) -
             "description": c.get("description_zh") or c.get("description") or "",
             "preview_url": _furl(img_rel) if (img_rel and (wdir / img_rel).is_file()) else "",
             "linked_asset_id": c.get("asset_id") or "",
+            "has_voice": has_voice,
         })
-        vrel = c.get("voice_path") or f"cast/{cid}_voice.wav"
-        has_voice_file = bool(vrel and (wdir / vrel).is_file())
-        if has_voice_file or c.get("voice_prompt"):
+        if has_voice:
             items["voice"].append({
                 "kind": "voice",
                 "item_id": cid,
@@ -496,12 +498,60 @@ def import_from_work(
 
     conn = _open_db(cfg)
     try:
+        # Normalize selection: create voices before casts so cast+voice for the same item_id
+        # are deduplicated and automatically bound together!
+        voice_ids_to_create: set[str] = set()
+        cast_bind_voice: set[str] = set()
+        ordered_non_voice: list[dict[str, Any]] = []
         for sel in selected_items:
             kind = str(sel.get("kind") or "").strip().lower()
             item_id = str(sel.get("item_id") or "").strip()
             if kind not in VALID_ASSET_KINDS or not item_id:
                 continue
+            if kind == "voice":
+                voice_ids_to_create.add(item_id)
+            else:
+                if kind == "cast" and sel.get("with_voice"):
+                    voice_ids_to_create.add(item_id)
+                    cast_bind_voice.add(item_id)
+                ordered_non_voice.append({"kind": kind, "item_id": item_id})
 
+        # Also auto-bind if user selected BOTH cast and voice for the same item_id
+        selected_cast_ids = {x["item_id"] for x in ordered_non_voice if x["kind"] == "cast"}
+        cast_bind_voice.update(selected_cast_ids & voice_ids_to_create)
+
+        created_voice_by_item: dict[str, str] = {}
+        for item_id in sorted(voice_ids_to_create):
+            obj = next((c for c in (sb.get("cast") or []) if c.get("id") == item_id), None)
+            if not obj:
+                continue
+            vaid = _new_asset_id("voice")
+            vdir = media_root / vaid
+            vname = f"{obj.get('name') or item_id} 音色"
+            vdesc = obj.get("voice_prompt") or ""
+            vdesc_zh = obj.get("voice_prompt_zh") or obj.get("voice_sample_line") or ""
+            vrel = obj.get("voice_path") or f"cast/{item_id}_voice.wav"
+            vmedia = _copy_if_exists(wdir / vrel, vdir, "voice")
+            vextra = {
+                "voice_provider": obj.get("voice_provider", "bootstrap_first"),
+                "voice_sample_line": obj.get("voice_sample_line", ""),
+            }
+            if link:
+                obj["voice_asset_id"] = vaid
+                sb_dirty = True
+            conn.execute(
+                """
+                INSERT INTO assets (id, kind, name, description, description_zh, prompt, prompt_zh, media_rel, voice_rel, extra_json, source_work_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (vaid, "voice", vname, vdesc, vdesc_zh, vdesc, obj.get("voice_prompt_zh") or "", vmedia, "", json.dumps(vextra, ensure_ascii=False), wid, now, now),
+            )
+            created_voice_by_item[item_id] = vaid
+            imported.append({"id": vaid, "kind": "voice", "name": vname, "linked": bool(link)})
+
+        for sel in ordered_non_voice:
+            kind = sel["kind"]
+            item_id = sel["item_id"]
             aid = _new_asset_id(kind)
             adir = media_root / aid
             name = item_id
@@ -522,34 +572,15 @@ def import_from_work(
                 if (not src_img or not src_img.is_file()) and obj.get("image_path"):
                     src_img = wdir / obj["image_path"]
                 media_rel = _copy_if_exists(src_img, adir, "cast")
-                vrel = obj.get("voice_path") or f"cast/{item_id}_voice.wav"
-                voice_rel = _copy_if_exists(wdir / vrel, adir, "voice")
                 extra = {
                     "voice_provider": obj.get("voice_provider", "bootstrap_first"),
                     "voice_prompt": obj.get("voice_prompt", ""),
                     "voice_sample_line": obj.get("voice_sample_line", ""),
                 }
+                if item_id in cast_bind_voice and item_id in created_voice_by_item:
+                    extra["voice_asset_id"] = created_voice_by_item[item_id]
                 if link:
                     obj["asset_id"] = aid
-                    sb_dirty = True
-
-            elif kind == "voice":
-                obj = next((c for c in (sb.get("cast") or []) if c.get("id") == item_id), None)
-                if not obj:
-                    continue
-                name = f"{obj.get('name') or item_id} 音色"
-                desc = obj.get("voice_prompt") or ""
-                desc_zh = obj.get("voice_prompt_zh") or obj.get("voice_sample_line") or ""
-                prompt = obj.get("voice_prompt") or ""
-                prompt_zh = obj.get("voice_prompt_zh") or ""
-                vrel = obj.get("voice_path") or f"cast/{item_id}_voice.wav"
-                media_rel = _copy_if_exists(wdir / vrel, adir, "voice")
-                extra = {
-                    "voice_provider": obj.get("voice_provider", "bootstrap_first"),
-                    "voice_sample_line": obj.get("voice_sample_line", ""),
-                }
-                if link:
-                    obj["voice_asset_id"] = aid
                     sb_dirty = True
 
             elif kind == "scene":

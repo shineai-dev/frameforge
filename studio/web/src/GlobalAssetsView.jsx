@@ -23,6 +23,7 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
   const [importable, setImportable] = useState(null);
   const [importLoading, setImportLoading] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState({}); // { "kind::item_id": true }
+  const [castWithVoice, setCastWithVoice] = useState({}); // { item_id: true/false }
   const [linkOnImport, setLinkOnImport] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -47,6 +48,11 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
     try {
       const res = await api(`/api/assets/importable/${encodeURIComponent(wid)}`);
       setImportable(res);
+      const defVoices = {};
+      ((res?.items?.cast) || []).forEach((c) => {
+        if (c.has_voice) defVoices[c.item_id] = true;
+      });
+      setCastWithVoice(defVoices);
     } catch (err) {
       showToast(`读取作品可导入资产失败：${err.message}`);
       setImportable(null);
@@ -73,7 +79,10 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
       .filter(([, v]) => v)
       .map(([k]) => {
         const [kind, ...rest] = k.split('::');
-        return { kind, item_id: rest.join('::') };
+        const item_id = rest.join('::');
+        return kind === 'cast'
+          ? { kind, item_id, with_voice: Boolean(castWithVoice[item_id]) }
+          : { kind, item_id };
       });
     if (!importWorkId || chosen.length === 0) {
       showToast('请先勾选至少一项要导入的资产');
@@ -359,8 +368,8 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
                         <option key={v.id} value={v.id}>🎙️ {v.name} ({v.id})</option>
                       ))}
                     </select>
-                    {(a.bound_voice?.media_url || a.voice_url) && (
-                      <audio controls className="w-full h-8" src={a.bound_voice?.media_url || a.voice_url} />
+                    {a.bound_voice?.media_url && (
+                      <audio controls className="w-full h-8" src={a.bound_voice.media_url} />
                     )}
                   </div>
                 )}
@@ -493,25 +502,53 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
                         {arr.map((it) => {
                           const key = `${kt.id}::${it.item_id}`;
                           const checked = Boolean(selectedKeys[key]);
+                          const coveredByCast =
+                            kt.id === 'voice' &&
+                            Boolean(selectedKeys[`cast::${it.item_id}`]) &&
+                            Boolean(castWithVoice[it.item_id]);
                           return (
-                            <label
+                            <div
                               key={key}
-                              className={`flex items-center gap-2.5 rounded-lg p-2 border cursor-pointer transition ${
-                                checked ? 'bg-emerald-950/35 border-emerald-500/50' : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                              className={`rounded-lg p-2 border transition space-y-1.5 ${
+                                coveredByCast
+                                  ? 'bg-slate-900/40 border-cyan-500/30 opacity-75'
+                                  : checked
+                                    ? 'bg-emerald-950/35 border-emerald-500/50'
+                                    : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
                               }`}
                             >
-                              <input type="checkbox" checked={checked} onChange={() => toggleSelectImport(kt.id, it.item_id)} />
-                              {it.preview_url && kt.id !== 'voice' && kt.id !== 'bgm' && (
-                                <img src={it.preview_url} alt={it.name} className="w-10 h-10 rounded object-cover shrink-0 bg-black" />
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <div className="font-medium text-white truncate">{it.name}</div>
-                                <div className="text-[10px] text-slate-400 truncate">{it.description || it.item_id}</div>
-                                {it.linked_asset_id && (
-                                  <div className="text-[10px] text-amber-300">已关联：{it.linked_asset_id}</div>
+                              <label className="flex items-center gap-2.5 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  disabled={coveredByCast}
+                                  checked={coveredByCast || checked}
+                                  onChange={() => toggleSelectImport(kt.id, it.item_id)}
+                                />
+                                {it.preview_url && kt.id !== 'voice' && kt.id !== 'bgm' && (
+                                  <img src={it.preview_url} alt={it.name} className="w-10 h-10 rounded object-cover shrink-0 bg-black" />
                                 )}
-                              </div>
-                            </label>
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-medium text-white truncate">{it.name}</div>
+                                  <div className="text-[10px] text-slate-400 truncate">{it.description || it.item_id}</div>
+                                  {coveredByCast && (
+                                    <div className="text-[10px] text-cyan-300">🔗 将随上方角色一同导入并自动绑定</div>
+                                  )}
+                                  {!coveredByCast && it.linked_asset_id && (
+                                    <div className="text-[10px] text-amber-300">已关联：{it.linked_asset_id}</div>
+                                  )}
+                                </div>
+                              </label>
+                              {kt.id === 'cast' && checked && it.has_voice && (
+                                <label className="flex items-center gap-1.5 pl-6 text-[11px] text-cyan-300 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(castWithVoice[it.item_id])}
+                                    onChange={(e) => setCastWithVoice((prev) => ({ ...prev, [it.item_id]: e.target.checked }))}
+                                  />
+                                  <span>🎙️ 同时提取该角色音色并自动绑定</span>
+                                </label>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
