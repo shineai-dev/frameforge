@@ -610,6 +610,10 @@ class TestM4Regression(unittest.TestCase):
         self.assertIn('"primary_img": primary', opr.REMOTE_RUNNER_TEMPLATE)
         self.assertIn('"action_hq"', opr.REMOTE_RUNNER_TEMPLATE)
         self.assertIn('"er_sde"', opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn("realesr-animevideov3.pth", opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn("RealESRGAN_x2plus.pth", opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn("rife-ncnn-vulkan", opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn("http://127.0.0.1:8188/free", opr.REMOTE_RUNNER_TEMPLATE)
         self.assertTrue((ROOT / "skills" / "frameforge-director" / "references" / "h3-prompt-spec.md").is_file())
 
         # 2. Local upload must extract and upload prev_tail.jpg for ref2va + keyframe_start_mode="prev_tail"

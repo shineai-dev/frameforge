@@ -489,6 +489,182 @@ try:
             "remote_file": f"content/ff_work/{sid}.mp4",
         }
         save()
+
+    # Optional Cloud L4 Post-Render Enhancement (Step A: 24fps AI 1080p Upscale -> Step B: RIFE 48/60fps)
+    ro = sb.get("render_options") or {}
+    cloud_upscale = str(ro.get("cloud_upscale") or "none").strip()
+    cloud_fps = int(ro.get("cloud_fps") or 24)
+    if phase in ("all", "shots") and (cloud_upscale in ("1080p_photo", "1080p_anime") or cloud_fps in (48, 60)):
+        state["phase"] = "enhancing"
+        save()
+        # Unload H3 from L4 VRAM cleanly so full 24GB VRAM is available for FP16 upscale + RIFE
+        try:
+            freq = urllib.request.Request(
+                "http://127.0.0.1:8188/free",
+                data=json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            urllib.request.urlopen(freq, timeout=15).read()
+        except Exception:
+            pass
+
+        res_cfg = sb.get("resolution") or {"width": 1280, "height": 720}
+        tgt_w, tgt_h = (1920, 1080) if int(res_cfg.get("width", 1280)) >= int(res_cfg.get("height", 720)) else (1080, 1920)
+        up_urls = {
+            "1080p_anime": ("realesr-animevideov3.pth", "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth"),
+            "1080p_photo": ("RealESRGAN_x2plus.pth", "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"),
+        }
+        up_model = None
+        if cloud_upscale in up_urls:
+            fname, url_dl = up_urls[cloud_upscale]
+            up_dir = Path("/content/ComfyUI/models/upscale_models")
+            up_dir.mkdir(parents=True, exist_ok=True)
+            up_path = up_dir / fname
+            if not up_path.is_file():
+                try:
+                    urllib.request.urlretrieve(url_dl, str(up_path))
+                except Exception as dl_err:
+                    print(f"[enhance] upscale weight download fallback: {dl_err}")
+            if up_path.is_file():
+                try:
+                    import torch
+                    import spandrel
+                    up_model = spandrel.ModelLoader().load_from_file(str(up_path)).eval().cuda().half()
+                except Exception as ld_err:
+                    print(f"[enhance] spandrel load fallback: {ld_err}")
+
+        # Prepare RIFE v4.25/v4.26 via practical-rife / ComfyUI-Frame-Interpolation if installed, else FFmpeg mci fallback
+        rife_cli = shutil.which("rife-ncnn-vulkan")
+
+        for shot in sb["shots"]:
+            sid = shot["id"]
+            if only_shots and sid not in only_shots:
+                continue
+            clip = WORK / f"{sid}.mp4"
+            if not clip.is_file():
+                continue
+            t_enh = time.time()
+            cur_in = clip
+            engines_used = []
+            # Step A: 24fps -> 1080p AI Upscale FIRST (keeps frame count at 24fps for max speed)
+            if cloud_upscale in ("1080p_photo", "1080p_anime"):
+                up_out = WORK / f"{sid}_up1080.mp4"
+                if up_model is not None:
+                    try:
+                        import torch
+                        import numpy as np
+                        pr = subprocess.run(
+                            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "json", str(cur_in)],
+                            check=True, capture_output=True, text=True,
+                        )
+                        st_info = json.loads(pr.stdout)["streams"][0]
+                        iw, ih = int(st_info["width"]), int(st_info["height"])
+                        fps_str = st_info.get("r_frame_rate", "24/1")
+                        dec = subprocess.Popen(
+                            ["ffmpeg", "-v", "error", "-i", str(cur_in), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                            stdout=subprocess.PIPE,
+                        )
+                        scale = int(getattr(up_model, "scale", 2) or 2)
+                        ow, oh = iw * scale, ih * scale
+                        enc = subprocess.Popen(
+                            [
+                                "ffmpeg", "-y", "-v", "error",
+                                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{ow}x{oh}", "-r", fps_str, "-i", "-",
+                                "-i", str(cur_in), "-map", "0:v:0", "-map", "1:a?",
+                                "-vf", f"scale={tgt_w}:{tgt_h}:flags=lanczos",
+                                "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy",
+                                str(up_out),
+                            ],
+                            stdin=subprocess.PIPE,
+                        )
+                        frame_bytes = iw * ih * 3
+                        with torch.inference_mode():
+                            while True:
+                                raw = dec.stdout.read(frame_bytes)
+                                if len(raw) < frame_bytes:
+                                    break
+                                arr = np.frombuffer(raw, dtype=np.uint8).reshape(ih, iw, 3)
+                                ten = torch.from_numpy(arr.copy()).permute(2, 0, 1).unsqueeze(0).cuda().half().div_(255.0)
+                                out_t = up_model(ten).clamp_(0.0, 1.0).mul_(255.0).byte().squeeze(0).permute(1, 2, 0).cpu().numpy()
+                                enc.stdin.write(out_t.tobytes())
+                        enc.stdin.close()
+                        dec.wait()
+                        enc.wait()
+                        if up_out.is_file() and up_out.stat().st_size > 0:
+                            cur_in = up_out
+                            engines_used.append(cloud_upscale)
+                    except Exception as uerr:
+                        print(f"[enhance] {sid} GPU upscale failed, falling back to ffmpeg lanczos: {uerr}")
+                if cur_in != up_out:
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y", "-i", str(cur_in),
+                            "-vf", f"scale={tgt_w}:{tgt_h}:flags=lanczos,unsharp=3:3:0.5:3:3:0.0",
+                            "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy",
+                            str(up_out),
+                        ],
+                        check=True, capture_output=True,
+                    )
+                    cur_in = up_out
+                    engines_used.append("ffmpeg_lanczos_1080p")
+
+            # Step B: RIFE Optical-Flow Frame Interpolation (24fps -> 48fps / 60fps) per-shot (zero cross-cut ghosting)
+            if cloud_fps in (48, 60):
+                fps_out = WORK / f"{sid}_fps{cloud_fps}.mp4"
+                used_rife = False
+                if rife_cli:
+                    try:
+                        f_in = WORK / f"_rife_in_{sid}"
+                        f_out = WORK / f"_rife_out_{sid}"
+                        shutil.rmtree(f_in, ignore_errors=True)
+                        shutil.rmtree(f_out, ignore_errors=True)
+                        f_in.mkdir(parents=True, exist_ok=True)
+                        f_out.mkdir(parents=True, exist_ok=True)
+                        subprocess.run(["ffmpeg", "-y", "-i", str(cur_in), "-q:v", "2", str(f_in / "%06d.jpg")], check=True, capture_output=True)
+                        in_cnt = len(list(f_in.glob("*.jpg")))
+                        tgt_cnt = max(in_cnt, int(round(in_cnt * (cloud_fps / 24.0))))
+                        subprocess.run([rife_cli, "-i", str(f_in), "-o", str(f_out), "-n", str(tgt_cnt)], check=True, capture_output=True)
+                        subprocess.run(
+                            [
+                                "ffmpeg", "-y", "-framerate", str(cloud_fps), "-i", str(f_out / "%06d.png"),
+                                "-i", str(cur_in), "-map", "0:v:0", "-map", "1:a?",
+                                "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy",
+                                str(fps_out),
+                            ],
+                            check=True, capture_output=True,
+                        )
+                        shutil.rmtree(f_in, ignore_errors=True)
+                        shutil.rmtree(f_out, ignore_errors=True)
+                        if fps_out.is_file() and fps_out.stat().st_size > 0:
+                            cur_in = fps_out
+                            used_rife = True
+                            engines_used.append(f"rife_{cloud_fps}fps")
+                    except Exception as rerr:
+                        print(f"[enhance] {sid} RIFE fallback to ffmpeg minterpolate: {rerr}")
+                if not used_rife:
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y", "-i", str(cur_in),
+                            "-vf", f"minterpolate=fps={cloud_fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1",
+                            "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy",
+                            str(fps_out),
+                        ],
+                        check=True, capture_output=True,
+                    )
+                    cur_in = fps_out
+                    engines_used.append(f"ffmpeg_mci_{cloud_fps}fps")
+
+            if cur_in != clip:
+                shutil.move(str(cur_in), str(clip))
+                state["shots"].setdefault(sid, {})["enhanced"] = {
+                    "cloud_upscale": cloud_upscale,
+                    "cloud_fps": cloud_fps,
+                    "engines": engines_used,
+                    "elapsed_sec": round(time.time() - t_enh, 1),
+                }
+                save()
+
     state["phase"] = "done"
     state["done"] = True
     save()

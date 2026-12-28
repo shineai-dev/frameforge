@@ -602,6 +602,38 @@ export default function BlueprintEditor({
               </span>
             </label>
 
+            {/* Cloud L4 Post-Render AI 1080p Upscale & RIFE Interpolation */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs bg-sky-950/20 border border-sky-500/30 rounded-xl px-3.5 py-3">
+              <div>
+                <label className="block text-sky-300 font-medium mb-1">🔍 云端 L4 AI 超分（1080p · 全片出图后释放显存顺手批跑）</label>
+                <select
+                  value={draft.render_options?.cloud_upscale || 'none'}
+                  onChange={(e) => mutate((d) => {
+                    d.render_options = { ...(d.render_options || {}), cloud_upscale: e.target.value };
+                  })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                >
+                  <option value="none">关闭（保持原 720p 分辨率 · 0 额外耗时）</option>
+                  <option value="1080p_anime">1080p 动漫/3D 极速超分（realesr-animevideov3 · ~30 秒 / ~0.015 CU）</option>
+                  <option value="1080p_photo">1080p 写实精修超分（RealESRGAN_x2plus · ~1.5-2 分钟 / ~0.05 CU）</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sky-300 font-medium mb-1">🎞️ 云端 L4 AI 光流补帧（RIFE · 逐镜独立处理无跨切鬼影）</label>
+                <select
+                  value={Number(draft.render_options?.cloud_fps || 24)}
+                  onChange={(e) => mutate((d) => {
+                    d.render_options = { ...(d.render_options || {}), cloud_fps: Number(e.target.value) };
+                  })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                >
+                  <option value={24}>保持 24fps（电影/动漫推荐 · 0 额外耗时）</option>
+                  <option value={48}>48fps（RIFE 光流补帧 · ~25 秒 / ~0.02 CU）</option>
+                  <option value={60}>60fps（RIFE 丝滑补帧 · 打戏/一镜到底推荐 · ~30-50 秒）</option>
+                </select>
+              </div>
+            </div>
+
             {(audio.mode === 'source_audio' || assets?.has_source_audio || shots.some((s) => s.audio_guide || (s.audio_guide_mode && s.audio_guide_mode !== 'none'))) && onSliceAudioGuides && (
               <div className="space-y-3 text-xs bg-fuchsia-950/25 border border-fuchsia-500/30 rounded-xl px-3.5 py-3">
                 <div className="flex items-start justify-between gap-3 flex-wrap">

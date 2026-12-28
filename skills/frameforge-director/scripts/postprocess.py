@@ -670,6 +670,16 @@ def postprocess_work(
     sb = json.loads((work_dir / "storyboard.json").read_text(encoding="utf-8"))
     res = sb["resolution"]
     width, height, fps = int(res["width"]), int(res["height"]), int(res["fps"])
+    ro = sb.get("render_options") or {}
+    cloud_upscale = str(ro.get("cloud_upscale") or "none").strip()
+    if cloud_upscale in ("1080p_photo", "1080p_anime"):
+        if width >= height:
+            width, height = max(width, 1920), max(height, 1080)
+        else:
+            width, height = max(width, 1080), max(height, 1920)
+    cloud_fps = int(ro.get("cloud_fps") or 0)
+    if cloud_fps in (48, 60):
+        fps = cloud_fps
     out_dir = work_dir / "output"
     tmp_dir = out_dir / "_tmp"
     out_dir.mkdir(parents=True, exist_ok=True)
