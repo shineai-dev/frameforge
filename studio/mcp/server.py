@@ -344,21 +344,24 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "studio_list_templates",
-        "description": "List all built-in + user-custom templates from SQLite DB: image_styles (36+), video_styles (24+, with default_workflow_id), workflow_templates (ComfyUI API JSON + dynamic params), and quality_presets.",
+        "description": "Search/list templates as compact token-saving summaries (strips bulky workflow_json & long prompts by default). Pass `id` to fetch full detail of one template (and `include_json: true` only if you need raw ComfyUI node JSON).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "kind": {
                     "type": "string",
                     "enum": ["image_styles", "video_styles", "workflow_templates", "quality_presets"],
-                    "description": "Optional filter to return only one template category.",
+                    "description": "Optional filter for one template category.",
                 },
+                "query": {"type": "string", "description": "Optional keyword filter (matches id, name, category, description)."},
+                "id": {"type": "string", "description": "Optional single template ID to fetch full detail."},
+                "include_json": {"type": "boolean", "default": False, "description": "Only used with `id`: include raw workflow_json."},
             },
         },
     },
     {
         "name": "studio_list_assets",
-        "description": "List standalone assets in the Global Asset Library (SQLite data/frameforge.db): cast (with bound_voice), voice, bgm, scene, prop, plus reference counts.",
+        "description": "Search/list standalone Global Asset Library items (cast, voice, bgm, scene, prop) as compact summaries to save context tokens.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -367,6 +370,8 @@ TOOLS: list[dict[str, Any]] = [
                     "enum": ["cast", "voice", "bgm", "scene", "prop"],
                     "description": "Optional asset category filter.",
                 },
+                "query": {"type": "string", "description": "Optional keyword filter (matches name, id, description)."},
+                "limit": {"type": "integer", "default": 30, "description": "Max items to return (default 30, max 100)."},
             },
         },
     },
@@ -585,13 +590,99 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
     if name == "studio_list_templates":
         res = _http_json(url, "GET", "/api/style-templates")
         k = args.get("kind")
-        if k and k in res:
-            return {"kind": k, k: res[k]}
-        return res
+        tid = str(args.get("id") or "").strip()
+        q = str(args.get("query") or "").strip().lower()
+        include_json = bool(args.get("include_json", False))
+        kinds = [k] if (k and k in res) else ["image_styles", "video_styles", "workflow_templates", "quality_presets"]
+
+        if tid:
+            for kk in kinds:
+                for it in (res.get(kk) or []):
+                    if it.get("id") == tid:
+                        out_it = dict(it)
+                        if not include_json and "workflow_json" in out_it:
+                            out_it["workflow_json_omitted"] = f"{len(out_it['workflow_json'])} nodes (pass include_json=true to inspect)"
+                            out_it.pop("workflow_json", None)
+                        return {"kind": kk, "template": out_it}
+            return {"error": f"Template not found: {tid}"}
+
+        def _match(it: dict[str, Any]) -> bool:
+            if not q:
+                return True
+            hay = " ".join(str(it.get(f) or "") for f in ("id", "name", "category", "description", "recommended_for", "tips")).lower()
+            return q in hay
+
+        def _compact(kk: str, it: dict[str, Any]) -> dict[str, Any]:
+            if kk == "image_styles":
+                return {"id": it.get("id"), "name": it.get("name"), "category": it.get("category"), "recommended_for": it.get("recommended_for", ""), "source": it.get("source")}
+            if kk == "video_styles":
+                return {
+                    "id": it.get("id"),
+                    "name": it.get("name"),
+                    "category": it.get("category"),
+                    "default_workflow_id": it.get("default_workflow_id", "h3_standard_ref2va"),
+                    "recommended_quality": it.get("recommended_quality", "balanced_cinema"),
+                    "source": it.get("source"),
+                }
+            if kk == "workflow_templates":
+                return {
+                    "id": it.get("id"),
+                    "name": it.get("name"),
+                    "category": it.get("category"),
+                    "recommended_quality": it.get("recommended_quality", "balanced_cinema"),
+                    "params": [{"key": p.get("key"), "default": p.get("default"), "label": p.get("label")} for p in (it.get("params") or [])],
+                    "node_count": len(it.get("workflow_json") or {}),
+                    "source": it.get("source"),
+                }
+            return {
+                "id": it.get("id"),
+                "name": it.get("name"),
+                "steps": it.get("steps"),
+                "sampler_name": it.get("sampler_name"),
+                "megapixels": it.get("megapixels"),
+                "est_cu_per_shot": it.get("est_cu_per_shot"),
+            }
+
+        out: dict[str, Any] = {}
+        for kk in kinds:
+            out[kk] = [_compact(kk, it) for it in (res.get(kk) or []) if _match(it)]
+        if k and k in out:
+            out["kind"] = k
+        return out
+
     if name == "studio_list_assets":
         k = args.get("kind")
+        q = str(args.get("query") or "").strip().lower()
+        limit = max(1, min(100, int(args.get("limit") or 30)))
         qs = f"?{urllib.parse.urlencode({'kind': k})}" if k else ""
-        return _http_json(url, "GET", f"/api/assets{qs}")
+        res = _http_json(url, "GET", f"/api/assets{qs}")
+        raw_assets = res.get("assets") or []
+        if q:
+            raw_assets = [
+                a for a in raw_assets
+                if q in " ".join(str(a.get(f) or "") for f in ("id", "name", "kind", "description_zh", "description", "source_work_id")).lower()
+            ]
+        compact = []
+        for a in raw_assets[:limit]:
+            desc = (a.get("description_zh") or a.get("description") or "").strip()
+            bv = a.get("bound_voice") or {}
+            compact.append({
+                "id": a.get("id"),
+                "kind": a.get("kind"),
+                "name": a.get("name"),
+                "summary": (desc[:90] + "…") if len(desc) > 90 else desc,
+                "has_media": bool(a.get("media_url")),
+                "bound_voice_id": bv.get("id", ""),
+                "bound_voice_name": bv.get("name", ""),
+                "ref_count": a.get("ref_count", 0),
+                "source_work_id": a.get("source_work_id", ""),
+            })
+        return {
+            "total": len(raw_assets),
+            "returned": len(compact),
+            "counts": res.get("counts") or {},
+            "assets": compact,
+        }
     if name == "studio_attach_asset":
         wid = args["work_id"]
         res = _http_json(url, "POST", f"/api/works/{wid}/attach-asset", {"asset_id": args["asset_id"]})
