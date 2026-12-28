@@ -210,6 +210,10 @@ def summarize_work(wdir: Path) -> dict[str, Any] | None:
             except ValueError:
                 pass
 
+    ro = sb.get("render_options") or {}
+    shot_styles = list(dict.fromkeys(s.get("video_style_id") for s in shots if s.get("video_style_id") and s.get("video_style_id") != "none"))
+    shot_workflows = list(dict.fromkeys(s.get("workflow_template_id") for s in shots if s.get("workflow_template_id")))
+
     return {
         "work_id": wdir.name,
         "title": sb.get("title", wdir.name),
@@ -217,11 +221,16 @@ def summarize_work(wdir: Path) -> dict[str, Any] | None:
         "episode_number": sb.get("episode_number"),
         "episode_role": sb.get("episode_role") or ("pilot" if sb.get("series_id") and int(sb.get("episode_number") or 0) == 0 else ""),
         "recipe": sb.get("recipe", "custom"),
+        "style_template_id": sb.get("style_template_id") or "",
+        "workflow_template_id": ro.get("workflow_template_id") or "",
+        "quality_preset": ro.get("quality_preset") or "",
+        "shot_styles": shot_styles,
+        "shot_workflows": shot_workflows,
         "logline": sb.get("logline", ""),
         "resolution": sb.get("resolution", {}),
         "shot_count": len(shots),
         "done_shots": done_shots,
-        "phase": st.get("phase") or ("done" if has_final else "draft"),
+        "phase": "done" if has_final else (st.get("phase") or "draft"),
         "has_final": has_final,
         "has_compare": has_compare,
         "consumed_cu": cu.get("consumed_cu") if isinstance(cu, dict) else None,
@@ -547,6 +556,9 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
                 "work_asset_version": w_ver,
                 "status": "synced" if w_ver >= s_ver else "outdated",
             }
+
+    if assets.get("has_final") and isinstance(st, dict) and st.get("phase") != "done":
+        st = {**st, "phase": "done", "done": True}
 
     return {
         "work_id": work_id,

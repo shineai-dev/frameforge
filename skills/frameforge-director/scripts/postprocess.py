@@ -822,6 +822,16 @@ def postprocess_work(
     (out_dir / "postprocess_report.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    # Mark work state.json as done once final.mp4 is delivered
+    state_p = work_dir / "state.json"
+    try:
+        st_data = json.loads(state_p.read_text(encoding="utf-8")) if state_p.is_file() else {}
+        if isinstance(st_data, dict):
+            st_data["phase"] = "done"
+            st_data["done"] = True
+            state_p.write_text(json.dumps(st_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception:
+        pass
     print(
         f"[OK] Built {final_mp4} ({summary['total_duration_sec']}s, "
         f"bgm_mixed={bgm_mixed}, subtitle_mode={sub_mode}, align={summary['subtitle_align']}, burned={subtitles_burned})"

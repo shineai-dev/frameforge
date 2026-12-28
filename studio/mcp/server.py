@@ -507,6 +507,21 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
             "gate": args.get("gate", "hot_review"),
             "duration_sec": args.get("duration_sec", 120),
         })
+        db_seq = 0
+        try:
+            db_st = _http_json(url, "GET", "/api/doorbell/status")
+            db_seq = int(db_st.get("seq") or 0)
+        except Exception:
+            db_seq = 0
+        watcher_script = str(Path(__file__).resolve().parent / "doorbell_watch.py")
+        res["doorbell_seq"] = db_seq
+        res["doorbell_watch_cmd"] = (
+            f'python "{watcher_script}" --work-id {wid} --role director --listener-id director:{wid} --since-seq {db_seq} --once'
+        )
+        res["doorbell_note"] = (
+            "IMPORTANT: Launch doorbell_watch_cmd in the background (WaitMsBeforeAsync=500, IsDaemon=false) "
+            "AND call schedule(DurationSeconds=120, TimerCondition='any') so clicking Submit/Finish/Shutdown in Studio wakes you immediately!"
+        )
         res["studio_url"] = _deep_link(url, wid, "progress")
         res["lan_url"] = _deep_link(lan_base, wid, "progress")
         return res

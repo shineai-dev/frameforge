@@ -688,9 +688,23 @@ try:
 
     # Optional Cloud L4 Post-Render Enhancement (Step A: 24fps AI 1080p Upscale -> Step B: RIFE 48/60fps)
     ro = sb.get("render_options") or {}
-    cloud_upscale = str(ro.get("cloud_upscale") or "none").strip()
-    cloud_fps = int(ro.get("cloud_fps") or 24)
-    if phase in ("all", "shots") and (cloud_upscale in ("1080p_photo", "1080p_anime") or cloud_fps in (48, 60)):
+    res_cfg = sb.get("resolution") or {"width": 1280, "height": 720, "fps": 24}
+    req_w, req_h, req_fps = int(res_cfg.get("width", 1280)), int(res_cfg.get("height", 720)), int(res_cfg.get("fps", 24))
+    raw_up = ro.get("cloud_upscale")
+    if raw_up is None or str(raw_up).strip() == "":
+        if max(req_w, req_h) >= 1920:
+            style_hint = f"{sb.get('style_template_id', '')} {sb.get('style', '')}".lower()
+            cloud_upscale = "1080p_anime" if any(k in style_hint for k in ("anime", "2d", "cel", "sakuga", "ghibli", "shinkai", "动漫", "国漫", "漫画")) else "1080p_photo"
+        else:
+            cloud_upscale = "none"
+    else:
+        cloud_upscale = str(raw_up).strip()
+    raw_fps = ro.get("cloud_fps")
+    if raw_fps is None or str(raw_fps).strip() == "":
+        cloud_fps = 60 if req_fps >= 55 else (48 if req_fps >= 45 else 24)
+    else:
+        cloud_fps = int(raw_fps)
+    if phase_mode in ("all", "shots") and (cloud_upscale in ("1080p_photo", "1080p_anime") or cloud_fps in (48, 60)):
         state["phase"] = "enhancing"
         save()
         # Unload H3 from L4 VRAM cleanly so full 24GB VRAM is available for FP16 upscale + RIFE
@@ -705,8 +719,7 @@ try:
         except Exception:
             pass
 
-        res_cfg = sb.get("resolution") or {"width": 1280, "height": 720}
-        tgt_w, tgt_h = (1920, 1080) if int(res_cfg.get("width", 1280)) >= int(res_cfg.get("height", 720)) else (1080, 1920)
+        tgt_w, tgt_h = (1920, 1080) if req_w >= req_h else (1080, 1920)
         up_urls = {
             "1080p_anime": ("realesr-animevideov3.pth", "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth"),
             "1080p_photo": ("RealESRGAN_x2plus.pth", "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"),

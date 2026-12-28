@@ -66,8 +66,8 @@ export const AUDIO_GUIDE_SOURCE_LABELS = {
 };
 
 export const CAST_SHEET_MODE_LABELS = {
+  deluxe: '💎 豪华多格角色设定卡（6角度+特写+表情+色卡+光影，推荐）',
   standard: '标准纯净三视图 / 主图（直接锁脸）',
-  deluxe: '豪华角色设定总卡（展示+生首帧，另配纯净图锁脸）',
 };
 
 export const TIME_OF_DAY_OPTIONS = [

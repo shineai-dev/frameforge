@@ -560,6 +560,30 @@ function WorksView({ works, onOpen, onNew }) {
                       <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">{w.recipe}</span>
                     </div>
                     <p className="text-xs text-slate-400 line-clamp-2 mt-1.5">{w.logline || w.work_id}</p>
+                    {(w.style_template_id || w.workflow_template_id || w.quality_preset || (w.shot_styles || []).length > 0 || (w.shot_workflows || []).length > 0) && (
+                      <div className="flex items-center gap-1 flex-wrap mt-2 text-[10px] font-mono">
+                        {w.style_template_id && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200" title="生图风格模板">
+                            🎨 {w.style_template_id}
+                          </span>
+                        )}
+                        {(w.workflow_template_id ? [w.workflow_template_id] : (w.shot_workflows || []).slice(0, 2)).map((wfId) => (
+                          <span key={wfId} className="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/35 text-emerald-200" title="节点工作流模板">
+                            🧩 {wfId}
+                          </span>
+                        ))}
+                        {(w.shot_styles || []).slice(0, 2).map((vsId) => (
+                          <span key={vsId} className="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-500/35 text-cyan-200" title="单镜拍法模板">
+                            🎬 {vsId}
+                          </span>
+                        ))}
+                        {w.quality_preset && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-amber-200" title="云端画质档位">
+                            ☁️ {w.quality_preset}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
@@ -1111,6 +1135,44 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
 
       {/* CENTER MAIN WORKSPACE */}
       <div className="flex-1 min-w-0 w-full space-y-5">
+      {/* Work Template Provenance Bar (shows exact recipe, image style, workflows, shot styles & quality preset) */}
+      {(() => {
+        const ro = sb.render_options || {};
+        const shotStyles = Array.from(new Set((sb.shots || []).map((x) => x.video_style_id).filter((x) => x && x !== 'none')));
+        const shotWfs = Array.from(new Set((sb.shots || []).map((x) => x.workflow_template_id).filter(Boolean)));
+        return (
+          <div className="rounded-xl bg-[#131722] border border-slate-800/90 px-3.5 py-2 text-[11px] flex items-center gap-2 flex-wrap">
+            <span className="text-slate-400 font-medium">🏷️ 关联模板：</span>
+            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">📋 配方: {sb.recipe || 'custom'}</span>
+            {sb.style_template_id && (
+              <span className="px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200 font-mono">
+                🎨 画风: {sb.style_template_id}
+              </span>
+            )}
+            {ro.workflow_template_id && (
+              <span className="px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/35 text-emerald-200 font-mono">
+                🧩 默认工作流: {ro.workflow_template_id}
+              </span>
+            )}
+            {shotWfs.filter((x) => x !== ro.workflow_template_id).map((wfId) => (
+              <span key={wfId} className="px-2 py-0.5 rounded bg-emerald-950/50 border border-emerald-500/30 text-emerald-300 font-mono">
+                🧩 分镜工作流: {wfId}
+              </span>
+            ))}
+            {shotStyles.map((vsId) => (
+              <span key={vsId} className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-200 font-mono">
+                🎬 拍法: {vsId}
+              </span>
+            ))}
+            {ro.quality_preset && (
+              <span className="px-2 py-0.5 rounded bg-amber-950/50 border border-amber-500/35 text-amber-200 font-mono">
+                ☁️ 画质: {ro.quality_preset}
+              </span>
+            )}
+          </div>
+        );
+      })()}
+
       {detail.series_sync && (
         <div className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center justify-between gap-3 flex-wrap ${
           detail.series_sync.status === 'outdated'

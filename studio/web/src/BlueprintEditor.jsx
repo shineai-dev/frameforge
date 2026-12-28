@@ -503,6 +503,13 @@ export default function BlueprintEditor({
                     if (hit) {
                       mutate((d) => {
                         d.resolution = { ...(d.resolution || { fps: 24 }), width: hit.width, height: hit.height };
+                        if (Math.max(hit.width, hit.height) >= 1920) {
+                          const ro = { ...(d.render_options || {}) };
+                          if (!ro.cloud_upscale || ro.cloud_upscale === 'none') {
+                            ro.cloud_upscale = '1080p_photo';
+                          }
+                          d.render_options = ro;
+                        }
                       });
                     }
                   }}
@@ -1090,6 +1097,19 @@ export default function BlueprintEditor({
                         </button>
                       </div>
                     </div>
+                    {(c.sheet_mode === 'deluxe' || c.sheet_mode === 'deluxe_sheet') && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-indigo-950/30 border border-indigo-500/30 px-2.5 py-1.5 text-[11px] text-indigo-200">
+                        <span>💎 豪华多格设定卡模式：将按 3:4 竖版生成「主形象 + 6角度 + 面部/眼眸/面料/配饰特写 + 4表情 + 色卡 + 3光线测试」</span>
+                        <a
+                          href="/api/template-media/deluxe_character_sheet_example.jpg"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2 py-0.5 rounded bg-indigo-600/80 hover:bg-indigo-500 text-white shrink-0"
+                        >
+                          🖼️ 查看排版示例图
+                        </a>
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       <BilingualPromptField
                         label="外貌、服装与辨识特征设定"

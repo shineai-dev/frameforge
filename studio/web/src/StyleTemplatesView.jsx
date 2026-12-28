@@ -290,8 +290,11 @@ export default function StyleTemplatesView({
                 return (
                   <div key={vs.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5 text-xs flex flex-col justify-between">
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-sm text-white">{vs.name}</strong>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <strong className="text-sm text-white block">{vs.name}</strong>
+                          <span className="text-[10px] font-mono text-slate-500">{vs.id}</span>
+                        </div>
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 shrink-0">{vs.category}</span>
                       </div>
                       {linkedWf && (
@@ -577,8 +580,11 @@ export default function StyleTemplatesView({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {qualityPresets.map((qp) => (
               <div key={qp.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <strong className="text-sm text-white">{qp.name}</strong>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <strong className="text-sm text-white block">{qp.name}</strong>
+                    <span className="text-[10px] font-mono text-slate-500">{qp.id}</span>
+                  </div>
                   <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-200 shrink-0">
                     ~{qp.est_cu_per_shot} CU/镜
                   </span>

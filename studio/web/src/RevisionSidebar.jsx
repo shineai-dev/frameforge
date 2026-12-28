@@ -279,21 +279,20 @@ export default function RevisionSidebar({
               </button>
             </div>
             {pendingItems.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => onReviewAction('submit_round')}
-                className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
-              >
-                🚀 提交第 {curRoundNum} 次修订 ({pendingItems.length} 项) 并按铃唤醒导演
-              </button>
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onReviewAction('submit_round')}
+                  className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  🚀 暂存并提交第 {curRoundNum} 次修订 ({pendingItems.length} 项)
+                </button>
+                <div className="text-[10px] text-slate-400">若导演在线监听将立即唤醒；离线则会暂存队列，下次对话自动读取。</div>
+              </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => onReviewAction('finish_review')}
-                className="w-full py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-              >
-                ✅ 审定通过 · 按铃通知导演下一步
-              </button>
+              <div className="rounded-lg bg-slate-950/70 border border-slate-800 px-2.5 py-2 text-[11px] text-slate-500 text-center">
+                ⏸️ 当前未处于待审片状态（无待提交修订，且导演未在等待审片）
+              </div>
             )}
           </div>
         )}
