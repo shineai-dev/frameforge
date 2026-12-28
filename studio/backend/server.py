@@ -742,7 +742,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/assets":
-            kind = (qs.get("kind") or [""])[0] or None
+            q_params = urllib.parse.parse_qs(parsed.query)
+            kind = (q_params.get("kind") or [""])[0] or None
             self._send_json(list_assets(kind=kind))
             return
 

@@ -113,6 +113,7 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
         description: '',
         prompt_zh: '',
         prompt: '',
+        extra: tab === 'cast' ? { voice_asset_id: '' } : {},
         media_base64: '',
         media_filename: '',
         voice_base64: '',
@@ -132,12 +133,26 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
         description: asset.description || '',
         prompt_zh: asset.prompt_zh || '',
         prompt: asset.prompt || '',
+        extra: { ...(asset.extra || {}) },
         media_base64: '',
         media_filename: '',
         voice_base64: '',
         voice_filename: '',
       },
     });
+  };
+
+  const handleBindCastVoice = async (castAsset, voiceAssetId) => {
+    try {
+      await api(`/api/assets/${encodeURIComponent(castAsset.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ extra: { ...(castAsset.extra || {}), voice_asset_id: voiceAssetId || '' } }),
+      });
+      showToast(voiceAssetId ? '已为角色绑定音色资产' : '已解除角色音色绑定');
+      loadAssets();
+    } catch (err) {
+      showToast(`更新音色绑定失败：${err.message}`);
+    }
   };
 
   const handleSaveAsset = async (e) => {
@@ -203,6 +218,7 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
       (it.prompt_zh || '').toLowerCase().includes(q)
   );
   const counts = data.counts || {};
+  const voiceAssets = (data.by_kind || {}).voice || [];
   const isAudioKind = tab === 'voice' || tab === 'bgm';
 
   return (
@@ -317,28 +333,70 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
 
                 <p className="text-slate-300 line-clamp-2 leading-relaxed">{a.description_zh || a.prompt_zh || a.description || a.prompt || '—'}</p>
 
-                {a.kind === 'cast' && a.voice_url && (
-                  <audio controls className="w-full h-8" src={a.voice_url} />
+                {a.kind === 'cast' && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-cyan-300 font-medium">
+                        🎙️ 绑定音色：{a.bound_voice ? a.bound_voice.name : '未绑定'}
+                      </span>
+                      {a.bound_voice && (
+                        <button
+                          type="button"
+                          onClick={() => handleBindCastVoice(a, '')}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-500/30 text-rose-300 hover:bg-rose-900/60 cursor-pointer"
+                        >
+                          解绑音色
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      value={a.extra?.voice_asset_id || ''}
+                      onChange={(e) => handleBindCastVoice(a, e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200"
+                    >
+                      <option value="">-- 选择或解绑音色资产 --</option>
+                      {voiceAssets.map((v) => (
+                        <option key={v.id} value={v.id}>🎙️ {v.name} ({v.id})</option>
+                      ))}
+                    </select>
+                    {(a.bound_voice?.media_url || a.voice_url) && (
+                      <audio controls className="w-full h-8" src={a.bound_voice?.media_url || a.voice_url} />
+                    )}
+                  </div>
                 )}
 
                 {a.ref_count > 0 && (
                   <div className="rounded-lg bg-amber-950/20 border border-amber-500/25 p-2 space-y-1">
-                    <div className="text-[10px] text-amber-300">引用此资产的作品（解除后方可删除）：</div>
+                    <div className="text-[10px] text-amber-300">引用此资产的位置（解除后方可删除）：</div>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {(a.referenced_by || []).map((r, i) => (
                         <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] text-slate-200">
-                          <button
-                            type="button"
-                            onClick={() => (r.source_kind === 'series' ? onOpenSeries(r.work_id) : onOpenWork(r.work_id))}
-                            className="hover:text-indigo-300 cursor-pointer"
-                          >
-                            {r.source_kind === 'series' ? '📺' : '🎬'} {r.title || r.work_id}
-                          </button>
-                          {r.source_kind !== 'series' && (
+                          {r.source_kind === 'asset' ? (
+                            <span>👤 {r.title}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => (r.source_kind === 'series' ? onOpenSeries(r.work_id) : onOpenWork(r.work_id))}
+                              className="hover:text-indigo-300 cursor-pointer"
+                            >
+                              {r.source_kind === 'series' ? '📺' : '🎬'} {r.title || r.work_id}
+                            </button>
+                          )}
+                          {r.source_kind === 'work' && (
                             <button
                               type="button"
                               onClick={() => handleUnlinkFromWork(r.work_id, a.id)}
                               title="解除该作品对此资产的引用关联"
+                              className="text-rose-400 hover:text-rose-300 cursor-pointer ml-0.5"
+                            >
+                              ✕
+                            </button>
+                          )}
+                          {r.source_kind === 'asset' && (
+                            <button
+                              type="button"
+                              onClick={() => handleBindCastVoice({ id: r.work_id, extra: {} }, '')}
+                              title="解除该角色对此音色的绑定"
                               className="text-rose-400 hover:text-rose-300 cursor-pointer ml-0.5"
                             >
                               ✕
@@ -535,6 +593,22 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
               />
             </div>
+
+            {editModal.form.kind === 'cast' && (
+              <div>
+                <label className="block text-cyan-300 mb-1">🎙️ 绑定音色资产（可选，可随时解绑）</label>
+                <select
+                  value={editModal.form.extra?.voice_asset_id || ''}
+                  onChange={(e) => setEditModal({ ...editModal, form: { ...editModal.form, extra: { ...(editModal.form.extra || {}), voice_asset_id: e.target.value } } })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                >
+                  <option value="">不绑定音色</option>
+                  {voiceAssets.map((v) => (
+                    <option key={v.id} value={v.id}>🎙️ {v.name} ({v.id})</option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-slate-400 mb-1">

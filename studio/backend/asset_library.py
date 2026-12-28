@@ -161,6 +161,23 @@ def find_asset_references(cfg: dict[str, Any] | None = None) -> dict[str, list[d
                     if item.get("asset_id"):
                         _add(str(item["asset_id"]), {"work_id": sid, "title": title, "kind": kind, "item_id": item.get("id", ""), "source_kind": "series"})
 
+    # Also check cast -> voice bindings inside the assets table itself
+    try:
+        conn = _open_db(cfg)
+        try:
+            for row in conn.execute("SELECT id, name, extra_json FROM assets WHERE kind = 'cast'"):
+                try:
+                    ex = json.loads(row["extra_json"] or "{}")
+                except Exception:
+                    ex = {}
+                vaid = str(ex.get("voice_asset_id") or "").strip()
+                if vaid:
+                    _add(vaid, {"work_id": row["id"], "title": f"角色「{row['name']}」", "kind": "cast", "item_id": row["id"], "source_kind": "asset"})
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
     return refs
 
 
@@ -207,6 +224,21 @@ def list_assets(kind: str | None = None, cfg: dict[str, Any] | None = None) -> d
         conn.close()
 
     items = [_row_to_dict(r, refs_map) for r in rows]
+    # Enrich cast assets with bound_voice info when extra.voice_asset_id is set
+    voice_map: dict[str, dict[str, Any]] = {}
+    if any(it["kind"] == "cast" and (it.get("extra") or {}).get("voice_asset_id") for it in items):
+        conn2 = _open_db(cfg)
+        try:
+            for vr in conn2.execute("SELECT * FROM assets WHERE kind = 'voice'"):
+                vd = _row_to_dict(vr, refs_map)
+                voice_map[vd["id"]] = {"id": vd["id"], "name": vd["name"], "media_url": vd["media_url"], "prompt": vd["prompt"]}
+        finally:
+            conn2.close()
+        for it in items:
+            if it["kind"] == "cast":
+                vaid = str((it.get("extra") or {}).get("voice_asset_id") or "").strip()
+                it["bound_voice"] = voice_map.get(vaid) if vaid else None
+
     by_kind: dict[str, list[dict[str, Any]]] = {k: [] for k in VALID_ASSET_KINDS}
     for it in items:
         if it["kind"] in by_kind:
@@ -625,7 +657,16 @@ def attach_asset_to_work(work_id: str, asset_id: str, cfg: dict[str, Any] | None
             img_rel = f"cast/{cid}{src_media.suffix.lower() or '.jpg'}"
             shutil.copy2(str(src_media), str(wdir / img_rel))
         v_rel = ""
-        if src_voice and src_voice.is_file():
+        bound_vaid = str((asset.get("extra") or {}).get("voice_asset_id") or "").strip()
+        if bound_vaid:
+            bv = get_asset(bound_vaid, cfg)
+            if bv and bv.get("media_rel"):
+                bv_src = get_assets_media_root(cfg) / bound_vaid / bv["media_rel"]
+                if bv_src.is_file():
+                    (wdir / "cast").mkdir(parents=True, exist_ok=True)
+                    v_rel = f"cast/{cid}_voice{bv_src.suffix.lower() or '.wav'}"
+                    shutil.copy2(str(bv_src), str(wdir / v_rel))
+        if not v_rel and src_voice and src_voice.is_file():
             (wdir / "cast").mkdir(parents=True, exist_ok=True)
             v_rel = f"cast/{cid}_voice{src_voice.suffix.lower() or '.wav'}"
             shutil.copy2(str(src_voice), str(wdir / v_rel))
@@ -640,6 +681,8 @@ def attach_asset_to_work(work_id: str, asset_id: str, cfg: dict[str, Any] | None
             "voice_prompt": (asset.get("extra") or {}).get("voice_prompt", ""),
             "voice_sample_line": (asset.get("extra") or {}).get("voice_sample_line", ""),
         }
+        if bound_vaid:
+            entry["voice_asset_id"] = bound_vaid
         if v_rel:
             entry["voice_path"] = v_rel
         cast_list.append(entry)
