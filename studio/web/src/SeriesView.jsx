@@ -10,6 +10,24 @@ export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showTo
   const [worldview, setWorldview] = useState('');
   const [outlineText, setOutlineText] = useState('');
   const [creating, setCreating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteSeries = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      const res = await api(`/api/series/${encodeURIComponent(confirmDelete.series_id)}`, { method: 'DELETE' });
+      const kept = (res.preserved_episodes || []).length;
+      showToast(`已删除项目「${confirmDelete.title}」${kept > 0 ? `（${kept} 集分集已安全保留为独立作品）` : ''}`);
+      setConfirmDelete(null);
+      onReload();
+    } catch (err) {
+      showToast(`删除失败：${err.message}`);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -104,7 +122,16 @@ export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showTo
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800/80">
                   <span>👤 {s.cast_count} 角色 · 🏞️ {s.scene_count} 场景 · 🔑 {s.prop_count} 道具</span>
-                  <span className="font-mono text-indigo-300">资产 v{s.asset_version}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-indigo-300">资产 v{s.asset_version}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setConfirmDelete(s); }}
+                      className="px-2 py-0.5 rounded bg-rose-950/60 hover:bg-rose-800/80 border border-rose-500/35 text-rose-300 text-[10px] cursor-pointer"
+                    >
+                      删除
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -183,6 +210,23 @@ export function SeriesListView({ seriesList, api, onOpenSeries, onReload, showTo
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !deleting && setConfirmDelete(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-[#131722] border border-rose-500/40 p-5 space-y-4 shadow-2xl text-xs" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold text-white">确认删除多集项目？</h3>
+            <p className="text-slate-300 leading-relaxed">
+              即将删除项目 <strong className="text-white">「{confirmDelete.title}」</strong>（<code className="text-rose-300">{confirmDelete.series_id}</code>）及其项目级圣经/共享目录。已关联的分集作品将<strong className="text-emerald-300">安全保留为独立作品</strong>，不会连带删除。
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" disabled={deleting} onClick={() => setConfirmDelete(null)} className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">取消</button>
+              <button type="button" disabled={deleting} onClick={handleDeleteSeries} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer disabled:opacity-50">
+                {deleting ? '删除中...' : '确认删除项目'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -699,7 +699,7 @@ class TestStudioBackendAndMcp(unittest.TestCase):
                             tpls = json.loads(resp.read().decode("utf-8"))
                             self.assertGreaterEqual(len(tpls["image_styles"]), 16)
                             self.assertGreaterEqual(len(tpls["video_styles"]), 10)
-                            self.assertEqual(len(tpls["quality_presets"]), 3)
+                            self.assertGreaterEqual(len(tpls["quality_presets"]), 4)
                             self.assertGreaterEqual(len(tpls["workflow_templates"]), 5)
                             wf_ids = {x["id"] for x in tpls["workflow_templates"]}
                             self.assertTrue({

@@ -1100,6 +1100,86 @@ class StudioHandler(BaseHTTPRequestHandler):
                 BUS.publish("revisions_updated", {"work_id": wid, "deleted_id": item_id})
                 self._send_json({"ok": True, "revisions": rev, "review_session": _compute_review_state(wdir)})
                 return
+
+            m_work_del = re.match(r"^/api/works/([^/]+)$", path)
+            if m_work_del:
+                wid = m_work_del.group(1)
+                wdir = get_work_dir(wid)
+                if not wdir.exists():
+                    self._send_json({"error": f"作品不存在: {wid}"}, 404)
+                    return
+                linked_sid = ""
+                sb_file = wdir / "storyboard.json"
+                if sb_file.is_file():
+                    try:
+                        sb_data = json.loads(sb_file.read_text(encoding="utf-8"))
+                        linked_sid = str(sb_data.get("series_id") or "").strip()
+                    except Exception:
+                        pass
+                if linked_sid:
+                    sdir = get_series_dir(linked_sid)
+                    sf = sdir / "series.json"
+                    if sf.is_file():
+                        try:
+                            sdata = json.loads(sf.read_text(encoding="utf-8"))
+                            sdata["episodes"] = [e for e in (sdata.get("episodes") or []) if e.get("work_id") != wid]
+                            if sdata.get("pilot_work_id") == wid:
+                                sdata["pilot_work_id"] = ""
+                            sf.write_text(json.dumps(sdata, ensure_ascii=False, indent=2), encoding="utf-8")
+                            BUS.publish("series_updated", {"series_id": linked_sid, "removed_work_id": wid})
+                        except Exception:
+                            pass
+                shutil.rmtree(wdir)
+                BUS.publish("works_updated", {"deleted_id": wid})
+                self._send_json({"ok": True, "deleted_id": wid})
+                return
+
+            m_ser_del = re.match(r"^/api/series/([^/]+)$", path)
+            if m_ser_del:
+                sid = m_ser_del.group(1)
+                sdir = get_series_dir(sid)
+                if not sdir.exists():
+                    self._send_json({"error": f"项目不存在: {sid}"}, 404)
+                    return
+                preserved: list[str] = []
+                wroot = get_works_root()
+                if wroot.is_dir():
+                    for wsub in wroot.iterdir():
+                        sf = wsub / "storyboard.json"
+                        if not sf.is_file():
+                            continue
+                        try:
+                            sb_data = json.loads(sf.read_text(encoding="utf-8"))
+                            if str(sb_data.get("series_id") or "") == sid:
+                                sb_data.pop("series_id", None)
+                                sb_data.pop("episode_number", None)
+                                sf.write_text(json.dumps(sb_data, ensure_ascii=False, indent=2), encoding="utf-8")
+                                preserved.append(wsub.name)
+                        except Exception:
+                            pass
+                shutil.rmtree(sdir)
+                BUS.publish("series_updated", {"deleted_id": sid})
+                if preserved:
+                    BUS.publish("works_updated", {"series_unlinked": sid, "preserved_episodes": preserved})
+                self._send_json({"ok": True, "deleted_id": sid, "preserved_episodes": preserved})
+                return
+
+            m_rec_del = re.match(r"^/api/recipes/([^/]+)$", path)
+            if m_rec_del:
+                rname = m_rec_del.group(1)
+                udir = get_user_recipes_dir()
+                r_dir = udir / rname
+                r_file = udir / f"{rname}.json"
+                if r_dir.is_dir():
+                    shutil.rmtree(r_dir)
+                elif r_file.is_file():
+                    r_file.unlink()
+                else:
+                    self._send_json({"error": f"仅支持删除自定义配方（内置配方 {rname} 不可删除）"}, 400)
+                    return
+                BUS.publish("recipe_updated", {"deleted_name": rname})
+                self._send_json({"ok": True, "deleted_name": rname})
+                return
             self._send_json({"error": "Not found"}, 404)
         except Exception as exc:
             self._send_json({"error": str(exc)}, 400)

@@ -125,9 +125,9 @@ After user confirms:
 
 - **Let the User Pick Visual & Video Styles in Studio Web UI**: Before locking `storyboard.json`, direct the user to FrameForge Studio (`#/recipes` → `🎨 生图风格库` & `🎬 生视频风格与画质`, or directly inside Tab ① `设计与总方案` / per-shot cards) to choose:
   1. A global **Image Style Template** (`style_template_id`, e.g. `hollywood_35mm_film`, `shinkai_luminous_anime`, `ue5_cinematic_3d`, or `none` for freeform);
-  2. A default **Cloud Quality Preset** (`render_options.quality_preset`: `fast_preview` / `balanced_cinema` / `action_hq`, overridable per shot — e.g. use `action_hq` on fight/oner shots and `fast_preview` on dialogue shots!);
+  2. A default **Cloud Quality Preset** (`render_options.quality_preset`: `balanced_cinema` (**Default Recommended**: native `1344×768` 1.03 MP + sparse 0.2, 90–93% official 768p parity) / `official_hq_768p` (official `pruned_int8_convrot` + Turbo v4 LoRA full dense, 95–98% parity) / `action_hq` (10-step dense) / `fast_preview` (0.6 MP drafting), overridable per shot);
   3. Optional per-shot **Video Style Template** (`shots[].video_style_id`, or `none` to let the Director write freely).
-- **Mandatory MiniMax-H3 Official Prompt Spec (`references/h3-prompt-spec.md`)**: Whether the user picks a style template OR chooses **"No Fixed Style (`none`)"**, ALWAYS read and strictly follow `references/h3-prompt-spec.md` (official 6-section Ref2VA / 3-section I2VA-FL2VA structure, official 12 camera motion triplets, `(S1)` + `<d>[Language] ...</d>` dialogue/voiceover syntax, and action causality rules) when authoring `shots[].prompt`.
+- **Mandatory MiniMax-H3 Official `H3-Context-IR` Spec (`references/h3-prompt-spec.md`, `h3-ir-base-en.txt`, `h3-ir-ref-en.txt`) & "Inspect-Keyframe-Before-IR"**: Whether the user picks a style template OR chooses **"No Fixed Style (`none`)"**, ALWAYS read and strictly follow `references/h3-prompt-spec.md` + `h3-ir-base-en.txt` (3-section I2VA/T2VA/FL2VA) / `h3-ir-ref-en.txt` (6-section Ref2VA). **Crucially, after Gate 2B keyframes & cast portraits are approved and BEFORE entering Gate 3 Colab rendering**, inspect each generated keyframe with `read_file` and refine `shots[].prompt` into full `H3-Context-IR` format (including exact visible composition, foreground/background details, second-level beats, `overall_soundscape`, and `non_diegetic_music`).
 
 ---
 

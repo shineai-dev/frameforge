@@ -229,6 +229,28 @@ def lint_storyboard(data: dict[str, Any]) -> list[str]:
                     warnings.append(
                         f"{sid}: 英文台词语速偏快 ({en_words} words / {dur:.1f}s = {rate:.1f} w/s > 3.5 w/s)"
                     )
+        # H3-Context-IR structure completeness lint (non-blocking quality guard)
+        vp = s.get("video_provider", "colab_h3")
+        if vp == "colab_h3":
+            pr = (s.get("prompt") or "").strip()
+            has_body = ("integrated_multimodal_description:" in pr) or ("detailed_description:" in pr)
+            has_sound = "overall_soundscape:" in pr
+            has_music = "non_diegetic_music:" in pr
+            missing_sec = []
+            if not has_body:
+                missing_sec.append("integrated_multimodal_description / detailed_description")
+            if not has_sound:
+                missing_sec.append("overall_soundscape")
+            if not has_music:
+                missing_sec.append("non_diegetic_music")
+            if missing_sec:
+                warnings.append(
+                    f"{sid}: 提示词未包含标准 H3-Context-IR 结构字段 ({', '.join(missing_sec)})，建议按 references/h3-ir-base-en.txt 或 h3-ir-ref-en.txt 补全以获得官方 768p 级音画效果"
+                )
+            elif len(pr) < 220:
+                warnings.append(
+                    f"{sid}: H3-Context-IR 提示词偏短 ({len(pr)} chars < 220)，建议看图补齐前景/背景、光影材质与秒级动作节拍"
+                )
     return warnings
 
 

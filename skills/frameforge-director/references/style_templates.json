@@ -1292,43 +1292,56 @@
   ],
   "quality_presets": [
     {
-      "id": "fast_preview",
-      "name": "⚡ 极速省 CU 档（6 步 · 0.4 MP）",
-      "description": "默认最快最省算力，适合文戏对话、搞笑短剧与初稿快审。",
-      "steps": 6,
-      "cfg": 1,
-      "sampler_name": "res_multistep",
-      "scheduler": "simple",
-      "megapixels": 0.4,
-      "use_sparse_attn": true,
-      "sparse_start_percent": 0.2,
-      "est_cu_per_shot": 0.16
-    },
-    {
       "id": "balanced_cinema",
-      "name": "🎬 电影均衡档（8 步 er_sde · 0.6 MP）",
-      "description": "推荐日常出片：改用社区高分 er_sde 采样器、分辨率提升至 ~720P、延后稀疏注意力至 50%，画面更锐利。",
+      "name": "🎬 原生 768p 电影均衡档（默认推荐 · 1344×768 · 8 步 er_sde）",
+      "description": "L4 实测 90–93% 官方原片还原度！原生 1.03 MP (1344×768) + PRISM_int8 + BlockSparseAttention(0.2)，5 秒镜约 5 分钟、8 秒镜仅 8.6 分钟（比全密集快 1.9 倍）。",
       "steps": 8,
       "cfg": 1,
       "sampler_name": "er_sde",
       "scheduler": "simple",
-      "megapixels": 0.6,
+      "megapixels": 1.03,
       "use_sparse_attn": true,
-      "sparse_start_percent": 0.5,
-      "est_cu_per_shot": 0.28
+      "sparse_start_percent": 0.2,
+      "est_cu_per_shot": 0.25
+    },
+    {
+      "id": "official_hq_768p",
+      "name": "🏆 官方 768p 终版精出档（1344×768 · 官方 ConvRot + Turbo8 全密集）",
+      "description": "L4 实测 95–98% 官方原片还原度！自动路由至官方 minimax_h3_ref2va_pruned_int8_convrot + Turbo v4 LoRA + BasicGuider 8 步全密集，适合高光大特写与核心大片镜头（8 秒约 16 分钟）。",
+      "steps": 8,
+      "cfg": 1,
+      "sampler_name": "res_multistep",
+      "scheduler": "simple",
+      "megapixels": 1.03,
+      "use_sparse_attn": false,
+      "sparse_start_percent": 1.0,
+      "est_cu_per_shot": 0.48
     },
     {
       "id": "action_hq",
-      "name": "🔥 动作/打戏高清档（10 步 er_sde · 0.75 MP · 关稀疏）",
-      "description": "专为高速打戏、复杂特效与一镜到底打造：关闭稀疏注意力避免糊手丢帧，10 步 er_sde 拉满动态清晰度。",
+      "name": "🔥 动作/打戏 10 步高清档（1344×768 · 10 步 er_sde · 关稀疏）",
+      "description": "专为高速武打、兵器交锋与一镜到底打造：原生 1.03 MP + 关稀疏注意力避免糊手丢帧，10 步 er_sde 拉满动态锐度。",
       "steps": 10,
       "cfg": 1,
       "sampler_name": "er_sde",
       "scheduler": "simple",
-      "megapixels": 0.75,
+      "megapixels": 1.03,
       "use_sparse_attn": false,
       "sparse_start_percent": 1.0,
-      "est_cu_per_shot": 0.45
+      "est_cu_per_shot": 0.52
+    },
+    {
+      "id": "fast_preview",
+      "name": "⚡ 极速草图试跑档（6 步 · 0.6 MP · 约 2.5 分钟）",
+      "description": "仅用于 Gate 3.3 单镜验货、构图走位试跑或省 CU 初稿验证，正式出片建议切回「原生 768p 电影均衡档」。",
+      "steps": 6,
+      "cfg": 1,
+      "sampler_name": "res_multistep",
+      "scheduler": "simple",
+      "megapixels": 0.6,
+      "use_sparse_attn": true,
+      "sparse_start_percent": 0.2,
+      "est_cu_per_shot": 0.14
     }
   ]
 }

@@ -270,12 +270,17 @@ def save():
     STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 save()
 
-def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None, audio_guide=None):
+def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_frame=None, audio_guide=None, lock_first_frame=False):
     import re as _re
+    def _align_h3_frames(seconds: float, fps: int = 24) -> int:
+        raw = max(22, int(round(float(seconds) * int(fps))))
+        k = max(1, int(round((raw - 5) / 17.0)))
+        return 17 * k + 5
     QUALITY_PRESETS = {
-        "fast_preview": {"steps": 6, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "megapixels": 0.4, "use_sparse_attn": True, "sparse_start_percent": 0.2},
-        "balanced_cinema": {"steps": 8, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 0.6, "use_sparse_attn": True, "sparse_start_percent": 0.5},
-        "action_hq": {"steps": 10, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 0.75, "use_sparse_attn": False, "sparse_start_percent": 1.0},
+        "fast_preview": {"steps": 6, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "megapixels": 0.6, "use_sparse_attn": True, "sparse_start_percent": 0.2},
+        "balanced_cinema": {"steps": 8, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 1.03, "use_sparse_attn": True, "sparse_start_percent": 0.2},
+        "official_hq_768p": {"steps": 8, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "megapixels": 1.03, "use_sparse_attn": False, "sparse_start_percent": 1.0, "auto_workflow": "h3_official_turbo8_hd"},
+        "action_hq": {"steps": 10, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 1.03, "use_sparse_attn": False, "sparse_start_percent": 1.0},
     }
     mode = shot.get("h3_mode", "ref2va")
     if override_seed is not None and (not only_shots or shot["id"] in only_shots):
@@ -283,9 +288,10 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
     else:
         raw_seed = int(shot.get("seed", -1))
         seed = raw_seed if raw_seed >= 0 else random.randint(0, 2**31 - 1)
-    q_name = shot.get("quality_preset") or (sb.get("render_options") or {}).get("quality_preset") or "fast_preview"
-    qp = QUALITY_PRESETS.get(q_name, QUALITY_PRESETS["fast_preview"])
+    q_name = shot.get("quality_preset") or (sb.get("render_options") or {}).get("quality_preset") or "balanced_cinema"
+    qp = QUALITY_PRESETS.get(q_name, QUALITY_PRESETS["balanced_cinema"])
     seconds_val = max(2, int(round(float(shot["duration_sec"]))))
+    num_frames_val = _align_h3_frames(float(shot["duration_sec"]), fps=24)
     steps_val = int(shot.get("steps") or qp["steps"])
     cfg_val = float(shot.get("cfg") or qp["cfg"])
     sampler_val = str(shot.get("sampler_name") or qp["sampler_name"])
@@ -296,7 +302,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
 
     # --- Unified Dynamic Workflow Template Engine (built-in & user custom ComfyUI JSON) ---
     _db = globals().get("wf_templates_db") or {}
-    wf_tpl_id = shot.get("workflow_template_id") or (sb.get("render_options") or {}).get("workflow_template_id") or ""
+    wf_tpl_id = shot.get("workflow_template_id") or (sb.get("render_options") or {}).get("workflow_template_id") or qp.get("auto_workflow") or ""
     tpl_obj = None
     if isinstance(shot.get("workflow_json"), dict) and shot.get("workflow_json"):
         tpl_obj = {"workflow_json": shot["workflow_json"], "params": []}
@@ -311,6 +317,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
             "DRIVE_VIDEO": drive_video or "",
             "AUDIO_GUIDE": audio_guide or "",
             "SECONDS": seconds_val,
+            "NUM_FRAMES": num_frames_val,
             "SEED": seed,
             "STEPS": steps_val,
             "CFG": cfg_val,
@@ -430,7 +437,15 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                     wf["901"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["900", 0]}}
                     _h3_ins["ref_videos.ref_video_0"] = ["901", 0]
 
-            # Attach audio_guide / last_frame via MiniMaxH3AddGuide if not already present in template
+            # Attach first_frame hard lock / audio_guide / last_frame via MiniMaxH3AddGuide if not already present in template
+            _h3_ins["length"] = num_frames_val
+            _has_first_lock = (
+                "first_frame" in _h3_ins
+                or any(
+                    isinstance(n, dict) and n.get("class_type") == "MiniMaxH3AddGuide" and "image" in (n.get("inputs") or {}) and (n.get("inputs") or {}).get("frame_idx") == 0
+                    for n in wf.values()
+                )
+            )
             _has_audio_guide = any(
                 isinstance(n, dict) and n.get("class_type") == "MiniMaxH3AddGuide" and "audio" in (n.get("inputs") or {})
                 for n in wf.values()
@@ -450,6 +465,13 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                 and str(v["inputs"][inp_key][0]) == str(_h3_nid)
             ]
             _cur_pos = [_h3_nid, 0]
+            if lock_first_frame and primary_img and "5" in wf and not _has_first_lock:
+                wf["940"] = {
+                    "class_type": "MiniMaxH3AddGuide",
+                    "inputs": {"positive": _cur_pos, "latent": [_h3_nid, 1], "vae": ["3", 0], "image": ["5", 0], "frame_idx": 0},
+                    "_meta": {"title": "MiniMaxH3AddGuide (First Frame Hard Lock)"},
+                }
+                _cur_pos = ["940", 0]
             if audio_guide and not _has_audio_guide:
                 wf["970"] = {"class_type": "LoadAudio", "inputs": {"audio": audio_guide}}
                 wf["980"] = {
@@ -482,7 +504,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
     wf["54"]["inputs"]["sampler_name"] = sampler_val
     wf["54"]["inputs"]["scheduler"] = scheduler_val
     if "59" in wf:
-        if qp.get("use_sparse_attn", True):
+        if qp.get("use_sparse_attn", True) and sparse_pct < 1.0:
             wf["59"]["inputs"]["start_percent"] = sparse_pct
             wf["54"]["inputs"]["model"] = ["59", 0]
         else:
@@ -497,7 +519,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                 "prompt": shot["prompt"],
                 "width": ["60", 0],
                 "height": ["60", 1],
-                "length": ["57", 0],
+                "length": num_frames_val,
                 "clip": ["2", 0],
                 "vae": ["3", 0],
                 "audio_vae": ["4", 0],
@@ -525,6 +547,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         return wf, seed
 
     wf["7"]["inputs"]["prompt"] = shot["prompt"]
+    wf["7"]["inputs"]["length"] = num_frames_val
     if mode == "motion_extend":
         wf["6"]["inputs"]["image"] = extra_refs[0] if extra_refs else primary_img
         nid = 70
@@ -547,6 +570,19 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         wf["91"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["90", 0]}}
         wf["7"]["inputs"]["ref_videos.ref_video_0"] = ["91", 0]
     pos_ref = ["7", 0]
+    if lock_first_frame and primary_img and mode != "motion_extend":
+        wf["94"] = {
+            "class_type": "MiniMaxH3AddGuide",
+            "inputs": {
+                "positive": pos_ref,
+                "latent": ["7", 1],
+                "vae": ["3", 0],
+                "image": ["5", 0],
+                "frame_idx": 0,
+            },
+            "_meta": {"title": "MiniMaxH3AddGuide (First Frame Hard Lock)"},
+        }
+        pos_ref = ["94", 0]
     if audio_guide:
         # Stack MiniMaxH3AddGuide(frame_idx=0, audio=...) for MV lip-sync & beat-sync
         wf["97"] = {"class_type": "LoadAudio", "inputs": {"audio": audio_guide}}
@@ -803,9 +839,12 @@ try:
         ref_audios = [f"{cid}_voice.wav" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}_voice.wav").is_file()]
         kf_end_name = f"{sid}_kf_end.jpg" if (COMFY_IN / f"{sid}_kf_end.jpg").is_file() else None
         audio_guide_name = f"{sid}_audio_guide.wav" if (COMFY_IN / f"{sid}_audio_guide.wav").is_file() else None
+        is_start_keyframe = bool(primary) and (primary.endswith("_kf.jpg") or primary.endswith("_prev_tail.jpg")) and (COMFY_IN / primary).is_file()
+        lock_first = bool(shot.get("lock_first_frame", True)) and is_start_keyframe
         wf, seed = build_wf(
             shot, primary, refs, ref_audios,
             drive_video=drive_name, last_frame=kf_end_name, audio_guide=audio_guide_name,
+            lock_first_frame=lock_first,
         )
         state["shots"][sid] = {
             "status": "running", "mode": mode, "seed": seed, "primary_img": primary,

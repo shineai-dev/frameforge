@@ -432,7 +432,7 @@ export default function App() {
       )}
 
       <main className={`flex-1 w-full mx-auto px-5 py-6 ${route.view === 'work' ? 'max-w-[1680px]' : 'max-w-7xl'}`}>
-        {route.view === 'works' && <WorksView works={works} onOpen={(id) => navigate(`#/works/${id}?tab=design`)} onNew={() => navigate('#/create')} />}
+        {route.view === 'works' && <WorksView works={works} onOpen={(id) => navigate(`#/works/${id}?tab=design`)} onNew={() => navigate('#/create')} onReload={loadGlobals} showToast={showToast} />}
         {route.view === 'series' && (
           <SeriesListView
             seriesList={seriesList}
@@ -506,9 +506,27 @@ export default function App() {
   );
 }
 
-function WorksView({ works, onOpen, onNew }) {
+function WorksView({ works, onOpen, onNew, onReload, showToast }) {
   const standaloneWorks = (works || []).filter((w) => !w.series_id);
   const projectLinkedCount = (works || []).length - standaloneWorks.length;
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteWork = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await api(`/api/works/${encodeURIComponent(confirmDelete.work_id)}`, { method: 'DELETE' });
+      showToast?.(`已删除作品「${confirmDelete.title}」`);
+      setConfirmDelete(null);
+      onReload?.();
+    } catch (err) {
+      showToast?.(`删除失败：${err.message}`);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
@@ -588,7 +606,17 @@ function WorksView({ works, onOpen, onNew }) {
                   <div>
                     <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
                       <span>{w.done_shots}/{w.shot_count} 镜 · {Number(w.total_duration_sec || 0).toFixed(1)}s</span>
-                      <span>{w.consumed_cu != null ? `${w.consumed_cu} CU` : w.phase}</span>
+                      <div className="flex items-center gap-2">
+                        <span>{w.consumed_cu != null ? `${w.consumed_cu} CU` : w.phase}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setConfirmDelete(w); }}
+                          className="px-2 py-0.5 rounded bg-rose-950/60 hover:bg-rose-800/80 border border-rose-500/35 text-rose-300 text-[10px] cursor-pointer"
+                          title="删除此作品"
+                        >
+                          删除
+                        </button>
+                      </div>
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
                       <div className="h-full bg-gradient-to-r from-indigo-500 to-sky-400" style={{ width: `${w.has_final ? 100 : pct}%` }} />
@@ -598,6 +626,25 @@ function WorksView({ works, onOpen, onNew }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !deleting && setConfirmDelete(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-[#131722] border border-rose-500/40 p-5 space-y-4 shadow-2xl text-xs" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold text-white">确认删除作品？</h3>
+            <p className="text-slate-300 leading-relaxed">
+              即将永久删除作品 <strong className="text-white">「{confirmDelete.title}」</strong>（<code className="text-rose-300">{confirmDelete.work_id}</code>）及其目录下的分镜图、音视频与成片文件。此操作不可恢复。
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" disabled={deleting} onClick={() => setConfirmDelete(null)} className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">
+                取消
+              </button>
+              <button type="button" disabled={deleting} onClick={handleDeleteWork} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer disabled:opacity-50">
+                {deleting ? '删除中...' : '确认永久删除'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -2479,6 +2526,23 @@ function RecipesView({ recipes, onSaved, showToast }) {
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [pacing, setPacing] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteRecipe = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await api(`/api/recipes/${encodeURIComponent(confirmDelete.name)}`, { method: 'DELETE' });
+      showToast(`已删除自定义配方「${confirmDelete.title || confirmDelete.name}」`);
+      setConfirmDelete(null);
+      onSaved();
+    } catch (err) {
+      showToast(`删除失败: ${err.message}`);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const createRecipe = async (e) => {
     e.preventDefault();
@@ -2529,6 +2593,15 @@ function RecipesView({ recipes, onSaved, showToast }) {
                 <div className="flex items-center gap-1.5 shrink-0">
                   {r.category && <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-500/35 text-indigo-300">{r.category}</span>}
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">{r._source}</span>
+                  {r._source === 'user' && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(r)}
+                      className="text-[10px] px-2 py-0.5 rounded bg-rose-950/60 hover:bg-rose-800/80 border border-rose-500/35 text-rose-300 cursor-pointer"
+                    >
+                      删除
+                    </button>
+                  )}
                 </div>
               </div>
               <p className="text-slate-400 leading-relaxed">{r.description}</p>
@@ -2595,6 +2668,23 @@ function RecipesView({ recipes, onSaved, showToast }) {
         <input value={pacing} onChange={(e) => setPacing(e.target.value)} placeholder="节奏曲线 (如 3s 黄金钩子 → 15s 拆解 → 5s 总结)" className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs" />
         <button type="submit" className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer">保存配方</button>
       </form>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !deleting && setConfirmDelete(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-[#131722] border border-rose-500/40 p-5 space-y-4 shadow-2xl text-xs" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold text-white">确认删除自定义配方？</h3>
+            <p className="text-slate-300 leading-relaxed">
+              即将永久删除自定义配方 <strong className="text-white">「{confirmDelete.title || confirmDelete.name}」</strong>（<code className="text-rose-300">{confirmDelete.name}</code>）。已创建的作品不会受影响。
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" disabled={deleting} onClick={() => setConfirmDelete(null)} className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">取消</button>
+              <button type="button" disabled={deleting} onClick={handleDeleteRecipe} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer disabled:opacity-50">
+                {deleting ? '删除中...' : '确认删除'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

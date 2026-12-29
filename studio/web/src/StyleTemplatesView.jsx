@@ -192,13 +192,25 @@ export default function StyleTemplatesView({
     }
   };
 
-  const deleteCustom = async (kind, id) => {
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const deleteCustom = (kind, id) => {
+    setConfirmDelete({ kind, id });
+  };
+
+  const executeDeleteCustom = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
     try {
-      await api(`/api/style-templates/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await api(`/api/style-templates/${confirmDelete.kind}/${encodeURIComponent(confirmDelete.id)}`, { method: 'DELETE' });
       showToast('已删除自定义模板');
+      setConfirmDelete(null);
       onReload?.();
     } catch (err) {
       showToast(`删除失败：${err.message}`);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -924,6 +936,23 @@ export default function StyleTemplatesView({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => !deleting && setConfirmDelete(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-[#131722] border border-rose-500/40 p-5 space-y-4 shadow-2xl text-xs" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold text-white">确认删除自定义模板？</h3>
+            <p className="text-slate-300 leading-relaxed">
+              即将从模板库永久删除自定义模板 <code className="text-rose-300">{confirmDelete.id}</code>（类别：{confirmDelete.kind}）。此操作不可撤销。
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" disabled={deleting} onClick={() => setConfirmDelete(null)} className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">取消</button>
+              <button type="button" disabled={deleting} onClick={executeDeleteCustom} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium cursor-pointer disabled:opacity-50">
+                {deleting ? '删除中...' : '确认删除'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

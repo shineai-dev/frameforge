@@ -1,6 +1,8 @@
 # MiniMax-H3 Official Prompt Writing Specification (Standalone Reference)
 
-> Distilled from MiniMax's official `h3-prompt-writing` specification (`base-en.txt` + `ref-en.txt`) and high-star ComfyUI H3 production practices. Read this file whenever authoring or revising `shots[].prompt` for MiniMax-H3 — whether applying a selected single-shot video style template or running in **"No Fixed Style (Freeform)"** mode.
+> Distilled from MiniMax's official `h3-prompt-writing` specification (full verbatim guides bundled alongside this file: `h3-ir-base-en.txt` for T2VA/I2VA/FL2VA/L2VA and `h3-ir-ref-en.txt` for full-reference Ref2VA) and verified by Colab L4 1344×768 A/B benchmarks (90–98% official 768p parity). Read this file AND the matching `h3-ir-*.txt` guide whenever authoring or revising `shots[].prompt` for MiniMax-H3 — whether applying a selected single-shot video style template or running in **"No Fixed Style (Freeform)"** mode.
+
+> **MANDATORY "Inspect-Keyframe-Before-IR" Rule (Gate 2B → Gate 3)**: Once shot keyframes (`shots/<id>_start.jpg`) and cast portraits (`cast/<id>.jpg`) are generated and approved in Gate 2B, the Director Agent **MUST visually inspect each actual image via `read_file`** and rewrite `shots[].prompt` into full `H3-Context-IR` format anchoring the exact foreground/background composition, wardrobe colors, props, lighting, and spatial layout visible in the generated image. Never send short 2-sentence pre-keyframe drafts to MiniMax-H3!
 
 ---
 
@@ -80,7 +82,8 @@ Never stack contradictory camera moves (e.g., "orbit + fast push-in + whip pan")
 1. **Start at `t=0.00s` (Anchor First Frame)**: Shot 1's opening state MUST match `<Picture 1>`'s exact pose, count, and framing — or for fast action/fight shots, open **instantly mid-motion** with zero sluggish warm-up.
 2. **Action Causality (Prevent "Floating / Tai-Chi" Motion)**: For every strike, grab, or physical interaction, specify **target + physical recoil/consequence + weight** (e.g., *"absorbs the impact with heavy recoil, stumbling backward, sparks/raindrops spraying outward"*).
 3. **Second-by-Second Beat Pacing**: Break intense 5–8s action bursts into explicit sub-beats (`0.00-2.00s`, `2.00-4.00s`, `4.00-6.00s`) and include crisp motion descriptors (`fast shutter speed, crisp motion, realistic cloth and hair physics`).
-4. **Match Cloud Quality Preset (`quality_preset`)**:
-   - `fast_preview`: 6 steps (`res_multistep`, `0.4 MP`, sparse `0.2`) — cheapest for dialogue/drafting.
-   - `balanced_cinema`: 8 steps (`er_sde`, `0.6 MP`, sparse `0.5`) — sharp cinematic drama/anime.
-   - `action_hq`: 10 steps (`er_sde`, `0.75 MP`, sparse OFF) — crisp fast combat, weapons, and fluid long takes.
+4. **Match Cloud Quality Preset (`quality_preset`, calibrated on Colab L4 24GB)**:
+   - `fast_preview`: 6 steps (`res_multistep`, `0.6 MP` ~1024×576, sparse `0.2`) — ~2.5 min/5s shot, for Gate 3.3 rapid drafting/preview only.
+   - `balanced_cinema` (**Default Recommended**): 8 steps (`er_sde`, **`1.03 MP` native `1344×768`**, `PRISM_int8`, sparse `0.2`) — ~5 min/5s shot (~8.6 min/8s), verified **90–93% official 768p parity** at 1.9× speed.
+   - `official_hq_768p`: 8 steps (`res_multistep`, **`1.03 MP` native `1344×768`**, official `minimax_h3_ref2va_pruned_int8_convrot` + Turbo v4 LoRA + `BasicGuider`, full dense) — verified **95–98% official 768p parity**, ideal for hero/climax shots.
+   - `action_hq`: 10 steps (`er_sde`, **`1.03 MP` native `1344×768`**, sparse OFF) — ultra-crisp fast combat, weapons, and fluid long takes.

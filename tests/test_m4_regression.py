@@ -548,8 +548,8 @@ class TestM4Regression(unittest.TestCase):
         }
         self.assertEqual(validate_storyboard(sb), [])
         warns = lint_storyboard(sb)
-        self.assertEqual(len(warns), 1)
-        self.assertIn("语速偏快", warns[0])
+        self.assertTrue(any("语速偏快" in w for w in warns))
+        self.assertTrue(any("H3-Context-IR" in w for w in warns))
 
         # Unknown scene_ref should fail hard validation
         bad = json.loads(json.dumps(sb))
