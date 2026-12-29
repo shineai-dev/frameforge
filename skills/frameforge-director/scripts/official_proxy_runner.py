@@ -593,31 +593,38 @@ MODEL_AUTO_URLS = {
 }
 
 def ensure_workflow_models(wf):
-    """Auto-download official ConvRot UNet or Turbo LoRA on Colab L4 if referenced by the workflow and not present yet."""
+    """Auto-download known official models OR any direct https://...safetensors URL on Colab L4 before queuing ComfyUI."""
+    import urllib.parse as _up
     models_root = Path("/content/ComfyUI/models")
     for node in wf.values():
         if not isinstance(node, dict):
             continue
         ct = node.get("class_type")
         ins = node.get("inputs") or {}
-        if ct == "UNETLoader":
-            fname = str(ins.get("unet_name") or "").strip()
-            url = MODEL_AUTO_URLS["diffusion_models"].get(fname)
-            if url:
-                dst = models_root / "diffusion_models" / fname
-                if not dst.is_file() or dst.stat().st_size < 1024 * 1024:
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    print(f"[auto-download] UNet {fname} ...", flush=True)
-                    subprocess.run(["curl", "-L", "-C", "-", "-o", str(dst), url], check=True)
-        elif ct == "LoraLoaderModelOnly":
-            fname = str(ins.get("lora_name") or "").strip()
-            url = MODEL_AUTO_URLS["loras"].get(fname)
-            if url:
-                dst = models_root / "loras" / fname
-                if not dst.is_file() or dst.stat().st_size < 1024 * 1024:
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    print(f"[auto-download] LoRA {fname} ...", flush=True)
-                    subprocess.run(["curl", "-L", "-C", "-", "-o", str(dst), url], check=True)
+        if ct not in ("UNETLoader", "LoraLoaderModelOnly"):
+            continue
+        is_unet = ct == "UNETLoader"
+        key = "unet_name" if is_unet else "lora_name"
+        sub = "diffusion_models" if is_unet else "loras"
+        raw = str(ins.get(key) or "").strip()
+        if not raw:
+            continue
+        if raw.startswith("http://") or raw.startswith("https://"):
+            url = raw
+            parsed_name = Path(_up.unquote(_up.urlparse(url).path)).name
+            if not parsed_name or not parsed_name.endswith(".safetensors"):
+                parsed_name = f"custom_{abs(hash(url)) % 1000000}.safetensors"
+            fname = parsed_name
+            ins[key] = fname
+        else:
+            fname = raw
+            url = MODEL_AUTO_URLS[sub].get(fname, "")
+        if url:
+            dst = models_root / sub / fname
+            if not dst.is_file() or dst.stat().st_size < 1024 * 1024:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                print(f"[auto-download] {sub}/{fname} ...", flush=True)
+                subprocess.run(["curl", "-L", "-C", "-", "-o", str(dst), url], check=True)
 
 def run_comfy_prompt(wf):
     ensure_workflow_models(wf)

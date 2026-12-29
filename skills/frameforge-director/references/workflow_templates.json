@@ -2444,6 +2444,1679 @@
           }
         }
       }
+    },
+    {
+      "id": "h3_lora_combat_reasoning",
+      "name": "⚔️ 武打动作推理 LoRA 双挂高清 (Combat Reasoning · 1344×768)",
+      "category": "动作与特效",
+      "recommended_quality": "action_hq",
+      "description": "官方 ConvRot INT8 + Turbo 8步 LoRA + 专项武打动作推理 LoRA 双串联（支持直接贴 Civitai/HF 的 Motion Combat Reasoning .safetensors 直链，留空自动旁路），专治冷兵器套招穿模与受击反馈。",
+      "prompt_guide_zh": "每 2 秒拆清一招「起手→撞击→受击反作用力」，多喂双主角定妆照与兵器特写（最多 6 张参考图），写明高速快门与金属火星物理。",
+      "prompt_guide_en": "High-clarity 1344x768 martial weapon combat choreography. Crisp steel-on-steel impacts with realistic physical recoil, grounded footwork, and flying sparks.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "双侠冷兵器近身对决：官方 ConvRot + Turbo 8步 + 武打推理 LoRA 双挂，招式因果清晰不穿模。",
+        "sample_prompt_en": "Two martial artists duel with forged steel blades in pouring rain, crisp parry recoil, heavy foot splashes, zero weapon morphing.",
+        "sample_params": {
+          "style_lora_strength": 0.75
+        }
+      },
+      "params": [
+        {
+          "key": "unet_name",
+          "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
+          "type": "select",
+          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "options": [
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+          ]
+        },
+        {
+          "key": "lora_name",
+          "label": "Turbo 8步加速 LoRA（留空自动旁路）",
+          "type": "text",
+          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "placeholder": "留空则不挂 LoRA"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 权重强度",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "style_lora_name",
+          "label": "武打/动作 LoRA 文件名或 https:// 直链（如 Motion Combat Reasoning）",
+          "type": "text",
+          "default": "",
+          "placeholder": "填文件名或 https://...safetensors（留空自动旁路仅用官方Turbo8）"
+        },
+        {
+          "key": "style_lora_strength",
+          "label": "专项 LoRA 权重强度",
+          "type": "number",
+          "default": 0.75,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "turbo_steps",
+          "label": "采样步数（Turbo 推荐 8 步）",
+          "type": "number",
+          "default": 8,
+          "min": 4,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "turbo_sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "res_multistep",
+          "options": [
+            "res_multistep",
+            "er_sde",
+            "euler"
+          ]
+        },
+        {
+          "key": "turbo_scheduler",
+          "label": "调度曲线",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "beta",
+            "karras",
+            "sgm_uniform"
+          ]
+        },
+        {
+          "key": "target_megapixels",
+          "label": "原生像素 (1.03 MP ≈ 1344×768)",
+          "type": "number",
+          "default": 1.03,
+          "min": 0.4,
+          "max": 1.2,
+          "step": 0.05
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "{{unet_name}}",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader (Official Pruned INT8 ConvRot)"
+          }
+        },
+        "10": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "lora_name": "{{lora_name}}",
+            "strength_model": "{{lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
+            "ref_image_size": "match",
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo (Up to 6 Refs)"
+          }
+        },
+        "71": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": "{{SEED}}"
+          },
+          "_meta": {
+            "title": "RandomNoise"
+          }
+        },
+        "72": {
+          "class_type": "BasicGuider",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "BasicGuider (No Negative Pass, Saves VRAM)"
+          }
+        },
+        "73": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "{{turbo_sampler}}"
+          },
+          "_meta": {
+            "title": "KSamplerSelect"
+          }
+        },
+        "74": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "scheduler": "{{turbo_scheduler}}",
+            "steps": "{{turbo_steps}}",
+            "denoise": 1.0
+          },
+          "_meta": {
+            "title": "BasicScheduler (Turbo 8-Step)"
+          }
+        },
+        "54": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": [
+              "71",
+              0
+            ],
+            "guider": [
+              "72",
+              0
+            ],
+            "sampler": [
+              "73",
+              0
+            ],
+            "sigmas": [
+              "74",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "SamplerCustomAdvanced"
+          }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CreateVideo"
+          }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": [
+              "15",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveVideo"
+          }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": [
+              "56",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{target_megapixels}}",
+            "resolution_steps": 32,
+            "image": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ImageScaleToTotalPixels (1344x768)"
+          }
+        },
+        "11": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "lora_name": "{{style_lora_name}}",
+            "strength_model": "{{style_lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (h3_lora_combat_reasoning Specialty LoRA)"
+          }
+        }
+      }
+    },
+    {
+      "id": "h3_lora_realism_people",
+      "name": "📷 真人电影写实皮肤特写 LoRA (Realism People · 1344×768)",
+      "category": "人物与对口型",
+      "recommended_quality": "action_hq",
+      "description": "官方 ConvRot INT8 + Turbo 8步 LoRA + fal/MiniMax-H3-Realism-People-LoRA 槽位，专攻真人电影级肤质毛孔、自然眼神光与细腻演技特写，彻底消除 AI 3D 塑料感。",
+      "prompt_guide_zh": "写实剧情/对白特写首选：强调 35mm/50mm 电影实拍、自然窗光/实用灯、真实皮肤纹理与克制微表情，禁用过度光滑磨皮词。",
+      "prompt_guide_en": "Photorealistic 35mm live-action cinema close-up with natural skin pores, subtle eye reflections, grounded practical lighting, and authentic micro-expressions.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "实拍电影质感特写：自然肤质与光影层次，杜绝塑料脸。",
+        "sample_prompt_en": "Intimate 50mm live-action film close-up by rain-streaked cafe window, natural skin pores, subtle emotional eye movement, Kodak 500T grain.",
+        "sample_params": {
+          "style_lora_strength": 0.7
+        }
+      },
+      "params": [
+        {
+          "key": "unet_name",
+          "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
+          "type": "select",
+          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "options": [
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+          ]
+        },
+        {
+          "key": "lora_name",
+          "label": "Turbo 8步加速 LoRA（留空自动旁路）",
+          "type": "text",
+          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "placeholder": "留空则不挂 LoRA"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 权重强度",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "style_lora_name",
+          "label": "真人写实 LoRA 文件名或 https:// 直链（如 fal Realism-People-LoRA）",
+          "type": "text",
+          "default": "",
+          "placeholder": "填文件名或 https://...safetensors（留空自动旁路仅用官方Turbo8）"
+        },
+        {
+          "key": "style_lora_strength",
+          "label": "专项 LoRA 权重强度",
+          "type": "number",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "turbo_steps",
+          "label": "采样步数（Turbo 推荐 8 步）",
+          "type": "number",
+          "default": 8,
+          "min": 4,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "turbo_sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "res_multistep",
+          "options": [
+            "res_multistep",
+            "er_sde",
+            "euler"
+          ]
+        },
+        {
+          "key": "turbo_scheduler",
+          "label": "调度曲线",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "beta",
+            "karras",
+            "sgm_uniform"
+          ]
+        },
+        {
+          "key": "target_megapixels",
+          "label": "原生像素 (1.03 MP ≈ 1344×768)",
+          "type": "number",
+          "default": 1.03,
+          "min": 0.4,
+          "max": 1.2,
+          "step": 0.05
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "{{unet_name}}",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader (Official Pruned INT8 ConvRot)"
+          }
+        },
+        "10": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "lora_name": "{{lora_name}}",
+            "strength_model": "{{lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
+            "ref_image_size": "match",
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo (Up to 6 Refs)"
+          }
+        },
+        "71": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": "{{SEED}}"
+          },
+          "_meta": {
+            "title": "RandomNoise"
+          }
+        },
+        "72": {
+          "class_type": "BasicGuider",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "BasicGuider (No Negative Pass, Saves VRAM)"
+          }
+        },
+        "73": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "{{turbo_sampler}}"
+          },
+          "_meta": {
+            "title": "KSamplerSelect"
+          }
+        },
+        "74": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "scheduler": "{{turbo_scheduler}}",
+            "steps": "{{turbo_steps}}",
+            "denoise": 1.0
+          },
+          "_meta": {
+            "title": "BasicScheduler (Turbo 8-Step)"
+          }
+        },
+        "54": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": [
+              "71",
+              0
+            ],
+            "guider": [
+              "72",
+              0
+            ],
+            "sampler": [
+              "73",
+              0
+            ],
+            "sigmas": [
+              "74",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "SamplerCustomAdvanced"
+          }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CreateVideo"
+          }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": [
+              "15",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveVideo"
+          }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": [
+              "56",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{target_megapixels}}",
+            "resolution_steps": 32,
+            "image": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ImageScaleToTotalPixels (1344x768)"
+          }
+        },
+        "11": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "lora_name": "{{style_lora_name}}",
+            "strength_model": "{{style_lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (h3_lora_realism_people Specialty LoRA)"
+          }
+        }
+      }
+    },
+    {
+      "id": "h3_lora_anime_sakuga",
+      "name": "⚡ 2D 日漫作画动态 LoRA 双挂 (Anime Motion · 1344×768)",
+      "category": "动漫与特效",
+      "recommended_quality": "action_hq",
+      "description": "官方 ConvRot INT8 + Turbo 8步 LoRA + 2D 日漫动效/线稿 LoRA（如 Anime-Motion-LoRA / LineartAnime），强化赛璐璐线条稳固、发丝衣摆烈动与剧场版作画张力。",
+      "prompt_guide_zh": "配合日漫/热血番生图风格使用：写明清晰赛璐璐轮廓线、冲击帧光效与流畅 2D 作画帧律动，避免混入写实摄影词。",
+      "prompt_guide_en": "Theatrical 2D Japanese sakuga animation with crisp cel-shaded linework, dynamic billowing hair and fabric, expressive anime acting, and vibrant impact lighting.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "剧场版 2D 番剧演出：线条锐利不融化，发丝与特效作画张力拉满。",
+        "sample_prompt_en": "High-budget 2D anime sakuga shot: sharp cel linework, wind-whipped hair and scarf, glowing energy sparks swirling in moonlit night sky.",
+        "sample_params": {
+          "style_lora_strength": 0.8
+        }
+      },
+      "params": [
+        {
+          "key": "unet_name",
+          "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
+          "type": "select",
+          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "options": [
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+          ]
+        },
+        {
+          "key": "lora_name",
+          "label": "Turbo 8步加速 LoRA（留空自动旁路）",
+          "type": "text",
+          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "placeholder": "留空则不挂 LoRA"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 权重强度",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "style_lora_name",
+          "label": "动漫/线稿 LoRA 文件名或 https:// 直链（如 Anime-Motion / LineartAnime）",
+          "type": "text",
+          "default": "",
+          "placeholder": "填文件名或 https://...safetensors（留空自动旁路仅用官方Turbo8）"
+        },
+        {
+          "key": "style_lora_strength",
+          "label": "专项 LoRA 权重强度",
+          "type": "number",
+          "default": 0.8,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "turbo_steps",
+          "label": "采样步数（Turbo 推荐 8 步）",
+          "type": "number",
+          "default": 8,
+          "min": 4,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "turbo_sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "res_multistep",
+          "options": [
+            "res_multistep",
+            "er_sde",
+            "euler"
+          ]
+        },
+        {
+          "key": "turbo_scheduler",
+          "label": "调度曲线",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "beta",
+            "karras",
+            "sgm_uniform"
+          ]
+        },
+        {
+          "key": "target_megapixels",
+          "label": "原生像素 (1.03 MP ≈ 1344×768)",
+          "type": "number",
+          "default": 1.03,
+          "min": 0.4,
+          "max": 1.2,
+          "step": 0.05
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "{{unet_name}}",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader (Official Pruned INT8 ConvRot)"
+          }
+        },
+        "10": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "lora_name": "{{lora_name}}",
+            "strength_model": "{{lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
+            "ref_image_size": "match",
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo (Up to 6 Refs)"
+          }
+        },
+        "71": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": "{{SEED}}"
+          },
+          "_meta": {
+            "title": "RandomNoise"
+          }
+        },
+        "72": {
+          "class_type": "BasicGuider",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "BasicGuider (No Negative Pass, Saves VRAM)"
+          }
+        },
+        "73": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "{{turbo_sampler}}"
+          },
+          "_meta": {
+            "title": "KSamplerSelect"
+          }
+        },
+        "74": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "scheduler": "{{turbo_scheduler}}",
+            "steps": "{{turbo_steps}}",
+            "denoise": 1.0
+          },
+          "_meta": {
+            "title": "BasicScheduler (Turbo 8-Step)"
+          }
+        },
+        "54": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": [
+              "71",
+              0
+            ],
+            "guider": [
+              "72",
+              0
+            ],
+            "sampler": [
+              "73",
+              0
+            ],
+            "sigmas": [
+              "74",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "SamplerCustomAdvanced"
+          }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CreateVideo"
+          }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": [
+              "15",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveVideo"
+          }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": [
+              "56",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{target_megapixels}}",
+            "resolution_steps": 32,
+            "image": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ImageScaleToTotalPixels (1344x768)"
+          }
+        },
+        "11": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "lora_name": "{{style_lora_name}}",
+            "strength_model": "{{style_lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (h3_lora_anime_sakuga Specialty LoRA)"
+          }
+        }
+      }
+    },
+    {
+      "id": "h3_lora_character_swap",
+      "name": "🎭 V2V 换角身份强锁 LoRA (Character Swap · 1344×768)",
+      "category": "动作与特效",
+      "recommended_quality": "action_hq",
+      "description": "官方 ConvRot INT8 + Turbo 8步 LoRA + Character-Swap-LoRA + LoadVideo 驱动视频节点，拿真人武打/舞蹈/白模视频驱动你的短剧主角，身份锁定与服装物理双拉满。",
+      "prompt_guide_zh": "需为本镜提供 drive_video（真人参考视频或 3D 白模）：写清完整保留参考视频动作与运镜，将主体替换为参考角色外观与服饰。",
+      "prompt_guide_en": "Exact motion and camera transfer from reference video onto the target character portrait with locked facial identity and authentic costume physics.",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "输入真人舞蹈/武打视频 + 角色定妆照，高保真换角不换动作。",
+        "sample_prompt_en": "Preserve exact choreography and camera arc of the reference video while rendering the target armored hero with full silk and steel physics.",
+        "sample_params": {
+          "style_lora_strength": 0.8
+        }
+      },
+      "params": [
+        {
+          "key": "unet_name",
+          "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
+          "type": "select",
+          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "options": [
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+          ]
+        },
+        {
+          "key": "lora_name",
+          "label": "Turbo 8步加速 LoRA（留空自动旁路）",
+          "type": "text",
+          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "placeholder": "留空则不挂 LoRA"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 权重强度",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "style_lora_name",
+          "label": "换角 LoRA 文件名或 https:// 直链（如 akatz-ai Character-Swap-LoRA）",
+          "type": "text",
+          "default": "",
+          "placeholder": "填文件名或 https://...safetensors（留空自动旁路仅用官方RV2V+Turbo8）"
+        },
+        {
+          "key": "style_lora_strength",
+          "label": "专项 LoRA 权重强度",
+          "type": "number",
+          "default": 0.8,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "turbo_steps",
+          "label": "采样步数（Turbo 推荐 8 步）",
+          "type": "number",
+          "default": 8,
+          "min": 4,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "turbo_sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "res_multistep",
+          "options": [
+            "res_multistep",
+            "er_sde",
+            "euler"
+          ]
+        },
+        {
+          "key": "turbo_scheduler",
+          "label": "调度曲线",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "beta",
+            "karras",
+            "sgm_uniform"
+          ]
+        },
+        {
+          "key": "target_megapixels",
+          "label": "原生像素 (1.03 MP ≈ 1344×768)",
+          "type": "number",
+          "default": 1.03,
+          "min": 0.4,
+          "max": 1.2,
+          "step": 0.05
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "{{unet_name}}",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader (Official Pruned INT8 ConvRot)"
+          }
+        },
+        "10": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "lora_name": "{{lora_name}}",
+            "strength_model": "{{lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
+            "ref_image_size": "match",
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ],
+            "ref_videos.ref_video_0": [
+              "91",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo (Up to 6 Refs)"
+          }
+        },
+        "71": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": "{{SEED}}"
+          },
+          "_meta": {
+            "title": "RandomNoise"
+          }
+        },
+        "72": {
+          "class_type": "BasicGuider",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "BasicGuider (No Negative Pass, Saves VRAM)"
+          }
+        },
+        "73": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "{{turbo_sampler}}"
+          },
+          "_meta": {
+            "title": "KSamplerSelect"
+          }
+        },
+        "74": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "scheduler": "{{turbo_scheduler}}",
+            "steps": "{{turbo_steps}}",
+            "denoise": 1.0
+          },
+          "_meta": {
+            "title": "BasicScheduler (Turbo 8-Step)"
+          }
+        },
+        "54": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": [
+              "71",
+              0
+            ],
+            "guider": [
+              "72",
+              0
+            ],
+            "sampler": [
+              "73",
+              0
+            ],
+            "sigmas": [
+              "74",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "SamplerCustomAdvanced"
+          }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CreateVideo"
+          }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": [
+              "15",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveVideo"
+          }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": [
+              "56",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{target_megapixels}}",
+            "resolution_steps": 32,
+            "image": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ImageScaleToTotalPixels (1344x768)"
+          }
+        },
+        "11": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "lora_name": "{{style_lora_name}}",
+            "strength_model": "{{style_lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (h3_lora_character_swap Specialty LoRA)"
+          }
+        },
+        "90": {
+          "class_type": "LoadVideo",
+          "inputs": {
+            "file": "{{DRIVE_VIDEO}}"
+          },
+          "_meta": {
+            "title": "LoadVideo (Motion Driver)"
+          }
+        },
+        "91": {
+          "class_type": "GetVideoComponents",
+          "inputs": {
+            "video": [
+              "90",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetVideoComponents"
+          }
+        }
+      }
     }
   ]
 }

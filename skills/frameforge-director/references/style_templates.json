@@ -1208,6 +1208,86 @@
         "summary_zh": "【🛸 上帝视角垂直俯拍几何构图】典型应用：按「Pedestal Up (top-down vertical pull-up) or」运镜推进，自动联动对应节点工作流。",
         "sample_prompt_en": "Directly overhead bird's-eye top-down perspective capturing clean geometric symmetry of streets, dinner table, or crowd movement below, slowly ascending to reveal expanding spatial patterns."
       }
+    },
+    {
+      "id": "weapon_duel_choreo",
+      "name": "⚔️ 冷兵器套招博弈对决（LoRA 专项）",
+      "category": "动作与运镜",
+      "default_workflow_id": "h3_lora_combat_reasoning",
+      "default_workflow_params": {
+        "turbo_steps": 8,
+        "target_megapixels": 1.03
+      },
+      "recommended_quality": "action_hq",
+      "camera_recipe": "Low-angle Tracking Shot with medium amplitude at crisp shutter speed following steel-on-steel clashes",
+      "prompt_skeleton": "Structured 2-second weapon duel beats (thrust -> crisp steel parry with sparks -> recoil step -> counter-slash). Keep full weapon length intact and realistic physical weight throughout.",
+      "prompt_skeleton_zh": "按 2 秒一拍拆清冷兵器套招（突刺→格挡火星→反震退步→反撩），全程保持完整兵器长度与真实打击重量，自动联动武打动作推理 LoRA 工作流。",
+      "tips": "自动联动「武打动作推理 LoRA 双挂高清 (1344×768)」，可在动态参数直接粘贴武打 LoRA 直链。",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【冷兵器套招博弈对决】自动联动官方 ConvRot + Turbo 8步 + 武打 LoRA 双挂高清工作流。",
+        "sample_prompt_en": "Low-angle tracking duel in rain-soaked courtyard: swordsman parries spear thrust in blazing sparks, pivots low and counters cleanly."
+      }
+    },
+    {
+      "id": "photoreal_human_drama",
+      "name": "📷 真人电影写实演技特写（LoRA 专项）",
+      "category": "剧情与演技",
+      "default_workflow_id": "h3_lora_realism_people",
+      "default_workflow_params": {
+        "turbo_steps": 8,
+        "target_megapixels": 1.03
+      },
+      "recommended_quality": "balanced_cinema",
+      "camera_recipe": "Slow Push In with small amplitude on 50mm cinema lens capturing authentic skin pores and eye emotion",
+      "prompt_skeleton": "Photorealistic 35mm live-action cinema acting close-up. Natural skin texture, subtle breath, realistic eye micro-movements, grounded practical lighting, crisp synced dialogue.",
+      "prompt_skeleton_zh": "35mm 实拍电影真人演技特写：真实毛孔与自然眼神微动，克制呼吸感与精准口型，自动联动真人写实 LoRA 消除塑料感。",
+      "tips": "自动联动「真人电影写实皮肤特写 LoRA (1344×768)」，适合都市/悬疑/年代写实短剧。",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【真人电影写实演技特写】自动联动 Realism People LoRA 专项节点工作流。",
+        "sample_prompt_en": "Intimate 50mm live-action close-up by rainy window, natural skin pores and warm tungsten key light, subtle emotional glance."
+      }
+    },
+    {
+      "id": "anime_character_acting",
+      "name": "✨ 2D 番剧精致人物演出（LoRA 专项）",
+      "category": "动漫与特效",
+      "default_workflow_id": "h3_lora_anime_sakuga",
+      "default_workflow_params": {
+        "turbo_steps": 8,
+        "target_megapixels": 1.03
+      },
+      "recommended_quality": "action_hq",
+      "camera_recipe": "Smooth Push In or gentle Arc Shot highlighting crisp 2D cel animation and wind-swept hair physics",
+      "prompt_skeleton": "High-budget theatrical 2D Japanese anime character shot: razor-sharp cel linework, expressive anime eyes, fluid wind-blown hair and ribbon animation, clean painted background.",
+      "prompt_skeleton_zh": "剧场版 2D 番剧人物演出：稳固赛璐璐线条、精致动漫眼神光与流畅发丝衣摆动态，自动联动 2D 日漫动效 LoRA。",
+      "tips": "自动联动「2D 日漫作画动态 LoRA 双挂 (1344×768)」。",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【2D 番剧精致人物演出】自动联动 Anime Motion LoRA 双挂高清工作流。",
+        "sample_prompt_en": "Theatrical 2D anime medium close-up on rooftop at sunset, crisp cel shading, hair and scarf fluttering gracefully in warm breeze."
+      }
+    },
+    {
+      "id": "character_swap_v2v",
+      "name": "🎭 真人视频一键换角迁移（LoRA 专项）",
+      "category": "动作与运镜",
+      "default_workflow_id": "h3_lora_character_swap",
+      "default_workflow_params": {
+        "turbo_steps": 8,
+        "target_megapixels": 1.03
+      },
+      "recommended_quality": "action_hq",
+      "camera_recipe": "Follow exact camera trajectory and body choreography of drive_video while locking new character identity",
+      "prompt_skeleton": "Strictly transfer full-body motion, timing, and camera movement from the reference driving video onto the target character portrait, preserving exact face and costume details.",
+      "prompt_skeleton_zh": "1:1 复刻参考视频的肢体动作与运镜，将主体高保真替换为你的短剧角色，自动联动 V2V 换角强锁 LoRA 工作流。",
+      "tips": "自动联动「V2V 换角身份强锁 LoRA (1344×768)」，配合 drive_video 效果炸裂。",
+      "example": {
+        "preview_url": "",
+        "summary_zh": "【真人视频一键换角迁移】自动联动 Character Swap LoRA + RV2V 节点工作流。",
+        "sample_prompt_en": "Transfer exact martial dance choreography from reference video onto the crimson-robed hero with locked face and flowing silk physics."
+      }
     }
   ],
   "quality_presets": [
