@@ -25,7 +25,9 @@
           "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
           "options": [
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -334,7 +336,9 @@
           "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
           "options": [
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -714,7 +718,9 @@
           "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
           "options": [
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -1094,7 +1100,9 @@
           "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
           "options": [
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -1425,7 +1433,9 @@
           "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
           "options": [
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -1743,7 +1753,9 @@
           "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
           "options": [
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -2089,7 +2101,9 @@
           "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
           "options": [
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -2513,7 +2527,9 @@
           "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
           "options": [
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -2967,7 +2983,9 @@
           "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
           "options": [
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -3421,7 +3439,9 @@
           "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
           "options": [
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {
@@ -3875,7 +3895,9 @@
           "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
           "options": [
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
         {

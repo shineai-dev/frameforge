@@ -1,0 +1,223 @@
+{
+  "version": "1.0",
+  "updated_at": "2026-12-29",
+  "categories": [
+    { "id": "diffusion_models", "label": "🎬 主扩散模型（UNet / Diffusion Models）" },
+    { "id": "loras", "label": "⚡ 加速与专项 LoRA（支持任意 HF 直链）" },
+    { "id": "vae_and_encoders", "label": "🔧 VAE 与文本编码器（基础组件）" }
+  ],
+  "models": [
+    {
+      "id": "singularity_v3_turbo8",
+      "category": "diffusion_models",
+      "filename": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+      "name": "Singularity V3 × 10ErosMax · TurboFusion8s 一体剪枝版",
+      "provider": "OliviaRossi (HuggingFace · 53万+下载)",
+      "size_gb": 19.6,
+      "vram_fit": "Colab L4 22GB 完美适配（剪枝省 ~20GB 系统内存）",
+      "status": "recommended",
+      "badge": "🆕 动感/打斗/多人首选",
+      "download_url": "https://huggingface.co/OliviaRossi/Minimax-H3-SingularityV3-x-10ErosMax-Ref2VA/resolve/main/Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+      "features": "Singularity V3（高颜值肤质/电影光影）+ 10Eros-Max（大动态动作/多人互动）+ 内置烘焙 8 步 TurboFusion8s LoRA + pruned 剪枝 + INT8 ConvRot 量化。",
+      "pros": [
+        "高速打斗抗运动拖影能力显著优于原版，动作招式与腾空流畅度极高",
+        "多人同框/换装身份保持（ID Consistency）极稳，不易串脸",
+        "内置 8 步加速 LoRA，无需额外挂载 LoRA；剪枝掉 13B 推理无用参数，系统内存比老版 PRISM 降约 20GB"
+      ],
+      "cons": [
+        "极精细静态特写肤质与画面内文字拼写精度略逊于纯净官方原版",
+        "若再叠挂外部 Turbo LoRA 会导致过拟合发灰，使用时应将外部 Turbo LoRA 留空"
+      ],
+      "best_for": "高速武打、多人短剧、动漫大片、省内存快速量产"
+    },
+    {
+      "id": "official_ref2va_convrot",
+      "category": "diffusion_models",
+      "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "name": "MiniMax-H3 官方剪枝 ConvRot INT8（官方基准）",
+      "provider": "Comfy-Org / MiniMaxAI 官方",
+      "size_gb": 19.53,
+      "vram_fit": "Colab L4 22GB 实测 1344×768 × 294帧 (12.25s) 零 OOM",
+      "status": "recommended",
+      "badge": "🏆 官方基准 · 终版精出",
+      "download_url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "features": "官方 Ref2VA 剪枝（砍掉推理无用的 13B AdaLN 分支）+ INT8 ConvRot 高精度量化，配合 lightx2v Turbo v1.1 LoRA 与 ManualSigmas 8 步直出。",
+      "pros": [
+        "实测可还原官方 4 卡 BF16 768p 原片 95–98% 功力，静态特写与文字最稳",
+        "搭配 ManualSigmas (1.000, 0.984, 0.962...) 与 euler_ancestral 后高速打斗锐度极高",
+        "原生音频起势连贯，全片立体声与配乐稳定性最好"
+      ],
+      "cons": [
+        "需要额外挂载 1.82 GB 的 Turbo v1.1 加速 LoRA 才能 8 步出片",
+        "全密集模式下 8s 镜约 22 分钟、12s 镜约 37 分钟，耗时高于开启稀疏注意力的方案"
+      ],
+      "best_for": "静物拉焦、商业广告、含屏幕文字、终版精出与剑心级打斗"
+    },
+    {
+      "id": "prism_v1_int8",
+      "category": "diffusion_models",
+      "filename": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+      "name": "Singularity × 10Eros-Max PRISM INT8（老版均衡档）",
+      "provider": "OliviaRossi (早期经典版)",
+      "size_gb": 24.5,
+      "vram_fit": "Colab L4 22GB 需配合 BlockSparseAttention(0.2)",
+      "status": "legacy",
+      "badge": "⚡ 经典快跑 · 兼容保留",
+      "download_url": "https://huggingface.co/OliviaRossi/Minimax-h3_Singularity-x-10Eros-Max_PRISM/resolve/main/Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+      "features": "早期 Singularity + 10Eros-Max PRISM 融合版，当前 balanced_cinema 档默认底模，配合 BlockSparseAttention(0.2) + er_sde 8 步快跑。",
+      "pros": [
+        "配合稀疏注意力速度极快：5 秒镜仅 ~5 分钟、8 秒镜仅 8.6 分钟（比全密集快 1.9 倍）",
+        "已通过大量实测验证，拉面拉焦等场景达官方原片 90–93% 还原度"
+      ],
+      "cons": [
+        "未做 pruned 剪枝，系统内存占用比新版 V3 高约 20GB",
+        "天生偏爱轻微推拉运镜，严格固定机位需配合 frame_idx=0 首帧硬锁；前 2 秒音乐起势偶尔偏慢"
+      ],
+      "best_for": "日常短剧快速迭代、省 CU 批量出片（后续可平滑迁移至 V3）"
+    },
+    {
+      "id": "singularity_v3_base_pruned",
+      "category": "diffusion_models",
+      "filename": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors",
+      "name": "Singularity V3 × 10ErosMax 剪枝纯净版（无内置 LoRA）",
+      "provider": "OliviaRossi (HuggingFace)",
+      "size_gb": 19.6,
+      "vram_fit": "Colab L4 22GB 完美适配",
+      "status": "active",
+      "badge": "🧪 高阶自由挂 LoRA 底座",
+      "download_url": "https://huggingface.co/OliviaRossi/Minimax-H3-SingularityV3-x-10ErosMax-Ref2VA/resolve/main/Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors",
+      "features": "Singularity V3 + 10Eros-Max 剪枝量化版，未烘焙 8 步加速 LoRA，保留最大可塑性。",
+      "pros": [
+        "可自由挂载第三方风格 LoRA（如日漫 Sakuga / 写实人像 / 换角 LoRA）或跑 20 步原生无加速采样",
+        "同样享受 pruned 剪枝省 20GB 内存红利"
+      ],
+      "cons": [
+        "不挂加速 LoRA 时需 20+ 步采样，耗时显著增加"
+      ],
+      "best_for": "需要叠加自定义风格 LoRA 或追求 20 步非蒸馏极致画质的高阶场景"
+    },
+    {
+      "id": "turbo_v11_bf16",
+      "category": "loras",
+      "filename": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "name": "LightX2V MiniMax-H3 Turbo 8步 LoRA v1.1 (BF16)",
+      "provider": "lightx2v / 官方生态主推",
+      "size_gb": 1.82,
+      "vram_fit": "极轻（推理前合入 UNet，0 额外采样耗时）",
+      "status": "recommended",
+      "badge": "🏆 8 步加速首选 LoRA",
+      "download_url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+      "features": "专精 Ref2VA 768p 的 BF16 8 步蒸馏 LoRA，剑心比赛与仙侠双美实测主力加速权重。",
+      "pros": [
+        "将 20–50 步压缩至 8 步，提速 3–5 倍；动态张力与火焰/冰晶特效明显强于旧版 v4",
+        "搭配 ManualSigmas (1.000, 0.984, 0.962...) 与 euler_ancestral 后高速打斗锐利无明显拖影"
+      ],
+      "cons": [
+        "体积 1.82 GB（下载约需 20–30 秒）",
+        "不可与已内置 TurboFusion8s 的底模重复叠加"
+      ],
+      "best_for": "搭配官方 pruned_int8_convrot 或 Singularity V3 纯净版 8 步直出"
+    },
+    {
+      "id": "turbo_v4_step600",
+      "category": "loras",
+      "filename": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+      "name": "MiniMax-H3 Turbo v4 step600 LoRA（旧版轻量）",
+      "provider": "drbaph (社区早期版)",
+      "size_gb": 0.58,
+      "vram_fit": "极轻",
+      "status": "legacy",
+      "badge": "📦 旧版兼容",
+      "download_url": "https://huggingface.co/drbaph/MiniMax-H3-Turbo-Lora-ComfyUI/resolve/main/minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+      "features": "早期社区 8 步加速 LoRA。",
+      "pros": [
+        "体积仅 0.58 GB，下载极快"
+      ],
+      "cons": [
+        "动作张力、特效层次与锐度不如 lightx2v v1.1 bf16，现已降级为兼容备用"
+      ],
+      "best_for": "历史工作流兼容"
+    },
+    {
+      "id": "video_vae_fp16",
+      "category": "vae_and_encoders",
+      "filename": "minimax_h3_video_vae_fp16.safetensors",
+      "name": "MiniMax-H3 Video VAE (FP16 高清解码器)",
+      "provider": "Comfy-Org / MiniMaxAI 官方",
+      "size_gb": 4.85,
+      "vram_fit": "Colab L4 22GB 实测 294 帧零 OOM",
+      "status": "recommended",
+      "badge": "🏆 高清推荐",
+      "download_url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors",
+      "features": "官方半精度 FP16 视频 VAE 解码器，负责将潜空间还原为最终 RGB 画面。",
+      "pros": [
+        "暗部层次、人脸微纹理、火焰火星与边缘锐度显著通透于 INT8 VAE",
+        "仅在采样结束时解码 1 次，比 INT8 VAE 只多花几十秒，性价比极高"
+      ],
+      "cons": [
+        "体积 4.85 GB，首次拉取稍慢于 INT8 版"
+      ],
+      "best_for": "所有 1344×768 高清与动作大片模板默认首选"
+    },
+    {
+      "id": "video_vae_int8",
+      "category": "vae_and_encoders",
+      "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+      "name": "MiniMax-H3 Video VAE (INT8 ConvRot 轻量解码器)",
+      "provider": "Comfy-Org 官方",
+      "size_gb": 2.4,
+      "vram_fit": "超低显存友好",
+      "status": "active",
+      "badge": "⚡ 省显存备用",
+      "download_url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "features": "INT8 量化视频 VAE 解码器。",
+      "pros": [
+        "体积与解码显存占用减半，适合极速预览与低显存环境"
+      ],
+      "cons": [
+        "极暗场景和细碎火星的锐度略软于 FP16 VAE"
+      ],
+      "best_for": "fast_preview 草图档与常规快速迭代"
+    },
+    {
+      "id": "audio_vae_fp32",
+      "category": "vae_and_encoders",
+      "filename": "minimax_h3_audio_vae_fp32.safetensors",
+      "name": "MiniMax-H3 Audio VAE (FP32 立体声解码器)",
+      "provider": "Comfy-Org / MiniMaxAI 官方",
+      "size_gb": 0.56,
+      "vram_fit": "极轻",
+      "status": "required",
+      "badge": "🔊 必选组件",
+      "download_url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors",
+      "features": "官方 32kHz 立体声原生音频编解码器，支撑对白、环境音与配乐同步直出。",
+      "pros": [
+        "体积小（0.56 GB）、精度高（FP32），原生支持双声道立体声"
+      ],
+      "cons": [
+        "无明显短板，全流程必备"
+      ],
+      "best_for": "所有带原生音画的 MiniMax-H3 工作流"
+    },
+    {
+      "id": "qwen3vl_clip_nvfp4",
+      "category": "vae_and_encoders",
+      "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "name": "Qwen3-VL 32B H3 多模态编码器 (NVFP4/AWQ)",
+      "provider": "Comfy-Org / MiniMaxAI 官方",
+      "size_gb": 14.61,
+      "vram_fit": "Colab L4 22GB 完美适配",
+      "status": "required",
+      "badge": "🧠 必选组件",
+      "download_url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "features": "MiniMax-H3 专属多模态编码器（Qwen3-VL 32B 第 50 层特征），同时理解长提示词与多张参考图。",
+      "pros": [
+        "NVFP4/AWQ 量化将 64GB 原始权重压到 14.6 GB，对 H3-Context-IR 长提示词理解力几乎无损"
+      ],
+      "cons": [
+        "文件体积 14.6 GB，冷启动首次下载耗时约 1.5 分钟"
+      ],
+      "best_for": "所有 MiniMax-H3 工作流必备"
+    }
+  ]
+}

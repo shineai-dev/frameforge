@@ -748,6 +748,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(list_style_templates())
             return
 
+        if path == "/api/models":
+            reg_path = REPO_ROOT / "skills" / "frameforge-director" / "references" / "model_registry.json"
+            if reg_path.is_file():
+                self._send_json(json.loads(reg_path.read_text(encoding="utf-8")))
+            else:
+                self._send_json({"categories": [], "models": []})
+            return
+
         if path == "/api/template-sources":
             self._send_json({"sources": list_template_sources()})
             return

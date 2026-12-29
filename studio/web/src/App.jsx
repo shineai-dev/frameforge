@@ -3016,13 +3016,18 @@ function CreateWorkView({ recipes, onCreated, showToast }) {
 }
 
 function SettingsView({ config, onSaved }) {
-  const [subTab, setSubTab] = useState('storage'); // storage | tts
+  const [subTab, setSubTab] = useState('storage'); // storage | tts | models
   const [st, setSt] = useState(config?.storage || {});
   const [tts, setTts] = useState(config?.tts || { provider: 'edge_tts' });
+  const [modelReg, setModelReg] = useState({ categories: [], models: [] });
+  const [copiedId, setCopiedId] = useState('');
   useEffect(() => {
     if (config?.storage) setSt(config.storage);
     if (config?.tts) setTts(config.tts);
   }, [config]);
+  useEffect(() => {
+    api('/api/models').then(setModelReg).catch(() => {});
+  }, []);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -3031,16 +3036,17 @@ function SettingsView({ config, onSaved }) {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className={`${subTab === 'models' ? 'max-w-5xl' : 'max-w-3xl'} mx-auto space-y-5`}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-white">系统配置</h1>
-          <p className="text-xs text-slate-400 mt-1">统一管理数据目录/SQLite 数据库与 TTS 语音供应方等全局配置</p>
+          <p className="text-xs text-slate-400 mt-1">统一管理数据目录/SQLite 数据库、TTS 语音供应方与云端模型维护清单</p>
         </div>
         <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-1 text-xs">
           {[
             { id: 'storage', label: '💾 存储与数据库' },
             { id: 'tts', label: '🎙️ TTS 语音供应方' },
+            { id: 'models', label: `🧠 模型维护清单 (${(modelReg.models || []).length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -3209,10 +3215,101 @@ function SettingsView({ config, onSaved }) {
         )}
       </div>
 
-      <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">
-        保存全部系统配置（存储 + TTS 供应方）
-      </button>
+      {subTab !== 'models' && (
+        <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">
+          保存全部系统配置（存储 + TTS 供应方）
+        </button>
+      )}
     </form>
+
+    {subTab === 'models' && (
+      <div className="space-y-6">
+        <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 text-xs text-slate-300 flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <strong className="text-white text-sm block mb-0.5">🧠 云端 MiniMax-H3 支持模型维护清单</strong>
+            所有已登记模型均支持在工作流模板 <code className="text-cyan-300">unet_name</code> / <code className="text-cyan-300">lora_name</code> 下拉切换并在 Colab L4 自动按需下载（也支持直接粘贴任意 HuggingFace <code className="text-emerald-300">.safetensors</code> 直链）。
+          </div>
+          <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-700 font-mono text-[11px] text-indigo-300">
+            共 {(modelReg.models || []).length} 个已维护模型
+          </span>
+        </div>
+
+        {(modelReg.categories || []).map((cat) => {
+          const items = (modelReg.models || []).filter((m) => m.category === cat.id);
+          if (items.length === 0) return null;
+          return (
+            <section key={cat.id} className="space-y-3">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <span>{cat.label}</span>
+                <span className="text-[11px] text-slate-500 font-normal">({items.length})</span>
+              </h2>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {items.map((m) => (
+                  <div key={m.id} className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-3 text-xs flex flex-col justify-between">
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <strong className="text-sm text-white block">{m.name}</strong>
+                          <div className="text-[10px] text-slate-400 mt-0.5">{m.provider} · {m.size_gb} GB</div>
+                        </div>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full shrink-0 border ${
+                          m.status === 'recommended'
+                            ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
+                            : m.status === 'required'
+                              ? 'bg-indigo-950/70 border-indigo-500/40 text-indigo-300'
+                              : m.status === 'legacy'
+                                ? 'bg-slate-800 border-slate-700 text-slate-400'
+                                : 'bg-cyan-950/60 border-cyan-500/35 text-cyan-200'
+                        }`}>
+                          {m.badge}
+                        </span>
+                      </div>
+
+                      <div className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 font-mono text-[10px] text-cyan-300 break-all flex items-center justify-between gap-2">
+                        <span>{m.filename}</span>
+                        <button
+                          type="button"
+                          onClick={() => { navigator.clipboard?.writeText(m.filename); setCopiedId(m.id); setTimeout(() => setCopiedId(''), 1500); }}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0 cursor-pointer"
+                        >
+                          {copiedId === m.id ? '已复制' : '复制'}
+                        </button>
+                      </div>
+
+                      <p className="text-slate-300 leading-relaxed">{m.features}</p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="rounded-xl bg-emerald-950/25 border border-emerald-500/25 p-2.5 space-y-1">
+                          <div className="text-[11px] font-medium text-emerald-300">✅ 优点</div>
+                          <ul className="list-disc pl-3.5 space-y-0.5 text-[11px] text-slate-300">
+                            {(m.pros || []).map((p, i) => <li key={i}>{p}</li>)}
+                          </ul>
+                        </div>
+                        <div className="rounded-xl bg-amber-950/25 border border-amber-500/25 p-2.5 space-y-1">
+                          <div className="text-[11px] font-medium text-amber-300">⚠️ 缺点 / 注意</div>
+                          <ul className="list-disc pl-3.5 space-y-0.5 text-[11px] text-slate-300">
+                            {(m.cons || []).map((c, i) => <li key={i}>{c}</li>)}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+                      <span className="truncate" title={m.best_for}>🎯 适用：{m.best_for}</span>
+                      {m.download_url && (
+                        <a href={m.download_url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:text-indigo-300 shrink-0">
+                          HF 源 ↗
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    )}
     </div>
   );
 }
