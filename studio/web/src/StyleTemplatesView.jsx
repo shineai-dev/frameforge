@@ -7,8 +7,8 @@ function StyleSwatchPreview({ palette = ['#1e293b', '#4f46e5', '#06b6d4'], previ
   const c2 = palette[2] || '#06b6d4';
   if (previewImage) {
     return (
-      <div className="h-28 rounded-xl overflow-hidden bg-black relative border border-slate-800">
-        <img src={previewImage} alt={name} className="w-full h-full object-cover" />
+      <div className="aspect-video rounded-xl overflow-hidden bg-black relative border border-slate-800 flex items-center justify-center">
+        <img src={previewImage} alt={name} className="w-full h-full object-contain" />
       </div>
     );
   }
@@ -312,11 +312,11 @@ export default function StyleTemplatesView({
                         🎥 运镜公式：{vs.camera_recipe}
                       </div>
                       {vs.example?.preview_url && (
-                        <div className="h-32 rounded-xl overflow-hidden bg-black border border-slate-800">
+                        <div className="aspect-video rounded-xl overflow-hidden bg-black border border-slate-800 flex items-center justify-center">
                           {/\.(mp4|webm|mov)(\?|$)/i.test(vs.example.preview_url) ? (
-                            <video src={vs.example.preview_url} controls muted loop className="w-full h-full object-cover" />
+                            <video src={vs.example.preview_url} controls muted loop className="w-full h-full object-contain" />
                           ) : (
-                            <img src={vs.example.preview_url} alt={vs.name} className="w-full h-full object-cover" />
+                            <img src={vs.example.preview_url} alt={vs.name} className="w-full h-full object-contain" />
                           )}
                         </div>
                       )}
@@ -396,7 +396,7 @@ export default function StyleTemplatesView({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredWf.map((wt) => {
                 const nodeCount = wt.workflow_json && typeof wt.workflow_json === 'object' ? Object.keys(wt.workflow_json).length : 0;
                 const paramsList = wt.params || [];
@@ -418,11 +418,11 @@ export default function StyleTemplatesView({
                       </div>
 
                       {ex.preview_url && (
-                        <div className="h-36 rounded-xl overflow-hidden bg-black border border-slate-800">
-                          {/\.(mp4|webm)(\?|$)/i.test(ex.preview_url) ? (
-                            <video src={ex.preview_url} controls muted loop className="w-full h-full object-cover" />
+                        <div className="aspect-video rounded-xl overflow-hidden bg-black border border-slate-800 flex items-center justify-center">
+                          {/\.(mp4|webm|mov)(\?|$)/i.test(ex.preview_url) ? (
+                            <video src={ex.preview_url} controls muted loop className="w-full h-full object-contain" />
                           ) : (
-                            <img src={ex.preview_url} alt={wt.name} className="w-full h-full object-cover" />
+                            <img src={ex.preview_url} alt={wt.name} className="w-full h-full object-contain" />
                           )}
                         </div>
                       )}
