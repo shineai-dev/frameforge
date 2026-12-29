@@ -1552,9 +1552,14 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
                     {sb.cast.map((c, cIdx) => {
                       const hasVoice = Boolean(assets.cast_voices[c.id]);
                       const hasSheet = Boolean(assets.cast_sheets?.[c.id]);
-                      const sheetModeLabel = c.sheet_mode === 'deluxe' ? '精装多角度设定卡' : '标准三视图';
+                      const sheetModeLabel = c.sheet_mode === 'deluxe' ? '精装多角度设定卡' : c.sheet_mode === 'multi_angle_3' ? '多角度无字参考图组' : '标准三视图';
+                      const extraRefs = (c.extra_image_paths || []).filter(Boolean);
                       const activeView = castViewTab[c.id] || (hasSheet ? 'sheet' : 'clean');
-                      const shownImg = activeView === 'sheet' && hasSheet ? assets.cast_sheets[c.id] : assets.cast_images[c.id];
+                      const shownImg = activeView === 'sheet' && hasSheet
+                        ? assets.cast_sheets[c.id]
+                        : activeView.startsWith('extra:')
+                          ? extraRefs[Number(activeView.slice(6))] || assets.cast_images[c.id]
+                          : assets.cast_images[c.id];
                       const vp = c.voice_provider || 'bootstrap_first';
                       const variations = c.variations || [];
                       return (
@@ -1625,7 +1630,47 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
                                 </button>
                               </div>
                             </div>
-                            <p className="text-xs text-slate-400 line-clamp-2">{c.description_zh || c.description || '暂无外貌描述'}</p>
+                            <p className="text-xs text-slate-400 line-clamp-2">{c.description_zh || c.description || c.appearance || '暂无外貌描述'}</p>
+
+                            {extraRefs.length > 0 && (
+                              <div className="rounded-xl bg-slate-900/60 border border-indigo-500/25 p-2 space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-indigo-300 font-medium">📐 多角度参考图组（共 {1 + extraRefs.length} 张 · 全部送入 H3）</span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  {assets.cast_images[c.id] && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: 'clean' }))}
+                                      className={`rounded-lg bg-[#090b10] border p-1 space-y-1 cursor-pointer transition ${activeView === 'clean' ? 'border-indigo-400 ring-1 ring-indigo-400/60' : 'border-slate-800 hover:border-slate-600'}`}
+                                      title="点击在大图预览主图"
+                                    >
+                                      <div className="h-16 flex items-center justify-center overflow-hidden rounded">
+                                        <img src={fileUrl(wid, assets.cast_images[c.id])} alt={`${c.name} 主图`} className="w-full h-full object-contain" />
+                                      </div>
+                                      <div className="text-[10px] text-slate-300 text-center truncate">主图 #1</div>
+                                    </button>
+                                  )}
+                                  {extraRefs.map((relPath, eIdx) => {
+                                    const tabKey = `extra:${eIdx}`;
+                                    return (
+                                      <button
+                                        key={relPath}
+                                        type="button"
+                                        onClick={() => setCastViewTab((p) => ({ ...p, [c.id]: tabKey }))}
+                                        className={`rounded-lg bg-[#090b10] border p-1 space-y-1 cursor-pointer transition ${activeView === tabKey ? 'border-indigo-400 ring-1 ring-indigo-400/60' : 'border-slate-800 hover:border-slate-600'}`}
+                                        title={`点击在大图预览 ${relPath}`}
+                                      >
+                                        <div className="h-16 flex items-center justify-center overflow-hidden rounded">
+                                          <img src={fileUrl(wid, relPath)} alt={`${c.name} 角度 ${eIdx + 2}`} className="w-full h-full object-contain" />
+                                        </div>
+                                        <div className="text-[10px] text-slate-300 text-center truncate">角度 #{eIdx + 2}</div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
 
                             {variations.length > 0 && (
                               <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-2 space-y-1.5">
