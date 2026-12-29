@@ -77,13 +77,25 @@ Never stack contradictory camera moves (e.g., "orbit + fast push-in + whip pan")
 
 ---
 
-## 4. High-Quality Single-Shot & Action/Fight Craft Rules
+## 4. Two Prompt Paradigms — Drama/Static vs High-Speed Action/Combat (Verified by Colab L4 A/B Benchmarks)
 
-1. **Start at `t=0.00s` (Anchor First Frame)**: Shot 1's opening state MUST match `<Picture 1>`'s exact pose, count, and framing — or for fast action/fight shots, open **instantly mid-motion** with zero sluggish warm-up.
-2. **Action Causality (Prevent "Floating / Tai-Chi" Motion)**: For every strike, grab, or physical interaction, specify **target + physical recoil/consequence + weight** (e.g., *"absorbs the impact with heavy recoil, stumbling backward, sparks/raindrops spraying outward"*).
-3. **Second-by-Second Beat Pacing**: Break intense 5–8s action bursts into explicit sub-beats (`0.00-2.00s`, `2.00-4.00s`, `4.00-6.00s`) and include crisp motion descriptors (`fast shutter speed, crisp motion, realistic cloth and hair physics`).
-4. **Match Cloud Quality Preset (`quality_preset`, calibrated on Colab L4 24GB)**:
+Never use one bloated template for every genre. Match the paradigm to the shot:
+
+### Paradigm A: Drama / Dialogue / Rack-Focus / Static Composition
+- Use full `h3-ir-base-en.txt` (3-section) or `h3-ir-ref-en.txt` (6-section) with **`lock_first_frame: true`** (default).
+- Inspect `shots/<id>_start.jpg` with `read_file` and anchor rich foreground/background props, lighting, wardrobe colors, dialogue `<d>`, `overall_soundscape`, and `non_diegetic_music`.
+
+### Paradigm B: High-Speed Action / Dual Combat / 360° Orbit VFX (`action-wuxia-oner` / `action_combat`)
+- **Do NOT lock Frame 0 to a static deadlocked pose** (`lock_first_frame: false`): feed **2–3 clean multi-angle portraits per hero** (`cast[].extra_image_paths`, up to 6 `<Picture 1..6>` refs total, zero borders/text) into `MiniMaxH3ReferenceToVideo` so H3 opens with explosive forward momentum and fluid 360° camera orbit!
+- **80% Focus Rule (Prevent Side-Quest Distractions)**: Keep the prompt tight, punchy, and **strictly focused on opponent-to-opponent combat trajectory + energy/flame/spark clash + single dominant camera orbit/tracking + final hero landing pose**. **NEVER** inject distracting environmental side-quests (e.g. "leaping onto bamboo and chopping stalks / admiring stone lanterns") or H3 will divert the fighters away from each other!
+- **Verified 5-Beat Jianxin Combat Skeleton**:
+  1. `(Style: 3D CGI animation / 2D traditional anime) Masterpiece, high quality, cinematic lighting.`
+  2. `Subject:` Bind Hero A to `<Picture 1>, <Picture 2>, <Picture 3>` and Hero B to `<Picture 4>, <Picture 5>, <Picture 6>`.
+  3. `Action:` Dynamic low-angle tracking shot → Hero A dashes forward with glowing weapon trail → Hero B executes sweeping flaming/energy counter-attack → Center-frame clash creating shockwave & sparks → Rapid 360° camera orbit as battle intensifies → Hero A lands gracefully while Hero B points weapon forward, both facing camera.
+  4. `Environment:` High-contrast dramatic backdrop with floating embers (keep background simple so all attention stays on the fighters).
+
+### Cloud Quality Presets (`quality_preset`, calibrated on Colab L4 24GB):
    - `fast_preview`: 6 steps (`res_multistep`, `0.6 MP` ~1024×576, sparse `0.2`) — ~2.5 min/5s shot, for Gate 3.3 rapid drafting/preview only.
    - `balanced_cinema` (**Default Recommended**): 8 steps (`er_sde`, **`1.03 MP` native `1344×768`**, `PRISM_int8`, sparse `0.2`) — ~5 min/5s shot (~8.6 min/8s), verified **90–93% official 768p parity** at 1.9× speed.
-   - `official_hq_768p`: 8 steps (`res_multistep`, **`1.03 MP` native `1344×768`**, official `minimax_h3_ref2va_pruned_int8_convrot` + Turbo v4 LoRA + `BasicGuider`, full dense) — verified **95–98% official 768p parity**, ideal for hero/climax shots.
+   - `official_hq_768p`: 8 steps (`res_multistep`, **`1.03 MP` native `1344×768`**, official `minimax_h3_ref2va_pruned_int8_convrot` + **`lightx2v Turbo v1.1 bf16`** + **`FP16 Video VAE`** + `BasicGuider`, optional `sparse_start_percent`) — verified **95–98% official 768p parity**, ideal for hero/combat climax shots.
    - `action_hq`: 10 steps (`er_sde`, **`1.03 MP` native `1344×768`**, sparse OFF) — ultra-crisp fast combat, weapons, and fluid long takes.

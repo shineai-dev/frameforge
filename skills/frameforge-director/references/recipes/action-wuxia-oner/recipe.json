@@ -1,10 +1,10 @@
 {
   "name": "action-wuxia-oner",
-  "title": "⚔️ 高燃武打 / 一镜到底动作大片（1080p 60fps）",
+  "title": "⚔️ 剑心级高燃双人对决 / 3D&2D 动作大片",
   "category": "动作大片",
-  "description": "专为武侠打戏、机甲对战与一镜到底空间穿行设计：默认启用 1080p 60fps 云端 L4 AI 超分 + RIFE 补帧、action_hq 全密集注意力 + 自定义 Sigmas（防糊手拖影），可选配合 3D 白模分镜组锁运镜。",
+  "description": "基于 L4 实测封神的「剑心比赛」黄金组合：官方 ConvRot INT8 + lightx2v Turbo v1.1 bf16 + FP16 Video VAE，双主角各 3 张多角度无字参考图（共 6 图）自由起手不锁静态首帧，一键切换 3D CGI 电影动画或 2D 热血手绘作画，原生直出 1344×768 含战吼/刀剑/燃系配乐！",
   "defaults": {
-    "resolution": { "width": 1920, "height": 1080, "fps": 60 },
+    "resolution": { "width": 1344, "height": 768, "fps": 24 },
     "audio": {
       "mode": "native_h3",
       "subtitles": false,
@@ -12,70 +12,89 @@
       "subtitle_align": "script"
     },
     "render_options": {
-      "quality_preset": "action_hq",
-      "cloud_upscale": "1080p_photo",
-      "cloud_fps": 60,
-      "workflow_template_id": "h3_action_lora_sigmas",
+      "quality_preset": "official_hq_768p",
+      "workflow_template_id": "h3_official_turbo8_hd",
+      "lock_first_frame": false,
+      "workflow_params": {
+        "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "lora_name": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+        "lora_strength": 1.0,
+        "turbo_steps": 8,
+        "target_megapixels": 1.03,
+        "sparse_start_percent": 1.0
+      },
       "representative_gate": true
     },
-    "style_template_id": "dark_wuxia_3d_myth",
+    "style_template_id": "none",
     "video_style_id": "action_combat",
-    "cast_sheet_mode": "deluxe",
+    "cast_sheet_mode": "multi_angle_3",
     "cast_voice_provider": "none",
     "bgm_provider": "none",
     "video_provider": "colab_h3",
     "h3_mode": "ref2va"
   },
   "pipeline_steps": [
-    { "id": "choreo", "label": "① 武指动作拆拍 & 场景设计", "desc": "按 2s 节拍拆清起手→撞击→受击反作用力，拒绝隔空打太极" },
-    { "id": "previs", "label": "② 可选 3D 白模一镜到底预演 (0 CU)", "desc": "复杂连续长镜可派发子 Agent 生成 Three.js/Blender 白模切片", "optional": true },
-    { "id": "action_render", "label": "③ Action HQ 关稀疏 + 自定义 Sigmas 渲染", "desc": "10 步 er_sde 全密集注意力，兵器/拳脚锐利无果冻拖影" },
-    { "id": "cloud_enh", "label": "④ 云端 L4 1080p AI 超分 + RIFE 60fps", "desc": "L4 GPU 顺手跑 Real-ESRGAN + RIFE 补帧，丝滑流畅" }
+    { "id": "multi_refs", "label": "① 双主角 3 角度无字定妆（共 6 张）", "desc": "每位主角准备 3 张不同角度无字图（正面半身+持械全身+侧面动态），存入 cast[].image_path 与 extra_image_paths，严禁带文字拼图" },
+    { "id": "skip_static_kf", "label": "② 跳过静态首帧（自由起手冲刺）", "desc": "默认 lock_first_frame=false，不把第 0 帧锁死在僵持姿势，彻底释放 H3 低机位冲刺与 360° 环绕运镜" },
+    { "id": "jianxin_prompt", "label": "③ 剑心黄金 5 拍紧凑打戏提示词", "desc": "80% 篇幅聚焦双人攻防+能量/火焰对撞+环绕运镜+双人定格，严禁写砍竹子/逛景物等分散注意力的环境支线" },
+    { "id": "turbo_render", "label": "④ L4 云端直出 1344×768 原生音画", "desc": "官方 ConvRot + Turbo v1.1 bf16 + FP16 VAE 8 步出片，可选叠加稀疏 0.3 提速或云端 1080p/60fps 增强" }
   ],
   "input_fields": [
     {
+      "key": "combat_style",
+      "label": "画面风格（3D CGI 最稳 / 2D 热血手绘最燃）",
+      "type": "select",
+      "default": "3d_cgi",
+      "options": [
+        { "value": "3d_cgi", "label": "🎬 3D CGI 电影动画（双人同框构图与兵器物理最稳，推荐）" },
+        { "value": "2d_anime", "label": "🔥 2D 传统热血作画（Sakuga 涂抹帧 + 电吉他燃感）" }
+      ]
+    },
+    {
+      "key": "shot_duration_sec",
+      "label": "单镜连招时长（影响耗时与动作完整度）",
+      "type": "select",
+      "default": "8",
+      "options": [
+        { "value": "8", "label": "⚡ 8 秒（192 帧 · 高性价比，全密集约 16 分钟 / 稀疏约 10 分钟）" },
+        { "value": "12", "label": "🏆 12 秒（293 帧 · 剑心比赛级完整起承转合，全密集约 36 分钟）" }
+      ]
+    },
+    {
+      "key": "sparse_speedup",
+      "label": "稀疏注意力加速（默认全密集最高画质）",
+      "type": "select",
+      "default": "1.0",
+      "options": [
+        { "value": "1.0", "label": "🏆 关闭（1.0 全密集，画质与特效最高）" },
+        { "value": "0.3", "label": "⚡ 开启（0.3 稀疏加速，提速约 1.7 倍，画质微损可忽略）" }
+      ]
+    },
+    {
       "key": "resolution_preset",
-      "label": "成片规格与帧率（默认 1080p 60fps 云端增强）",
+      "label": "最终交付规格（可选顺手开云端 1080p 60fps 增强）",
       "type": "select",
-      "default": "16x9_1080p_60",
+      "default": "16x9_768p_24",
       "options": [
-        { "value": "16x9_1080p_60", "label": "16:9 横屏 1080p · 60fps（武打丝滑推荐）" },
-        { "value": "16x9_1080p_24", "label": "16:9 横屏 1080p · 24fps（电影胶片感）" },
-        { "value": "9x16_1080p_60", "label": "9:16 竖屏 1080p · 60fps（短视频动作大片）" },
-        { "value": "16x9_720p_24", "label": "16:9 横屏 720p · 24fps（快速试拍省 CU）" }
+        { "value": "16x9_768p_24", "label": "16:9 原生 1344×768 · 24fps（直出最快，推荐）" },
+        { "value": "16x9_1080p_60", "label": "16:9 云端超分 1080p · RIFE 60fps（极致丝滑）" },
+        { "value": "16x9_1080p_24", "label": "16:9 云端超分 1080p · 24fps（电影胶片感）" }
       ]
-    },
-    {
-      "key": "action_workflow",
-      "label": "默认节点工作流",
-      "type": "select",
-      "default": "h3_official_turbo8_hd",
-      "options": [
-        { "value": "h3_official_turbo8_hd", "label": "🏆 官方剪枝 ConvRot + Turbo 8步高清 (1344×768，强烈推荐)" },
-        { "value": "h3_action_lora_sigmas", "label": "⚔️ 高速武打 / LoRA 槽 + 自定义 Sigmas" },
-        { "value": "h3_two_pass_latent_upscale", "label": "⚡ 二阶段 3D 潜空间精修（兵器/细节极致锐利）" },
-        { "value": "h3_rv2v_motion_transfer", "label": "🎭 RV2V 动作视频/白模迁移（有参考动作视频时用）" }
-      ]
-    },
-    {
-      "key": "use_white_model",
-      "label": "启用一镜到底 3D 白模分镜组（支持子 Agent 接单预演）",
-      "type": "checkbox",
-      "default": false
     }
   ],
   "rhythm_template": {
-    "pacing": "开帧即交锋（零热身）→ 每 2 秒一换攻防与受击反馈 → 高潮硬碰硬火星/气浪死锁 → 1 秒稳势定格",
-    "shot_length_curve": "单镜 5–8s 黄金动作时长，超长连招拆为 2 镜 prev_tail 续接",
-    "representative_shot_rule": "打斗最激烈的那 1 镜设为 representative=true 先验"
+    "pacing": "① 低机位高速冲刺拔刃 + 发光拖尾 → ② 对手沉稳火焰/能量横扫反击 → ③ 画面中央硬碰硬爆出冲击波与火星 → ④ 镜头高速 360° 环绕交锋 → ⑤ 主角优雅落地 + 对手举刃指镜头双人同框定格",
+    "shot_length_curve": "单镜 8s（192 帧，高效爽感）或 12s（293 帧，比赛级完整起承转合）",
+    "representative_shot_rule": "单镜即可成片；多镜续拍时后续分镜设 keyframe_start_mode=prev_tail"
   },
   "prompt_rules": [
-    "单镜内最多安排 2–3 组核心招式，留足发力停顿与受击反作用力，避免 8 秒硬塞 5 招导致动作过快变形。",
-    "每招必须写清击中部位、火星/尘土/水花物理、高速快门（fast shutter speed, crisp motion clarity）。",
-    "一镜到底多段续拍时，后续分镜务必设 keyframe_start_mode=prev_tail 衔接上一镜真实尾帧。"
+    "严格使用范式 B（紧凑高能动作模板）：(Style: 3D CGI animation / 2D traditional anime) + Subject（明确绑定 <Picture 1..3> 与 <Picture 4..6>）+ Action（5 拍连贯攻防+特效+单一环绕运镜+收尾定格）+ Environment（高对比火星氛围背景）。",
+    "80% 篇幅必须聚焦双人攻防轨迹与碰撞特效，严禁堆砌环境道具支线互动（例如砍竹子、看灯笼），避免模型注意力分流。",
+    "每位主角准备 3 张不同角度无字图（正脸、持械全身、侧面/特写）并关闭首帧硬锁（lock_first_frame=false），绝不塞入带文字边框的设定拼图。"
   ],
   "lessons": [
-    "高速武打必须关闭 BlockSparseAttention（action_hq 档）并用 er_sde + 自定义 Sigmas，否则极易糊手或武器消失。",
-    "1080p + 60fps 务必开启 render_options.cloud_upscale 与 cloud_fps，交给云端 L4 跑 Real-ESRGAN + RIFE。"
+    "实测证明：打戏强行开启 lock_first_frame=true 会把起手锁死在静态僵持姿态，关闭首帧锁 + 6 张多角度参考图可瞬间释放 360° 环绕与冲刺流畅度。",
+    "lightx2v Turbo v1.1 bf16 (1.82 GB) + FP16 Video VAE (4.85 GB) 在 Colab L4 22GB 上连 294 帧都零 OOM，画质锐度与动态张力显著优于旧版 v4_step600 + INT8 VAE。",
+    "若嫌 12s 全密集 36 分钟太长，选 8s 或开启 sparse_start_percent=0.3 即可把耗时压到 10–18 分钟，日常其他题材默认仍走 5–8 分钟的 balanced_cinema，完全不拖慢全局速度。"
   ]
 }

@@ -2073,10 +2073,11 @@
         "sample_prompt_en": "Continuous 12-second cinematic duel in rain-soaked courtyard. Two warriors clash with razor-sharp blades erupting in glowing sparks, wet cloaks whipping violently, grounded footsteps and resonant metallic rings.",
         "sample_params": {
           "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-          "lora_name": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "lora_name": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
           "lora_strength": 1.0,
           "turbo_steps": 8,
-          "target_megapixels": 1.03
+          "target_megapixels": 1.03,
+          "sparse_start_percent": 1.0
         }
       },
       "params": [
@@ -2092,9 +2093,9 @@
         },
         {
           "key": "lora_name",
-          "label": "Turbo 8步加速 LoRA（留空自动旁路）",
+          "label": "Turbo 8步加速 LoRA（默认 lightx2v v1.1 bf16，留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -2146,6 +2147,15 @@
           "min": 0.4,
           "max": 1.2,
           "step": 0.05
+        },
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力加速 (1.0=全密集最高画质，0.3=提速约1.7倍)",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.1
         }
       ],
       "workflow_json": {
@@ -2170,7 +2180,22 @@
             "strength_model": "{{lora_strength}}"
           },
           "_meta": {
-            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+            "title": "LoraLoaderModelOnly (Turbo 8-Step v1.1)"
+          }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "backend": "sol-attn",
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1.0
+          },
+          "_meta": {
+            "title": "BlockSparseAttention (Auto-bypassed when start_percent >= 1.0)"
           }
         },
         "2": {
@@ -2187,10 +2212,10 @@
         "3": {
           "class_type": "VAELoader",
           "inputs": {
-            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+            "vae_name": "minimax_h3_video_vae_fp16.safetensors"
           },
           "_meta": {
-            "title": "VAELoader (Video VAE)"
+            "title": "VAELoader (FP16 Video VAE)"
           }
         },
         "4": {
@@ -2262,7 +2287,7 @@
           "class_type": "BasicGuider",
           "inputs": {
             "model": [
-              "10",
+              "59",
               0
             ],
             "conditioning": [
@@ -2287,7 +2312,7 @@
           "class_type": "BasicScheduler",
           "inputs": {
             "model": [
-              "10",
+              "59",
               0
             ],
             "scheduler": "{{turbo_scheduler}}",
@@ -2476,7 +2501,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -2544,6 +2569,15 @@
           "min": 0.4,
           "max": 1.2,
           "step": 0.05
+        },
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力加速 (1.0=全密集最高画质，0.3=提速约1.7倍)",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.1
         }
       ],
       "workflow_json": {
@@ -2568,7 +2602,22 @@
             "strength_model": "{{lora_strength}}"
           },
           "_meta": {
-            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+            "title": "LoraLoaderModelOnly (Turbo 8-Step v1.1)"
+          }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "backend": "sol-attn",
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1.0
+          },
+          "_meta": {
+            "title": "BlockSparseAttention (Auto-bypassed when start_percent >= 1.0)"
           }
         },
         "2": {
@@ -2585,10 +2634,10 @@
         "3": {
           "class_type": "VAELoader",
           "inputs": {
-            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+            "vae_name": "minimax_h3_video_vae_fp16.safetensors"
           },
           "_meta": {
-            "title": "VAELoader (Video VAE)"
+            "title": "VAELoader (FP16 Video VAE)"
           }
         },
         "4": {
@@ -2660,7 +2709,7 @@
           "class_type": "BasicGuider",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "conditioning": [
@@ -2685,7 +2734,7 @@
           "class_type": "BasicScheduler",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "scheduler": "{{turbo_scheduler}}",
@@ -2888,7 +2937,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -2956,6 +3005,15 @@
           "min": 0.4,
           "max": 1.2,
           "step": 0.05
+        },
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力加速 (1.0=全密集最高画质，0.3=提速约1.7倍)",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.1
         }
       ],
       "workflow_json": {
@@ -2980,7 +3038,22 @@
             "strength_model": "{{lora_strength}}"
           },
           "_meta": {
-            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+            "title": "LoraLoaderModelOnly (Turbo 8-Step v1.1)"
+          }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "backend": "sol-attn",
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1.0
+          },
+          "_meta": {
+            "title": "BlockSparseAttention (Auto-bypassed when start_percent >= 1.0)"
           }
         },
         "2": {
@@ -2997,10 +3070,10 @@
         "3": {
           "class_type": "VAELoader",
           "inputs": {
-            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+            "vae_name": "minimax_h3_video_vae_fp16.safetensors"
           },
           "_meta": {
-            "title": "VAELoader (Video VAE)"
+            "title": "VAELoader (FP16 Video VAE)"
           }
         },
         "4": {
@@ -3072,7 +3145,7 @@
           "class_type": "BasicGuider",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "conditioning": [
@@ -3097,7 +3170,7 @@
           "class_type": "BasicScheduler",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "scheduler": "{{turbo_scheduler}}",
@@ -3300,7 +3373,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -3368,6 +3441,15 @@
           "min": 0.4,
           "max": 1.2,
           "step": 0.05
+        },
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力加速 (1.0=全密集最高画质，0.3=提速约1.7倍)",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.1
         }
       ],
       "workflow_json": {
@@ -3392,7 +3474,22 @@
             "strength_model": "{{lora_strength}}"
           },
           "_meta": {
-            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+            "title": "LoraLoaderModelOnly (Turbo 8-Step v1.1)"
+          }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "backend": "sol-attn",
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1.0
+          },
+          "_meta": {
+            "title": "BlockSparseAttention (Auto-bypassed when start_percent >= 1.0)"
           }
         },
         "2": {
@@ -3409,10 +3506,10 @@
         "3": {
           "class_type": "VAELoader",
           "inputs": {
-            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+            "vae_name": "minimax_h3_video_vae_fp16.safetensors"
           },
           "_meta": {
-            "title": "VAELoader (Video VAE)"
+            "title": "VAELoader (FP16 Video VAE)"
           }
         },
         "4": {
@@ -3484,7 +3581,7 @@
           "class_type": "BasicGuider",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "conditioning": [
@@ -3509,7 +3606,7 @@
           "class_type": "BasicScheduler",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "scheduler": "{{turbo_scheduler}}",
@@ -3712,7 +3809,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -3780,6 +3877,15 @@
           "min": 0.4,
           "max": 1.2,
           "step": 0.05
+        },
+        {
+          "key": "sparse_start_percent",
+          "label": "稀疏注意力加速 (1.0=全密集最高画质，0.3=提速约1.7倍)",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 1.0,
+          "step": 0.1
         }
       ],
       "workflow_json": {
@@ -3804,7 +3910,22 @@
             "strength_model": "{{lora_strength}}"
           },
           "_meta": {
-            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+            "title": "LoraLoaderModelOnly (Turbo 8-Step v1.1)"
+          }
+        },
+        "59": {
+          "class_type": "BlockSparseAttention",
+          "inputs": {
+            "model": [
+              "11",
+              0
+            ],
+            "backend": "sol-attn",
+            "start_percent": "{{sparse_start_percent}}",
+            "end_percent": 1.0
+          },
+          "_meta": {
+            "title": "BlockSparseAttention (Auto-bypassed when start_percent >= 1.0)"
           }
         },
         "2": {
@@ -3821,10 +3942,10 @@
         "3": {
           "class_type": "VAELoader",
           "inputs": {
-            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+            "vae_name": "minimax_h3_video_vae_fp16.safetensors"
           },
           "_meta": {
-            "title": "VAELoader (Video VAE)"
+            "title": "VAELoader (FP16 Video VAE)"
           }
         },
         "4": {
@@ -3900,7 +4021,7 @@
           "class_type": "BasicGuider",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "conditioning": [
@@ -3925,7 +4046,7 @@
           "class_type": "BasicScheduler",
           "inputs": {
             "model": [
-              "11",
+              "59",
               0
             ],
             "scheduler": "{{turbo_scheduler}}",

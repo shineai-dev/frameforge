@@ -375,6 +375,20 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                         _rewire(_nid, _upstream)
                     wf.pop(_nid, None)
 
+        # Auto-bypass BlockSparseAttention when start_percent >= 1.0 (full dense mode)
+        for _nid, _node in list(wf.items()):
+            if isinstance(_node, dict) and "BlockSparseAttention" in str(_node.get("class_type") or ""):
+                _ins = _node.get("inputs") or {}
+                try:
+                    _sp = float(_ins.get("start_percent", 0.2))
+                except Exception:
+                    _sp = 0.2
+                if _sp >= 1.0:
+                    _upstream = _ins.get("model")
+                    if isinstance(_upstream, list):
+                        _rewire(_nid, _upstream)
+                    wf.pop(_nid, None)
+
         # Auto-prune optional LoadImage / LoadVideo / LoadAudio when optional file is empty
         for _nid, _node in list(wf.items()):
             if not isinstance(_node, dict):
@@ -624,7 +638,11 @@ MODEL_AUTO_URLS = {
         "minimax_h3_ref2va_pruned_int8_convrot.safetensors": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
     },
     "loras": {
+        "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
         "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors": "https://huggingface.co/drbaph/MiniMax-H3-Turbo-Lora-ComfyUI/resolve/main/minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+    },
+    "vae": {
+        "minimax_h3_video_vae_fp16.safetensors": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors",
     },
 }
 
@@ -637,11 +655,14 @@ def ensure_workflow_models(wf):
             continue
         ct = node.get("class_type")
         ins = node.get("inputs") or {}
-        if ct not in ("UNETLoader", "LoraLoaderModelOnly"):
+        if ct == "UNETLoader":
+            key, sub = "unet_name", "diffusion_models"
+        elif ct == "LoraLoaderModelOnly":
+            key, sub = "lora_name", "loras"
+        elif ct == "VAELoader":
+            key, sub = "vae_name", "vae"
+        else:
             continue
-        is_unet = ct == "UNETLoader"
-        key = "unet_name" if is_unet else "lora_name"
-        sub = "diffusion_models" if is_unet else "loras"
         raw = str(ins.get(key) or "").strip()
         if not raw:
             continue
@@ -654,7 +675,7 @@ def ensure_workflow_models(wf):
             ins[key] = fname
         else:
             fname = raw
-            url = MODEL_AUTO_URLS[sub].get(fname, "")
+            url = MODEL_AUTO_URLS.get(sub, {}).get(fname, "")
         if url:
             dst = models_root / sub / fname
             if not dst.is_file() or dst.stat().st_size < 1024 * 1024:
@@ -811,7 +832,16 @@ try:
 
         mode = shot.get("h3_mode", "ref2va")
         use_prev_tail = (mode == "motion_extend") or (shot.get("keyframe_start_mode") == "prev_tail")
-        refs = [f"{cid}.jpg" for cid in shot.get("cast_refs", []) if (COMFY_IN / f"{cid}.jpg").is_file()]
+        # Collect primary + multi-angle extra_image_paths (up to 6 total clean refs for H3)
+        refs = []
+        for cid in shot.get("cast_refs", []):
+            if (COMFY_IN / f"{cid}.jpg").is_file():
+                refs.append(f"{cid}.jpg")
+            for k in range(1, 6):
+                extra_name = f"{cid}_ref{k}.jpg"
+                if (COMFY_IN / extra_name).is_file():
+                    refs.append(extra_name)
+        refs = refs[:6]
         drive_name = f"{sid}_drive.mp4" if (COMFY_IN / f"{sid}_drive.mp4").is_file() else None
         if use_prev_tail:
             tail_name = f"{sid}_prev_tail.jpg"
@@ -825,14 +855,12 @@ try:
                 primary = tail_name
             else:
                 primary = f"{sid}_kf.jpg"
-        elif mode == "video_drive":
-            if (COMFY_IN / f"{sid}_kf.jpg").is_file():
-                primary = f"{sid}_kf.jpg"
-            elif refs:
-                primary = refs[0]
-                refs = refs[1:]
-            else:
-                primary = f"{sid}_kf.jpg"
+        elif (COMFY_IN / f"{sid}_kf.jpg").is_file():
+            primary = f"{sid}_kf.jpg"
+        elif refs:
+            # Pure multi-reference free-motion Ref2VA (e.g. 6-ref Jianxin combat without static first frame)
+            primary = refs[0]
+            refs = refs[1:]
         else:
             primary = f"{sid}_kf.jpg"
 
@@ -840,7 +868,19 @@ try:
         kf_end_name = f"{sid}_kf_end.jpg" if (COMFY_IN / f"{sid}_kf_end.jpg").is_file() else None
         audio_guide_name = f"{sid}_audio_guide.wav" if (COMFY_IN / f"{sid}_audio_guide.wav").is_file() else None
         is_start_keyframe = bool(primary) and (primary.endswith("_kf.jpg") or primary.endswith("_prev_tail.jpg")) and (COMFY_IN / primary).is_file()
-        lock_first = bool(shot.get("lock_first_frame", True)) and is_start_keyframe
+        # Smart first-frame lock: explicit override > always lock prev_tail > skip lock on free-motion combat templates
+        _explicit_lock = shot.get("lock_first_frame")
+        if _explicit_lock is None:
+            _explicit_lock = (sb.get("render_options") or {}).get("lock_first_frame")
+        if _explicit_lock is not None:
+            lock_first = bool(_explicit_lock) and is_start_keyframe
+        elif use_prev_tail or mode in ("fl2va", "i2va"):
+            lock_first = is_start_keyframe
+        else:
+            _vs = shot.get("video_style_id") or ""
+            _wt = shot.get("workflow_template_id") or (sb.get("render_options") or {}).get("workflow_template_id") or ""
+            _free_action = _vs in ("action_combat", "weapon_duel_choreo") or _wt == "h3_official_turbo8_hd"
+            lock_first = is_start_keyframe and (not _free_action)
         wf, seed = build_wf(
             shot, primary, refs, ref_audios,
             drive_video=drive_name, last_frame=kf_end_name, audio_guide=audio_guide_name,
@@ -1170,6 +1210,13 @@ def upload_job(
                     rp = f"content/ComfyUI/input/{c['id']}.jpg"
                     proxy_upload_bytes(base, token, rp, lp.read_bytes())
                     uploaded.append(rp)
+            for ridx, rel_extra in enumerate((c.get("extra_image_paths") or [])[:5], start=1):
+                if rel_extra:
+                    ep = work_dir / rel_extra
+                    if ep.is_file():
+                        erp = f"content/ComfyUI/input/{c['id']}_ref{ridx}.jpg"
+                        proxy_upload_bytes(base, token, erp, ep.read_bytes())
+                        uploaded.append(erp)
             # Upload pre-existing cast voice anchor (skip if hot-rerolling this voice)
             vrel = c.get("voice_path") or f"cast/{c['id']}_voice.wav"
             vp = work_dir / vrel
