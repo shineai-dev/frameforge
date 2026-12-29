@@ -344,18 +344,19 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "studio_list_templates",
-        "description": "Search/list templates as compact token-saving summaries (strips bulky workflow_json & long prompts by default). Pass `id` to fetch full detail of one template (and `include_json: true` only if you need raw ComfyUI node JSON).",
+        "description": "Search/list templates as compact token-saving summaries (strips bulky workflow_json & long prompts by default). For external community repos (BSAI / BeatAPI), ONLY user-favorited (⭐) templates are listed by default to keep context clean! Pass `id` (e.g. `bsai:vfx_official_explosion` or `h3_official_turbo8_hd`) to fetch full detail of one template.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "kind": {
                     "type": "string",
-                    "enum": ["image_styles", "video_styles", "workflow_templates", "quality_presets"],
+                    "enum": ["image_styles", "video_styles", "workflow_templates", "quality_presets", "community_favorites"],
                     "description": "Optional filter for one template category.",
                 },
                 "query": {"type": "string", "description": "Optional keyword filter (matches id, name, category, description)."},
-                "id": {"type": "string", "description": "Optional single template ID to fetch full detail."},
+                "id": {"type": "string", "description": "Optional single template ID to fetch full detail (supports `bsai:<id>` / `beatapi:<slug>`)."},
                 "include_json": {"type": "boolean", "default": False, "description": "Only used with `id`: include raw workflow_json."},
+                "include_unfavorited": {"type": "boolean", "default": False, "description": "Set true ONLY when user explicitly asks to search un-favorited community templates (capped at 15 matches)."},
             },
         },
     },
@@ -603,12 +604,20 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         res["studio_url"] = _deep_link(url, wid, "progress")
         return res
     if name == "studio_list_templates":
-        res = _http_json(url, "GET", "/api/style-templates")
         k = args.get("kind")
         tid = str(args.get("id") or "").strip()
         q = str(args.get("query") or "").strip().lower()
         include_json = bool(args.get("include_json", False))
-        kinds = [k] if (k and k in res) else ["image_styles", "video_styles", "workflow_templates", "quality_presets"]
+        include_unfav = bool(args.get("include_unfavorited", False))
+
+        # Direct lookup of a community template by `source:template_id`
+        if tid and ":" in tid:
+            src_id, sub_tid = tid.split(":", 1)
+            c_one = _http_json(url, "GET", f"/api/community-templates/{urllib.parse.quote(src_id, safe='')}/{urllib.parse.quote(sub_tid, safe='')}")
+            return {"kind": "community_favorites", "template": c_one.get("template")}
+
+        res = _http_json(url, "GET", "/api/style-templates")
+        kinds = [k] if (k and k in res) else (["image_styles", "video_styles", "workflow_templates", "quality_presets"] if k != "community_favorites" else [])
 
         if tid:
             for kk in kinds:
@@ -661,6 +670,27 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         out: dict[str, Any] = {}
         for kk in kinds:
             out[kk] = [_compact(kk, it) for it in (res.get(kk) or []) if _match(it)]
+        # Include ONLY favorited (⭐) community templates by default (or capped search if include_unfavorited=true)
+        if not k or k == "community_favorites":
+            c_qs = f"favorites_only={'0' if include_unfav else '1'}&page_size={15 if include_unfav else 60}"
+            if q:
+                c_qs += f"&q={urllib.parse.quote(q)}"
+            try:
+                cres = _http_json(url, "GET", f"/api/community-templates?{c_qs}")
+                out["community_favorites"] = [
+                    {
+                        "id": it.get("id"),
+                        "name": it.get("name"),
+                        "category": it.get("category_label") or it.get("category"),
+                        "mode": it.get("mode"),
+                        "duration": it.get("duration"),
+                        "recommended_workflow_id": it.get("recommended_workflow_id"),
+                        "is_favorite": it.get("is_favorite"),
+                    }
+                    for it in (cres.get("items") or [])
+                ]
+            except Exception:
+                out["community_favorites"] = []
         if k and k in out:
             out["kind"] = k
         return out

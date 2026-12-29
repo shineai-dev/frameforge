@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import SectionHeader from './SectionHeader';
+import CommunityTemplatesPanel from './CommunityTemplatesPanel';
 
 function StyleSwatchPreview({ palette = ['#1e293b', '#4f46e5', '#06b6d4'], previewImage = '', name = '' }) {
   const c0 = palette[0] || '#1e293b';
@@ -230,6 +231,7 @@ export default function StyleTemplatesView({
             { id: 'image_styles', label: `🎨 生图风格 (${imageStyles.length})` },
             { id: 'quality_presets', label: `☁️ 画质预设 (${qualityPresets.length})` },
             { id: 'recipes', label: `📋 全片导演配方 (${recipesCount})` },
+            { id: 'community', label: '🌐 社区灵感库 & 收藏' },
           ].map((t) => (
             <button
               key={t.id}
@@ -246,6 +248,10 @@ export default function StyleTemplatesView({
       </div>
 
       {/* SUB-TAB 1: SHOT DIRECTING STYLES (auto-linked to reusable ComfyUI workflows) */}
+      {subTab === 'community' && (
+        <CommunityTemplatesPanel api={api} showToast={showToast} />
+      )}
+
       {subTab === 'video_styles' && (
         <div className="space-y-6">
           <div className="rounded-xl bg-indigo-950/30 border border-indigo-500/30 px-3.5 py-2.5 text-xs text-indigo-200 flex items-center justify-between gap-2 flex-wrap">

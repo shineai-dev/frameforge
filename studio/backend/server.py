@@ -94,6 +94,14 @@ from asset_library import (
     unlink_asset_from_work,
     update_asset,
 )
+from community_templates import (
+    get_community_template,
+    list_community_templates,
+    list_template_sources,
+    resolve_community_media_path,
+    set_template_favorite,
+    sync_template_source,
+)
 
 
 class EventBus:
@@ -740,6 +748,41 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(list_style_templates())
             return
 
+        if path == "/api/template-sources":
+            self._send_json({"sources": list_template_sources()})
+            return
+
+        if path == "/api/community-templates":
+            qs = urllib.parse.parse_qs(parsed.query)
+            res = list_community_templates(
+                source_id=(qs.get("source") or [""])[0],
+                category=(qs.get("category") or [""])[0],
+                query=(qs.get("q") or [""])[0],
+                favorites_only=(qs.get("favorites_only") or ["0"])[0] in ("1", "true", "yes"),
+                page=int((qs.get("page") or ["1"])[0] or 1),
+                page_size=int((qs.get("page_size") or ["24"])[0] or 24),
+            )
+            self._send_json(res)
+            return
+
+        m_ct_one = re.match(r"^/api/community-templates/([^/]+)/(.+)$", path)
+        if m_ct_one:
+            item = get_community_template(m_ct_one.group(1), m_ct_one.group(2))
+            if not item:
+                self._send_json({"error": "Community template not found"}, 404)
+            else:
+                self._send_json({"template": item})
+            return
+
+        m_cm = re.match(r"^/api/community-media/([^/]+)/([^/]+)$", path)
+        if m_cm:
+            fpath = resolve_community_media_path(m_cm.group(1), m_cm.group(2))
+            if not fpath or not fpath.is_file():
+                self._send_json({"error": "Community media not found"}, 404)
+            else:
+                self._serve_file_with_range(fpath)
+            return
+
         m_tm = re.match(r"^/api/template-media/([^/]+)$", path)
         if m_tm:
             fname = Path(m_tm.group(1)).name
@@ -1194,6 +1237,27 @@ class StudioHandler(BaseHTTPRequestHandler):
                 res = create_asset(body)
                 BUS.publish("assets_updated", {"asset_id": res["asset"]["id"]})
                 self._send_json(res, 201)
+                return
+
+            m_src_sync = re.match(r"^/api/template-sources/([^/]+)/sync$", path)
+            if m_src_sync:
+                sid = m_src_sync.group(1)
+                res = sync_template_source(
+                    sid,
+                    git_pull=bool(body.get("git_pull", False)),
+                    force=bool(body.get("force", False)),
+                )
+                BUS.publish("recipe_updated", {"source_synced": sid})
+                self._send_json(res)
+                return
+
+            if path == "/api/community-templates/favorite":
+                sid = str(body.get("source_id") or "").strip()
+                tid = str(body.get("template_id") or "").strip()
+                fav = bool(body.get("favorite", True))
+                res = set_template_favorite(sid, tid, fav)
+                BUS.publish("recipe_updated", {"favorite_toggled": f"{sid}:{tid}", "is_favorite": fav})
+                self._send_json(res)
                 return
 
             if path == "/api/assets/import-from-work":
