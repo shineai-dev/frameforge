@@ -160,17 +160,37 @@ def _open_db(cfg: dict[str, Any] | None = None) -> sqlite3.Connection:
 
 
 def _git_info(repo_dir: Path) -> tuple[str, str, str]:
+    """Read current git HEAD commit SHA cleanly in pure Python (never hangs in detached Windows daemons)."""
     if not repo_dir.is_dir():
         return "", "", ""
+    git_dir = repo_dir / ".git"
+    head_file = git_dir / "HEAD"
+    if not head_file.is_file():
+        return "", "", ""
     try:
-        sha = subprocess.check_output(
-            ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
-            text=True, stderr=subprocess.DEVNULL, timeout=10,
-        ).strip()
-        msg = subprocess.check_output(
-            ["git", "-C", str(repo_dir), "log", "-1", "--pretty=%s"],
-            text=True, stderr=subprocess.DEVNULL, timeout=10,
-        ).strip()
+        head_txt = head_file.read_text(encoding="utf-8", errors="ignore").strip()
+        sha = ""
+        if head_txt.startswith("ref:"):
+            ref_rel = head_txt.split(":", 1)[1].strip()
+            ref_file = git_dir / ref_rel
+            if ref_file.is_file():
+                sha = ref_file.read_text(encoding="utf-8", errors="ignore").strip()
+            else:
+                packed = git_dir / "packed-refs"
+                if packed.is_file():
+                    for ln in packed.read_text(encoding="utf-8", errors="ignore").splitlines():
+                        if ln and not ln.startswith("#") and ln.endswith(ref_rel):
+                            sha = ln.split()[0].strip()
+                            break
+        else:
+            sha = head_txt
+        msg = ""
+        log_head = git_dir / "logs" / "HEAD"
+        if log_head.is_file():
+            lines = [ln for ln in log_head.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()]
+            if lines:
+                last_ln = lines[-1]
+                msg = last_ln.split("\t", 1)[1].strip() if "\t" in last_ln else ""
         return sha, sha[:8], msg
     except Exception:
         return "", "", ""
@@ -548,18 +568,19 @@ def list_community_templates(
         ).fetchall()
         categories = [{"id": cr["category"], "label": cr["category_label"] or cr["category"], "count": cr["cnt"]} for cr in cat_rows]
         fav_total = int(conn.execute("SELECT COUNT(*) FROM template_favorites").fetchone()[0])
-
-        return {
-            "items": [_row_to_item(r) for r in rows],
-            "total": total,
-            "page": p,
-            "page_size": ps,
-            "categories": categories,
-            "favorite_count": fav_total,
-            "sources": list_template_sources(cfg),
-        }
+        items_out = [_row_to_item(r) for r in rows]
     finally:
         conn.close()
+
+    return {
+        "items": items_out,
+        "total": total,
+        "page": p,
+        "page_size": ps,
+        "categories": categories,
+        "favorite_count": fav_total,
+        "sources": list_template_sources(cfg),
+    }
 
 
 def get_community_template(source_id: str, template_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any] | None:
