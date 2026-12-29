@@ -276,6 +276,15 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         raw = max(22, int(round(float(seconds) * int(fps))))
         k = max(1, int(round((raw - 5) / 17.0)))
         return 17 * k + 5
+    def _calc_target_dims(sb_res, mp: float):
+        import math as _math
+        rw = max(64, int((sb_res or {}).get("width") or 1344))
+        rh = max(64, int((sb_res or {}).get("height") or 768))
+        aspect = rw / float(rh)
+        target_px = max(250_000.0, float(mp) * 1_000_000.0)
+        h = int(round(_math.sqrt(target_px / aspect) / 32.0)) * 32
+        w = int(round((h * aspect) / 32.0)) * 32
+        return max(256, w), max(256, h)
     QUALITY_PRESETS = {
         "fast_preview": {"steps": 6, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "megapixels": 0.6, "use_sparse_attn": True, "sparse_start_percent": 0.2},
         "balanced_cinema": {"steps": 8, "cfg": 1, "sampler_name": "er_sde", "scheduler": "simple", "megapixels": 1.03, "use_sparse_attn": True, "sparse_start_percent": 0.2},
@@ -297,6 +306,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
     sampler_val = str(shot.get("sampler_name") or qp["sampler_name"])
     scheduler_val = str(shot.get("scheduler") or qp["scheduler"])
     mp_val = float(shot.get("megapixels") or qp["megapixels"])
+    target_w, target_h = _calc_target_dims(shot.get("resolution") or sb.get("resolution"), mp_val)
     sparse_pct = float(qp.get("sparse_start_percent", 0.2))
     fname_prefix = f"frameforge/{sb['work_id']}_{shot['id']}"
 
@@ -451,7 +461,9 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                     wf["901"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["900", 0]}}
                     _h3_ins["ref_videos.ref_video_0"] = ["901", 0]
 
-            # Attach first_frame hard lock / audio_guide / last_frame via MiniMaxH3AddGuide if not already present in template
+            # Lock target width/height from storyboard.resolution (never hijacked by portrait ref images!) + 17k+5 frame alignment
+            _h3_ins["width"] = target_w
+            _h3_ins["height"] = target_h
             _h3_ins["length"] = num_frames_val
             _has_first_lock = (
                 "first_frame" in _h3_ins
@@ -531,8 +543,8 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
             "class_type": "MiniMaxH3ImageToVideo",
             "inputs": {
                 "prompt": shot["prompt"],
-                "width": ["60", 0],
-                "height": ["60", 1],
+                "width": target_w,
+                "height": target_h,
                 "length": num_frames_val,
                 "clip": ["2", 0],
                 "vae": ["3", 0],
@@ -561,6 +573,8 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         return wf, seed
 
     wf["7"]["inputs"]["prompt"] = shot["prompt"]
+    wf["7"]["inputs"]["width"] = target_w
+    wf["7"]["inputs"]["height"] = target_h
     wf["7"]["inputs"]["length"] = num_frames_val
     if mode == "motion_extend":
         wf["6"]["inputs"]["image"] = extra_refs[0] if extra_refs else primary_img
