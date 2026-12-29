@@ -49,9 +49,10 @@
       "key": "action_workflow",
       "label": "默认节点工作流",
       "type": "select",
-      "default": "h3_action_lora_sigmas",
+      "default": "h3_official_turbo8_hd",
       "options": [
-        { "value": "h3_action_lora_sigmas", "label": "⚔️ 高速武打 / LoRA 槽 + 自定义 Sigmas（推荐）" },
+        { "value": "h3_official_turbo8_hd", "label": "🏆 官方剪枝 ConvRot + Turbo 8步高清 (1344×768，强烈推荐)" },
+        { "value": "h3_action_lora_sigmas", "label": "⚔️ 高速武打 / LoRA 槽 + 自定义 Sigmas" },
         { "value": "h3_two_pass_latent_upscale", "label": "⚡ 二阶段 3D 潜空间精修（兵器/细节极致锐利）" },
         { "value": "h3_rv2v_motion_transfer", "label": "🎭 RV2V 动作视频/白模迁移（有参考动作视频时用）" }
       ]

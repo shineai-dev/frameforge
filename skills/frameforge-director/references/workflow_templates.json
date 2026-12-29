@@ -19,6 +19,16 @@
       },
       "params": [
         {
+          "key": "unet_name",
+          "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
+          "type": "select",
+          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "options": [
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ]
+        },
+        {
           "key": "sparse_start_percent",
           "label": "稀疏注意力起始比例 (越小越省显存，1.0=全密集)",
           "type": "number",
@@ -32,10 +42,12 @@
         "1": {
           "class_type": "UNETLoader",
           "inputs": {
-            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "unet_name": "{{unet_name}}",
             "weight_dtype": "default"
           },
-          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+          "_meta": {
+            "title": "UNETLoader (H3 PRISM int8)"
+          }
         },
         "2": {
           "class_type": "CLIPLoader",
@@ -44,47 +56,106 @@
             "type": "minimax",
             "device": "default"
           },
-          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
         },
         "3": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
-          "_meta": { "title": "VAELoader (Video VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
         },
         "4": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
-          "_meta": { "title": "VAELoader (Audio VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
         },
         "5": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
-          "_meta": { "title": "LoadImage (Primary Keyframe)" }
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
         },
         "7": {
           "class_type": "MiniMaxH3ReferenceToVideo",
           "inputs": {
             "prompt": "{{PROMPT}}",
-            "width": ["60", 0],
-            "height": ["60", 1],
-            "length": ["58", 1],
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
             "ref_image_size": "match",
-            "clip": ["2", 0],
-            "vae": ["3", 0],
-            "audio_vae": ["4", 0],
-            "ref_images.ref_image_0": ["5", 0]
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo"
+          }
         },
         "13": {
           "class_type": "VAEDecode",
-          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
-          "_meta": { "title": "VAEDecode" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
         },
         "14": {
           "class_type": "VAEDecodeAudio",
-          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
-          "_meta": { "title": "VAEDecodeAudio" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
         },
         "15": {
           "class_type": "CreateVideo",
@@ -93,10 +164,18 @@
             "bit_depth": 8,
             "color_space": "sRGB",
             "codec": "none",
-            "images": ["13", 0],
-            "audio": ["14", 0]
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
           },
-          "_meta": { "title": "CreateVideo" }
+          "_meta": {
+            "title": "CreateVideo"
+          }
         },
         "16": {
           "class_type": "SaveVideo",
@@ -105,9 +184,14 @@
             "format": "auto",
             "format.codec": "auto",
             "codec": "auto",
-            "video": ["15", 0]
+            "video": [
+              "15",
+              0
+            ]
           },
-          "_meta": { "title": "SaveVideo" }
+          "_meta": {
+            "title": "SaveVideo"
+          }
         },
         "54": {
           "class_type": "KSampler",
@@ -118,30 +202,60 @@
             "sampler_name": "{{SAMPLER_NAME}}",
             "scheduler": "{{SCHEDULER}}",
             "denoise": 1,
-            "model": ["59", 0],
-            "positive": ["7", 0],
-            "negative": ["55", 0],
-            "latent_image": ["7", 1]
+            "model": [
+              "59",
+              0
+            ],
+            "positive": [
+              "7",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
           },
-          "_meta": { "title": "KSampler" }
+          "_meta": {
+            "title": "KSampler"
+          }
         },
         "55": {
           "class_type": "ConditioningZeroOut",
-          "inputs": { "conditioning": ["7", 0] },
-          "_meta": { "title": "ConditioningZeroOut" }
+          "inputs": {
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ConditioningZeroOut"
+          }
         },
         "56": {
           "class_type": "PrimitiveInt",
-          "inputs": { "value": "{{SECONDS}}" },
-          "_meta": { "title": "Seconds" }
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
         },
         "58": {
           "class_type": "ComfyMathExpression",
           "inputs": {
             "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-            "values.a": ["56", 0]
+            "values.a": [
+              "56",
+              0
+            ]
           },
-          "_meta": { "title": "Align Frame Count (17k+5)" }
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
         },
         "59": {
           "class_type": "BlockSparseAttention",
@@ -155,14 +269,26 @@
             "extra_tokens": 256,
             "sink_conditioning": "exact_kv_and_rows",
             "verbose": false,
-            "model": ["1", 0]
+            "model": [
+              "1",
+              0
+            ]
           },
-          "_meta": { "title": "BlockSparseAttention" }
+          "_meta": {
+            "title": "BlockSparseAttention"
+          }
         },
         "60": {
           "class_type": "GetImageSize",
-          "inputs": { "image": ["61", 0] },
-          "_meta": { "title": "GetImageSize" }
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
         },
         "61": {
           "class_type": "ImageScaleToTotalPixels",
@@ -170,9 +296,14 @@
             "upscale_method": "nearest-exact",
             "megapixels": "{{MEGAPIXELS}}",
             "resolution_steps": 32,
-            "image": ["5", 0]
+            "image": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "ImageScaleToTotalPixels" }
+          "_meta": {
+            "title": "ImageScaleToTotalPixels"
+          }
         }
       }
     },
@@ -196,6 +327,16 @@
         }
       },
       "params": [
+        {
+          "key": "unet_name",
+          "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
+          "type": "select",
+          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "options": [
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ]
+        },
         {
           "key": "pass1_megapixels",
           "label": "一采基础像素 (MP，越小动态越稳)",
@@ -237,10 +378,12 @@
         "1": {
           "class_type": "UNETLoader",
           "inputs": {
-            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "unet_name": "{{unet_name}}",
             "weight_dtype": "default"
           },
-          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+          "_meta": {
+            "title": "UNETLoader (H3 PRISM int8)"
+          }
         },
         "2": {
           "class_type": "CLIPLoader",
@@ -249,37 +392,74 @@
             "type": "minimax",
             "device": "default"
           },
-          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
         },
         "3": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
-          "_meta": { "title": "VAELoader (Video VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
         },
         "4": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
-          "_meta": { "title": "VAELoader (Audio VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
         },
         "5": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
-          "_meta": { "title": "LoadImage (Primary Keyframe)" }
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
         },
         "7": {
           "class_type": "MiniMaxH3ReferenceToVideo",
           "inputs": {
             "prompt": "{{PROMPT}}",
-            "width": ["60", 0],
-            "height": ["60", 1],
-            "length": ["58", 1],
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
             "ref_image_size": "match",
-            "clip": ["2", 0],
-            "vae": ["3", 0],
-            "audio_vae": ["4", 0],
-            "ref_images.ref_image_0": ["5", 0]
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo"
+          }
         },
         "54": {
           "class_type": "KSampler",
@@ -290,21 +470,40 @@
             "sampler_name": "{{SAMPLER_NAME}}",
             "scheduler": "{{SCHEDULER}}",
             "denoise": 1,
-            "model": ["59", 0],
-            "positive": ["7", 0],
-            "negative": ["55", 0],
-            "latent_image": ["7", 1]
+            "model": [
+              "59",
+              0
+            ],
+            "positive": [
+              "7",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
           },
-          "_meta": { "title": "Pass 1 KSampler (Coarse Motion)" }
+          "_meta": {
+            "title": "Pass 1 KSampler (Coarse Motion)"
+          }
         },
         "62": {
           "class_type": "LatentUpscaleBy",
           "inputs": {
-            "samples": ["54", 0],
+            "samples": [
+              "54",
+              0
+            ],
             "upscale_method": "bislerp",
             "scale_by": "{{upscale_factor}}"
           },
-          "_meta": { "title": "LatentUpscaleBy (Bislerp)" }
+          "_meta": {
+            "title": "LatentUpscaleBy (Bislerp)"
+          }
         },
         "63": {
           "class_type": "KSampler",
@@ -315,22 +514,58 @@
             "sampler_name": "er_sde",
             "scheduler": "simple",
             "denoise": "{{pass2_denoise}}",
-            "model": ["1", 0],
-            "positive": ["7", 0],
-            "negative": ["55", 0],
-            "latent_image": ["62", 0]
+            "model": [
+              "1",
+              0
+            ],
+            "positive": [
+              "7",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
+            "latent_image": [
+              "62",
+              0
+            ]
           },
-          "_meta": { "title": "Pass 2 KSampler (Dense Refine)" }
+          "_meta": {
+            "title": "Pass 2 KSampler (Dense Refine)"
+          }
         },
         "13": {
           "class_type": "VAEDecode",
-          "inputs": { "samples": ["63", 0], "vae": ["3", 0] },
-          "_meta": { "title": "VAEDecode" }
+          "inputs": {
+            "samples": [
+              "63",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
         },
         "14": {
           "class_type": "VAEDecodeAudio",
-          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
-          "_meta": { "title": "VAEDecodeAudio (Preserve Pass 1 Audio)" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio (Preserve Pass 1 Audio)"
+          }
         },
         "15": {
           "class_type": "CreateVideo",
@@ -339,10 +574,18 @@
             "bit_depth": 8,
             "color_space": "sRGB",
             "codec": "none",
-            "images": ["13", 0],
-            "audio": ["14", 0]
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
           },
-          "_meta": { "title": "CreateVideo" }
+          "_meta": {
+            "title": "CreateVideo"
+          }
         },
         "16": {
           "class_type": "SaveVideo",
@@ -351,27 +594,48 @@
             "format": "auto",
             "format.codec": "auto",
             "codec": "auto",
-            "video": ["15", 0]
+            "video": [
+              "15",
+              0
+            ]
           },
-          "_meta": { "title": "SaveVideo" }
+          "_meta": {
+            "title": "SaveVideo"
+          }
         },
         "55": {
           "class_type": "ConditioningZeroOut",
-          "inputs": { "conditioning": ["7", 0] },
-          "_meta": { "title": "ConditioningZeroOut" }
+          "inputs": {
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ConditioningZeroOut"
+          }
         },
         "56": {
           "class_type": "PrimitiveInt",
-          "inputs": { "value": "{{SECONDS}}" },
-          "_meta": { "title": "Seconds" }
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
         },
         "58": {
           "class_type": "ComfyMathExpression",
           "inputs": {
             "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-            "values.a": ["56", 0]
+            "values.a": [
+              "56",
+              0
+            ]
           },
-          "_meta": { "title": "Align Frame Count (17k+5)" }
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
         },
         "59": {
           "class_type": "BlockSparseAttention",
@@ -385,14 +649,26 @@
             "extra_tokens": 256,
             "sink_conditioning": "exact_kv_and_rows",
             "verbose": false,
-            "model": ["1", 0]
+            "model": [
+              "1",
+              0
+            ]
           },
-          "_meta": { "title": "BlockSparseAttention (Pass 1)" }
+          "_meta": {
+            "title": "BlockSparseAttention (Pass 1)"
+          }
         },
         "60": {
           "class_type": "GetImageSize",
-          "inputs": { "image": ["61", 0] },
-          "_meta": { "title": "GetImageSize" }
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
         },
         "61": {
           "class_type": "ImageScaleToTotalPixels",
@@ -400,9 +676,14 @@
             "upscale_method": "nearest-exact",
             "megapixels": "{{pass1_megapixels}}",
             "resolution_steps": 32,
-            "image": ["5", 0]
+            "image": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "ImageScaleToTotalPixels (Pass 1)" }
+          "_meta": {
+            "title": "ImageScaleToTotalPixels (Pass 1)"
+          }
         }
       }
     },
@@ -427,6 +708,16 @@
       },
       "params": [
         {
+          "key": "unet_name",
+          "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
+          "type": "select",
+          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "options": [
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ]
+        },
+        {
           "key": "lora_name",
           "label": "可选 LoRA 文件名（留空自动跳过，如 h3_wushu_v1.safetensors）",
           "type": "text",
@@ -447,7 +738,13 @@
           "label": "Sigmas 调度曲线",
           "type": "select",
           "default": "beta",
-          "options": ["beta", "simple", "karras", "sgm_uniform", "normal"]
+          "options": [
+            "beta",
+            "simple",
+            "karras",
+            "sgm_uniform",
+            "normal"
+          ]
         },
         {
           "key": "action_steps",
@@ -463,19 +760,26 @@
         "1": {
           "class_type": "UNETLoader",
           "inputs": {
-            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "unet_name": "{{unet_name}}",
             "weight_dtype": "default"
           },
-          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+          "_meta": {
+            "title": "UNETLoader (H3 PRISM int8)"
+          }
         },
         "10": {
           "class_type": "LoraLoaderModelOnly",
           "inputs": {
-            "model": ["1", 0],
+            "model": [
+              "1",
+              0
+            ],
             "lora_name": "{{lora_name}}",
             "strength_model": "{{lora_strength}}"
           },
-          "_meta": { "title": "LoraLoaderModelOnly (Auto-Bypass When Empty)" }
+          "_meta": {
+            "title": "LoraLoaderModelOnly (Auto-Bypass When Empty)"
+          }
         },
         "2": {
           "class_type": "CLIPLoader",
@@ -484,93 +788,200 @@
             "type": "minimax",
             "device": "default"
           },
-          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
         },
         "3": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
-          "_meta": { "title": "VAELoader (Video VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
         },
         "4": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
-          "_meta": { "title": "VAELoader (Audio VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
         },
         "5": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
-          "_meta": { "title": "LoadImage (Primary Keyframe)" }
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
         },
         "7": {
           "class_type": "MiniMaxH3ReferenceToVideo",
           "inputs": {
             "prompt": "{{PROMPT}}",
-            "width": ["60", 0],
-            "height": ["60", 1],
-            "length": ["58", 1],
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
             "ref_image_size": "match",
-            "clip": ["2", 0],
-            "vae": ["3", 0],
-            "audio_vae": ["4", 0],
-            "ref_images.ref_image_0": ["5", 0]
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo"
+          }
         },
         "55": {
           "class_type": "ConditioningZeroOut",
-          "inputs": { "conditioning": ["7", 0] },
-          "_meta": { "title": "ConditioningZeroOut" }
+          "inputs": {
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ConditioningZeroOut"
+          }
         },
         "71": {
           "class_type": "RandomNoise",
-          "inputs": { "noise_seed": "{{SEED}}" },
-          "_meta": { "title": "RandomNoise" }
+          "inputs": {
+            "noise_seed": "{{SEED}}"
+          },
+          "_meta": {
+            "title": "RandomNoise"
+          }
         },
         "72": {
           "class_type": "CFGGuider",
           "inputs": {
-            "model": ["10", 0],
-            "positive": ["7", 0],
-            "negative": ["55", 0],
+            "model": [
+              "10",
+              0
+            ],
+            "positive": [
+              "7",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
             "cfg": "{{CFG}}"
           },
-          "_meta": { "title": "CFGGuider (Dense Attention)" }
+          "_meta": {
+            "title": "CFGGuider (Dense Attention)"
+          }
         },
         "73": {
           "class_type": "KSamplerSelect",
-          "inputs": { "sampler_name": "er_sde" },
-          "_meta": { "title": "KSamplerSelect (er_sde)" }
+          "inputs": {
+            "sampler_name": "er_sde"
+          },
+          "_meta": {
+            "title": "KSamplerSelect (er_sde)"
+          }
         },
         "74": {
           "class_type": "BasicScheduler",
           "inputs": {
-            "model": ["10", 0],
+            "model": [
+              "10",
+              0
+            ],
             "scheduler": "{{sigma_scheduler}}",
             "steps": "{{action_steps}}",
             "denoise": 1.0
           },
-          "_meta": { "title": "BasicScheduler (Custom Sigmas)" }
+          "_meta": {
+            "title": "BasicScheduler (Custom Sigmas)"
+          }
         },
         "54": {
           "class_type": "SamplerCustomAdvanced",
           "inputs": {
-            "noise": ["71", 0],
-            "guider": ["72", 0],
-            "sampler": ["73", 0],
-            "sigmas": ["74", 0],
-            "latent_image": ["7", 1]
+            "noise": [
+              "71",
+              0
+            ],
+            "guider": [
+              "72",
+              0
+            ],
+            "sampler": [
+              "73",
+              0
+            ],
+            "sigmas": [
+              "74",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
           },
-          "_meta": { "title": "SamplerCustomAdvanced (Action HQ)" }
+          "_meta": {
+            "title": "SamplerCustomAdvanced (Action HQ)"
+          }
         },
         "13": {
           "class_type": "VAEDecode",
-          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
-          "_meta": { "title": "VAEDecode" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
         },
         "14": {
           "class_type": "VAEDecodeAudio",
-          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
-          "_meta": { "title": "VAEDecodeAudio" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
         },
         "15": {
           "class_type": "CreateVideo",
@@ -579,10 +990,18 @@
             "bit_depth": 8,
             "color_space": "sRGB",
             "codec": "none",
-            "images": ["13", 0],
-            "audio": ["14", 0]
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
           },
-          "_meta": { "title": "CreateVideo" }
+          "_meta": {
+            "title": "CreateVideo"
+          }
         },
         "16": {
           "class_type": "SaveVideo",
@@ -591,27 +1010,48 @@
             "format": "auto",
             "format.codec": "auto",
             "codec": "auto",
-            "video": ["15", 0]
+            "video": [
+              "15",
+              0
+            ]
           },
-          "_meta": { "title": "SaveVideo" }
+          "_meta": {
+            "title": "SaveVideo"
+          }
         },
         "56": {
           "class_type": "PrimitiveInt",
-          "inputs": { "value": "{{SECONDS}}" },
-          "_meta": { "title": "Seconds" }
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
         },
         "58": {
           "class_type": "ComfyMathExpression",
           "inputs": {
             "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-            "values.a": ["56", 0]
+            "values.a": [
+              "56",
+              0
+            ]
           },
-          "_meta": { "title": "Align Frame Count (17k+5)" }
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
         },
         "60": {
           "class_type": "GetImageSize",
-          "inputs": { "image": ["61", 0] },
-          "_meta": { "title": "GetImageSize" }
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
         },
         "61": {
           "class_type": "ImageScaleToTotalPixels",
@@ -619,9 +1059,14 @@
             "upscale_method": "nearest-exact",
             "megapixels": "{{MEGAPIXELS}}",
             "resolution_steps": 32,
-            "image": ["5", 0]
+            "image": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "ImageScaleToTotalPixels" }
+          "_meta": {
+            "title": "ImageScaleToTotalPixels"
+          }
         }
       }
     },
@@ -643,6 +1088,16 @@
       },
       "params": [
         {
+          "key": "unet_name",
+          "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
+          "type": "select",
+          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "options": [
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ]
+        },
+        {
           "key": "sparse_start_percent",
           "label": "稀疏注意力起始比例",
           "type": "number",
@@ -656,10 +1111,12 @@
         "1": {
           "class_type": "UNETLoader",
           "inputs": {
-            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "unet_name": "{{unet_name}}",
             "weight_dtype": "default"
           },
-          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+          "_meta": {
+            "title": "UNETLoader (H3 PRISM int8)"
+          }
         },
         "2": {
           "class_type": "CLIPLoader",
@@ -668,58 +1125,131 @@
             "type": "minimax",
             "device": "default"
           },
-          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
         },
         "3": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
-          "_meta": { "title": "VAELoader (Video VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
         },
         "4": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
-          "_meta": { "title": "VAELoader (Audio VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
         },
         "5": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
-          "_meta": { "title": "LoadImage (Character / Keyframe)" }
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Character / Keyframe)"
+          }
         },
         "90": {
           "class_type": "LoadVideo",
-          "inputs": { "file": "{{DRIVE_VIDEO}}" },
-          "_meta": { "title": "LoadVideo (Motion / Previs Driver)" }
+          "inputs": {
+            "file": "{{DRIVE_VIDEO}}"
+          },
+          "_meta": {
+            "title": "LoadVideo (Motion / Previs Driver)"
+          }
         },
         "91": {
           "class_type": "GetVideoComponents",
-          "inputs": { "video": ["90", 0] },
-          "_meta": { "title": "GetVideoComponents" }
+          "inputs": {
+            "video": [
+              "90",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetVideoComponents"
+          }
         },
         "7": {
           "class_type": "MiniMaxH3ReferenceToVideo",
           "inputs": {
             "prompt": "{{PROMPT}}",
-            "width": ["60", 0],
-            "height": ["60", 1],
-            "length": ["58", 1],
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
             "ref_image_size": "match",
-            "clip": ["2", 0],
-            "vae": ["3", 0],
-            "audio_vae": ["4", 0],
-            "ref_images.ref_image_0": ["5", 0],
-            "ref_videos.ref_video_0": ["91", 0]
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ],
+            "ref_videos.ref_video_0": [
+              "91",
+              0
+            ]
           },
-          "_meta": { "title": "MiniMaxH3ReferenceToVideo (RV2V)" }
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo (RV2V)"
+          }
         },
         "13": {
           "class_type": "VAEDecode",
-          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
-          "_meta": { "title": "VAEDecode" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
         },
         "14": {
           "class_type": "VAEDecodeAudio",
-          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
-          "_meta": { "title": "VAEDecodeAudio" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
         },
         "15": {
           "class_type": "CreateVideo",
@@ -728,10 +1258,18 @@
             "bit_depth": 8,
             "color_space": "sRGB",
             "codec": "none",
-            "images": ["13", 0],
-            "audio": ["14", 0]
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
           },
-          "_meta": { "title": "CreateVideo" }
+          "_meta": {
+            "title": "CreateVideo"
+          }
         },
         "16": {
           "class_type": "SaveVideo",
@@ -740,9 +1278,14 @@
             "format": "auto",
             "format.codec": "auto",
             "codec": "auto",
-            "video": ["15", 0]
+            "video": [
+              "15",
+              0
+            ]
           },
-          "_meta": { "title": "SaveVideo" }
+          "_meta": {
+            "title": "SaveVideo"
+          }
         },
         "54": {
           "class_type": "KSampler",
@@ -753,30 +1296,60 @@
             "sampler_name": "{{SAMPLER_NAME}}",
             "scheduler": "{{SCHEDULER}}",
             "denoise": 1,
-            "model": ["59", 0],
-            "positive": ["7", 0],
-            "negative": ["55", 0],
-            "latent_image": ["7", 1]
+            "model": [
+              "59",
+              0
+            ],
+            "positive": [
+              "7",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
           },
-          "_meta": { "title": "KSampler (RV2V)" }
+          "_meta": {
+            "title": "KSampler (RV2V)"
+          }
         },
         "55": {
           "class_type": "ConditioningZeroOut",
-          "inputs": { "conditioning": ["7", 0] },
-          "_meta": { "title": "ConditioningZeroOut" }
+          "inputs": {
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ConditioningZeroOut"
+          }
         },
         "56": {
           "class_type": "PrimitiveInt",
-          "inputs": { "value": "{{SECONDS}}" },
-          "_meta": { "title": "Seconds" }
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
         },
         "58": {
           "class_type": "ComfyMathExpression",
           "inputs": {
             "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-            "values.a": ["56", 0]
+            "values.a": [
+              "56",
+              0
+            ]
           },
-          "_meta": { "title": "Align Frame Count (17k+5)" }
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
         },
         "59": {
           "class_type": "BlockSparseAttention",
@@ -790,14 +1363,26 @@
             "extra_tokens": 256,
             "sink_conditioning": "exact_kv_and_rows",
             "verbose": false,
-            "model": ["1", 0]
+            "model": [
+              "1",
+              0
+            ]
           },
-          "_meta": { "title": "BlockSparseAttention" }
+          "_meta": {
+            "title": "BlockSparseAttention"
+          }
         },
         "60": {
           "class_type": "GetImageSize",
-          "inputs": { "image": ["61", 0] },
-          "_meta": { "title": "GetImageSize" }
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
         },
         "61": {
           "class_type": "ImageScaleToTotalPixels",
@@ -805,9 +1390,14 @@
             "upscale_method": "nearest-exact",
             "megapixels": "{{MEGAPIXELS}}",
             "resolution_steps": 32,
-            "image": ["5", 0]
+            "image": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "ImageScaleToTotalPixels" }
+          "_meta": {
+            "title": "ImageScaleToTotalPixels"
+          }
         }
       }
     },
@@ -829,6 +1419,16 @@
       },
       "params": [
         {
+          "key": "unet_name",
+          "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
+          "type": "select",
+          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "options": [
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ]
+        },
+        {
           "key": "sparse_start_percent",
           "label": "稀疏注意力起始比例",
           "type": "number",
@@ -842,10 +1442,12 @@
         "1": {
           "class_type": "UNETLoader",
           "inputs": {
-            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "unet_name": "{{unet_name}}",
             "weight_dtype": "default"
           },
-          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+          "_meta": {
+            "title": "UNETLoader (H3 PRISM int8)"
+          }
         },
         "2": {
           "class_type": "CLIPLoader",
@@ -854,52 +1456,118 @@
             "type": "minimax",
             "device": "default"
           },
-          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
         },
         "3": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
-          "_meta": { "title": "VAELoader (Video VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
         },
         "4": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
-          "_meta": { "title": "VAELoader (Audio VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
         },
         "5": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
-          "_meta": { "title": "LoadImage (First Frame)" }
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (First Frame)"
+          }
         },
         "95": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{LAST_FRAME}}" },
-          "_meta": { "title": "LoadImage (Last Frame)" }
+          "inputs": {
+            "image": "{{LAST_FRAME}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Last Frame)"
+          }
         },
         "7": {
           "class_type": "MiniMaxH3ImageToVideo",
           "inputs": {
             "prompt": "{{PROMPT}}",
-            "width": ["60", 0],
-            "height": ["60", 1],
-            "length": ["58", 1],
-            "clip": ["2", 0],
-            "vae": ["3", 0],
-            "audio_vae": ["4", 0],
-            "first_frame": ["5", 0],
-            "last_frame": ["95", 0]
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "first_frame": [
+              "5",
+              0
+            ],
+            "last_frame": [
+              "95",
+              0
+            ]
           },
-          "_meta": { "title": "MiniMaxH3ImageToVideo (FL2V Morph)" }
+          "_meta": {
+            "title": "MiniMaxH3ImageToVideo (FL2V Morph)"
+          }
         },
         "13": {
           "class_type": "VAEDecode",
-          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
-          "_meta": { "title": "VAEDecode" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
         },
         "14": {
           "class_type": "VAEDecodeAudio",
-          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
-          "_meta": { "title": "VAEDecodeAudio" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
         },
         "15": {
           "class_type": "CreateVideo",
@@ -908,10 +1576,18 @@
             "bit_depth": 8,
             "color_space": "sRGB",
             "codec": "none",
-            "images": ["13", 0],
-            "audio": ["14", 0]
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
           },
-          "_meta": { "title": "CreateVideo" }
+          "_meta": {
+            "title": "CreateVideo"
+          }
         },
         "16": {
           "class_type": "SaveVideo",
@@ -920,9 +1596,14 @@
             "format": "auto",
             "format.codec": "auto",
             "codec": "auto",
-            "video": ["15", 0]
+            "video": [
+              "15",
+              0
+            ]
           },
-          "_meta": { "title": "SaveVideo" }
+          "_meta": {
+            "title": "SaveVideo"
+          }
         },
         "54": {
           "class_type": "KSampler",
@@ -933,30 +1614,60 @@
             "sampler_name": "{{SAMPLER_NAME}}",
             "scheduler": "{{SCHEDULER}}",
             "denoise": 1,
-            "model": ["59", 0],
-            "positive": ["7", 0],
-            "negative": ["55", 0],
-            "latent_image": ["7", 1]
+            "model": [
+              "59",
+              0
+            ],
+            "positive": [
+              "7",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
           },
-          "_meta": { "title": "KSampler (FL2V)" }
+          "_meta": {
+            "title": "KSampler (FL2V)"
+          }
         },
         "55": {
           "class_type": "ConditioningZeroOut",
-          "inputs": { "conditioning": ["7", 0] },
-          "_meta": { "title": "ConditioningZeroOut" }
+          "inputs": {
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ConditioningZeroOut"
+          }
         },
         "56": {
           "class_type": "PrimitiveInt",
-          "inputs": { "value": "{{SECONDS}}" },
-          "_meta": { "title": "Seconds" }
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
         },
         "58": {
           "class_type": "ComfyMathExpression",
           "inputs": {
             "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-            "values.a": ["56", 0]
+            "values.a": [
+              "56",
+              0
+            ]
           },
-          "_meta": { "title": "Align Frame Count (17k+5)" }
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
         },
         "59": {
           "class_type": "BlockSparseAttention",
@@ -970,14 +1681,26 @@
             "extra_tokens": 256,
             "sink_conditioning": "exact_kv_and_rows",
             "verbose": false,
-            "model": ["1", 0]
+            "model": [
+              "1",
+              0
+            ]
           },
-          "_meta": { "title": "BlockSparseAttention" }
+          "_meta": {
+            "title": "BlockSparseAttention"
+          }
         },
         "60": {
           "class_type": "GetImageSize",
-          "inputs": { "image": ["61", 0] },
-          "_meta": { "title": "GetImageSize" }
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
         },
         "61": {
           "class_type": "ImageScaleToTotalPixels",
@@ -985,9 +1708,14 @@
             "upscale_method": "nearest-exact",
             "megapixels": "{{MEGAPIXELS}}",
             "resolution_steps": 32,
-            "image": ["5", 0]
+            "image": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "ImageScaleToTotalPixels" }
+          "_meta": {
+            "title": "ImageScaleToTotalPixels"
+          }
         }
       }
     },
@@ -1009,6 +1737,16 @@
       },
       "params": [
         {
+          "key": "unet_name",
+          "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
+          "type": "select",
+          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "options": [
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+          ]
+        },
+        {
           "key": "lip_steps",
           "label": "对口型精采步数",
           "type": "number",
@@ -1022,10 +1760,12 @@
         "1": {
           "class_type": "UNETLoader",
           "inputs": {
-            "unet_name": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+            "unet_name": "{{unet_name}}",
             "weight_dtype": "default"
           },
-          "_meta": { "title": "UNETLoader (H3 PRISM int8)" }
+          "_meta": {
+            "title": "UNETLoader (H3 PRISM int8)"
+          }
         },
         "2": {
           "class_type": "CLIPLoader",
@@ -1034,63 +1774,140 @@
             "type": "minimax",
             "device": "default"
           },
-          "_meta": { "title": "CLIPLoader (Qwen3-VL NVFP4)" }
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
         },
         "3": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors" },
-          "_meta": { "title": "VAELoader (Video VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
         },
         "4": {
           "class_type": "VAELoader",
-          "inputs": { "vae_name": "minimax_h3_audio_vae_fp32.safetensors" },
-          "_meta": { "title": "VAELoader (Audio VAE)" }
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
         },
         "5": {
           "class_type": "LoadImage",
-          "inputs": { "image": "{{PRIMARY_IMAGE}}" },
-          "_meta": { "title": "LoadImage (Portrait / Keyframe)" }
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Portrait / Keyframe)"
+          }
         },
         "7": {
           "class_type": "MiniMaxH3ReferenceToVideo",
           "inputs": {
             "prompt": "{{PROMPT}}",
-            "width": ["60", 0],
-            "height": ["60", 1],
-            "length": ["58", 1],
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
             "ref_image_size": "match",
-            "clip": ["2", 0],
-            "vae": ["3", 0],
-            "audio_vae": ["4", 0],
-            "ref_images.ref_image_0": ["5", 0]
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "MiniMaxH3ReferenceToVideo" }
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo"
+          }
         },
         "97": {
           "class_type": "LoadAudio",
-          "inputs": { "audio": "{{AUDIO_GUIDE}}" },
-          "_meta": { "title": "LoadAudio (Vocal / Speech Guide)" }
+          "inputs": {
+            "audio": "{{AUDIO_GUIDE}}"
+          },
+          "_meta": {
+            "title": "LoadAudio (Vocal / Speech Guide)"
+          }
         },
         "98": {
           "class_type": "MiniMaxH3AddGuide",
           "inputs": {
-            "positive": ["7", 0],
-            "latent": ["7", 1],
-            "audio_vae": ["4", 0],
-            "audio": ["97", 0],
+            "positive": [
+              "7",
+              0
+            ],
+            "latent": [
+              "7",
+              1
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "audio": [
+              "97",
+              0
+            ],
             "frame_idx": 0
           },
-          "_meta": { "title": "MiniMaxH3AddGuide (Audio Lock)" }
+          "_meta": {
+            "title": "MiniMaxH3AddGuide (Audio Lock)"
+          }
         },
         "13": {
           "class_type": "VAEDecode",
-          "inputs": { "samples": ["54", 0], "vae": ["3", 0] },
-          "_meta": { "title": "VAEDecode" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
         },
         "14": {
           "class_type": "VAEDecodeAudio",
-          "inputs": { "samples": ["54", 0], "vae": ["4", 0] },
-          "_meta": { "title": "VAEDecodeAudio" }
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
         },
         "15": {
           "class_type": "CreateVideo",
@@ -1099,10 +1916,18 @@
             "bit_depth": 8,
             "color_space": "sRGB",
             "codec": "none",
-            "images": ["13", 0],
-            "audio": ["14", 0]
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
           },
-          "_meta": { "title": "CreateVideo" }
+          "_meta": {
+            "title": "CreateVideo"
+          }
         },
         "16": {
           "class_type": "SaveVideo",
@@ -1111,9 +1936,14 @@
             "format": "auto",
             "format.codec": "auto",
             "codec": "auto",
-            "video": ["15", 0]
+            "video": [
+              "15",
+              0
+            ]
           },
-          "_meta": { "title": "SaveVideo" }
+          "_meta": {
+            "title": "SaveVideo"
+          }
         },
         "54": {
           "class_type": "KSampler",
@@ -1124,30 +1954,60 @@
             "sampler_name": "er_sde",
             "scheduler": "simple",
             "denoise": 1,
-            "model": ["59", 0],
-            "positive": ["98", 0],
-            "negative": ["55", 0],
-            "latent_image": ["7", 1]
+            "model": [
+              "59",
+              0
+            ],
+            "positive": [
+              "98",
+              0
+            ],
+            "negative": [
+              "55",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
           },
-          "_meta": { "title": "KSampler (Lip-Sync er_sde)" }
+          "_meta": {
+            "title": "KSampler (Lip-Sync er_sde)"
+          }
         },
         "55": {
           "class_type": "ConditioningZeroOut",
-          "inputs": { "conditioning": ["7", 0] },
-          "_meta": { "title": "ConditioningZeroOut" }
+          "inputs": {
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ConditioningZeroOut"
+          }
         },
         "56": {
           "class_type": "PrimitiveInt",
-          "inputs": { "value": "{{SECONDS}}" },
-          "_meta": { "title": "Seconds" }
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
         },
         "58": {
           "class_type": "ComfyMathExpression",
           "inputs": {
             "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-            "values.a": ["56", 0]
+            "values.a": [
+              "56",
+              0
+            ]
           },
-          "_meta": { "title": "Align Frame Count (17k+5)" }
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
         },
         "59": {
           "class_type": "BlockSparseAttention",
@@ -1161,14 +2021,26 @@
             "extra_tokens": 256,
             "sink_conditioning": "exact_kv_and_rows",
             "verbose": false,
-            "model": ["1", 0]
+            "model": [
+              "1",
+              0
+            ]
           },
-          "_meta": { "title": "BlockSparseAttention" }
+          "_meta": {
+            "title": "BlockSparseAttention"
+          }
         },
         "60": {
           "class_type": "GetImageSize",
-          "inputs": { "image": ["61", 0] },
-          "_meta": { "title": "GetImageSize" }
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
         },
         "61": {
           "class_type": "ImageScaleToTotalPixels",
@@ -1176,9 +2048,400 @@
             "upscale_method": "nearest-exact",
             "megapixels": "{{MEGAPIXELS}}",
             "resolution_steps": 32,
-            "image": ["5", 0]
+            "image": [
+              "5",
+              0
+            ]
           },
-          "_meta": { "title": "ImageScaleToTotalPixels" }
+          "_meta": {
+            "title": "ImageScaleToTotalPixels"
+          }
+        }
+      }
+    },
+    {
+      "id": "h3_official_turbo8_hd",
+      "name": "🏆 官方剪枝 ConvRot + Turbo 8步高清打斗 (1344×768)",
+      "category": "动作与特效",
+      "recommended_quality": "action_hq",
+      "description": "复刻 lcz.me 剑心比赛 24GB 显卡 12 秒高清打斗方案：Comfy-Org 官方剪枝 ConvRot INT8 底模 + Turbo 8步蒸馏 LoRA + BasicGuider（纯正向省显存）+ SamplerCustomAdvanced，原生直出 1344×768 (~1.03 MP) 并支持最多 6 张参考图全锁。",
+      "prompt_guide_zh": "高画质长镜头（8–12 秒）首选：把主角正/侧/背面、兵器、场景空镜共 4–6 张图全部喂入作为参考，详细写清 2 秒一拍的招式、火花/水花与声效，原生 1344×768 清晰度极高。",
+      "prompt_guide_en": "High-definition 1344x768 continuous wuxia/action combat shot locking all character and scene reference images. Crisp fast shutter clarity, explosive sparks and fluid heavy cloth physics, authentic metallic impact soundscape.",
+      "example": {
+        "preview_url": "/api/template-media/h3_direct_2k.mp4",
+        "summary_zh": "24GB 显存直出 1344×768 × 12 秒带原生音频打斗大片，6 张参考图全锁不漂移。",
+        "sample_prompt_en": "Continuous 12-second cinematic duel in rain-soaked courtyard. Two warriors clash with razor-sharp blades erupting in glowing sparks, wet cloaks whipping violently, grounded footsteps and resonant metallic rings.",
+        "sample_params": {
+          "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "lora_name": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "lora_strength": 1.0,
+          "turbo_steps": 8,
+          "target_megapixels": 1.03
+        }
+      },
+      "params": [
+        {
+          "key": "unet_name",
+          "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
+          "type": "select",
+          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "options": [
+            "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+            "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors"
+          ]
+        },
+        {
+          "key": "lora_name",
+          "label": "Turbo 8步加速 LoRA（留空自动旁路）",
+          "type": "text",
+          "default": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+          "placeholder": "留空则不挂 LoRA"
+        },
+        {
+          "key": "lora_strength",
+          "label": "LoRA 权重强度",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        {
+          "key": "turbo_steps",
+          "label": "采样步数（Turbo 推荐 8 步）",
+          "type": "number",
+          "default": 8,
+          "min": 4,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "turbo_sampler",
+          "label": "采样器",
+          "type": "select",
+          "default": "res_multistep",
+          "options": [
+            "res_multistep",
+            "er_sde",
+            "euler"
+          ]
+        },
+        {
+          "key": "turbo_scheduler",
+          "label": "调度曲线",
+          "type": "select",
+          "default": "simple",
+          "options": [
+            "simple",
+            "beta",
+            "karras",
+            "sgm_uniform"
+          ]
+        },
+        {
+          "key": "target_megapixels",
+          "label": "原生像素 (1.03 MP ≈ 1344×768)",
+          "type": "number",
+          "default": 1.03,
+          "min": 0.4,
+          "max": 1.2,
+          "step": 0.05
+        }
+      ],
+      "workflow_json": {
+        "1": {
+          "class_type": "UNETLoader",
+          "inputs": {
+            "unet_name": "{{unet_name}}",
+            "weight_dtype": "default"
+          },
+          "_meta": {
+            "title": "UNETLoader (Official Pruned INT8 ConvRot)"
+          }
+        },
+        "10": {
+          "class_type": "LoraLoaderModelOnly",
+          "inputs": {
+            "model": [
+              "1",
+              0
+            ],
+            "lora_name": "{{lora_name}}",
+            "strength_model": "{{lora_strength}}"
+          },
+          "_meta": {
+            "title": "LoraLoaderModelOnly (Turbo 8-Step)"
+          }
+        },
+        "2": {
+          "class_type": "CLIPLoader",
+          "inputs": {
+            "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "type": "minimax",
+            "device": "default"
+          },
+          "_meta": {
+            "title": "CLIPLoader (Qwen3-VL NVFP4)"
+          }
+        },
+        "3": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Video VAE)"
+          }
+        },
+        "4": {
+          "class_type": "VAELoader",
+          "inputs": {
+            "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+          },
+          "_meta": {
+            "title": "VAELoader (Audio VAE)"
+          }
+        },
+        "5": {
+          "class_type": "LoadImage",
+          "inputs": {
+            "image": "{{PRIMARY_IMAGE}}"
+          },
+          "_meta": {
+            "title": "LoadImage (Primary Keyframe)"
+          }
+        },
+        "7": {
+          "class_type": "MiniMaxH3ReferenceToVideo",
+          "inputs": {
+            "prompt": "{{PROMPT}}",
+            "width": [
+              "60",
+              0
+            ],
+            "height": [
+              "60",
+              1
+            ],
+            "length": [
+              "58",
+              1
+            ],
+            "ref_image_size": "match",
+            "clip": [
+              "2",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ],
+            "audio_vae": [
+              "4",
+              0
+            ],
+            "ref_images.ref_image_0": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "MiniMaxH3ReferenceToVideo (Up to 6 Refs)"
+          }
+        },
+        "71": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": "{{SEED}}"
+          },
+          "_meta": {
+            "title": "RandomNoise"
+          }
+        },
+        "72": {
+          "class_type": "BasicGuider",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "conditioning": [
+              "7",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "BasicGuider (No Negative Pass, Saves VRAM)"
+          }
+        },
+        "73": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "{{turbo_sampler}}"
+          },
+          "_meta": {
+            "title": "KSamplerSelect"
+          }
+        },
+        "74": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "model": [
+              "10",
+              0
+            ],
+            "scheduler": "{{turbo_scheduler}}",
+            "steps": "{{turbo_steps}}",
+            "denoise": 1.0
+          },
+          "_meta": {
+            "title": "BasicScheduler (Turbo 8-Step)"
+          }
+        },
+        "54": {
+          "class_type": "SamplerCustomAdvanced",
+          "inputs": {
+            "noise": [
+              "71",
+              0
+            ],
+            "guider": [
+              "72",
+              0
+            ],
+            "sampler": [
+              "73",
+              0
+            ],
+            "sigmas": [
+              "74",
+              0
+            ],
+            "latent_image": [
+              "7",
+              1
+            ]
+          },
+          "_meta": {
+            "title": "SamplerCustomAdvanced"
+          }
+        },
+        "13": {
+          "class_type": "VAEDecode",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "3",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecode"
+          }
+        },
+        "14": {
+          "class_type": "VAEDecodeAudio",
+          "inputs": {
+            "samples": [
+              "54",
+              0
+            ],
+            "vae": [
+              "4",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "VAEDecodeAudio"
+          }
+        },
+        "15": {
+          "class_type": "CreateVideo",
+          "inputs": {
+            "fps": 24,
+            "bit_depth": 8,
+            "color_space": "sRGB",
+            "codec": "none",
+            "images": [
+              "13",
+              0
+            ],
+            "audio": [
+              "14",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "CreateVideo"
+          }
+        },
+        "16": {
+          "class_type": "SaveVideo",
+          "inputs": {
+            "filename_prefix": "{{FILENAME_PREFIX}}",
+            "format": "auto",
+            "format.codec": "auto",
+            "codec": "auto",
+            "video": [
+              "15",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "SaveVideo"
+          }
+        },
+        "56": {
+          "class_type": "PrimitiveInt",
+          "inputs": {
+            "value": "{{SECONDS}}"
+          },
+          "_meta": {
+            "title": "Seconds"
+          }
+        },
+        "58": {
+          "class_type": "ComfyMathExpression",
+          "inputs": {
+            "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+            "values.a": [
+              "56",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "Align Frame Count (17k+5)"
+          }
+        },
+        "60": {
+          "class_type": "GetImageSize",
+          "inputs": {
+            "image": [
+              "61",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "GetImageSize"
+          }
+        },
+        "61": {
+          "class_type": "ImageScaleToTotalPixels",
+          "inputs": {
+            "upscale_method": "nearest-exact",
+            "megapixels": "{{target_megapixels}}",
+            "resolution_steps": 32,
+            "image": [
+              "5",
+              0
+            ]
+          },
+          "_meta": {
+            "title": "ImageScaleToTotalPixels (1344x768)"
+          }
         }
       }
     }

@@ -443,10 +443,11 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                 )
             )
             _pos_targets = [
-                (k, v["inputs"]) for k, v in wf.items()
+                (k, v["inputs"], inp_key) for k, v in wf.items()
                 if isinstance(v, dict) and isinstance(v.get("inputs"), dict)
-                and isinstance(v["inputs"].get("positive"), list)
-                and str(v["inputs"]["positive"][0]) == str(_h3_nid)
+                for inp_key in ("positive", "conditioning")
+                if isinstance(v["inputs"].get(inp_key), list)
+                and str(v["inputs"][inp_key][0]) == str(_h3_nid)
             ]
             _cur_pos = [_h3_nid, 0]
             if audio_guide and not _has_audio_guide:
@@ -466,8 +467,8 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                 }
                 _cur_pos = ["960", 0]
             if _cur_pos != [_h3_nid, 0]:
-                for _tk, _tins in _pos_targets:
-                    _tins["positive"] = list(_cur_pos)
+                for _tk, _tins, _ikey in _pos_targets:
+                    _tins[_ikey] = list(_cur_pos)
 
         return wf, seed
 
@@ -582,7 +583,44 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
 
 cast_map = {c["id"]: c for c in sb.get("cast", [])}
 
+MODEL_AUTO_URLS = {
+    "diffusion_models": {
+        "minimax_h3_ref2va_pruned_int8_convrot.safetensors": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+    },
+    "loras": {
+        "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors": "https://huggingface.co/drbaph/MiniMax-H3-Turbo-Lora-ComfyUI/resolve/main/minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+    },
+}
+
+def ensure_workflow_models(wf):
+    """Auto-download official ConvRot UNet or Turbo LoRA on Colab L4 if referenced by the workflow and not present yet."""
+    models_root = Path("/content/ComfyUI/models")
+    for node in wf.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type")
+        ins = node.get("inputs") or {}
+        if ct == "UNETLoader":
+            fname = str(ins.get("unet_name") or "").strip()
+            url = MODEL_AUTO_URLS["diffusion_models"].get(fname)
+            if url:
+                dst = models_root / "diffusion_models" / fname
+                if not dst.is_file() or dst.stat().st_size < 1024 * 1024:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    print(f"[auto-download] UNet {fname} ...", flush=True)
+                    subprocess.run(["curl", "-L", "-C", "-", "-o", str(dst), url], check=True)
+        elif ct == "LoraLoaderModelOnly":
+            fname = str(ins.get("lora_name") or "").strip()
+            url = MODEL_AUTO_URLS["loras"].get(fname)
+            if url:
+                dst = models_root / "loras" / fname
+                if not dst.is_file() or dst.stat().st_size < 1024 * 1024:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    print(f"[auto-download] LoRA {fname} ...", flush=True)
+                    subprocess.run(["curl", "-L", "-C", "-", "-o", str(dst), url], check=True)
+
 def run_comfy_prompt(wf):
+    ensure_workflow_models(wf)
     req = urllib.request.Request(
         "http://127.0.0.1:8188/prompt",
         data=json.dumps({"prompt": wf}).encode("utf-8"),
