@@ -63,3 +63,13 @@ When the user wants to keep an original song's melody/arrangement while rewritin
    - Enter the standard **2-min Hot-Review (`studio_start_review` + `doorbell_watch.py --once`)**: the user auditions **Original vs Cover Song vs New Vocals** live in Tab ③ (`🎤 原曲改词翻唱实时试听与热机确认`), and can click **🔁 标重唱** (`--phase audio --only-cover [--seed N]`) or set `repaint_start/repaint_end` for localized line fixes while the L4 GPU stays warm.
 3. **Step 3 — Lip-Sync MV Shots**:
    - Once the cover song is approved, `sync_loop` has already wired `audio.source_audio_path = "audio/cover_song.wav"` and `audio.vocals_path = "audio/cover_vocals.wav"`. Run `analyze-audio --apply` + `slice-audio-guides`, bind singing shots to `h3_digital_human_lipsync`, and proceed to `--phase shots`!
+
+---
+
+## 7. High-Craft MV Karaoke & Animated Lyric Subtitles Reference (`ai_subtitle_enhance`)
+
+When producing an MV that needs broadcast/anime-OP grade animated lyric subtitles (metallic gold gradients, thick outlines, outer glow, per-character karaoke sweep, beat-synced bounce, stardust particles, and optional pinyin/ruby sub-lines without re-rendering video shots), reference the companion repository **`onedollor/ai_subtitle_enhance`** (cloned locally alongside this repo at `../ai_subtitle_enhance`, upstream: https://github.com/onedollor/ai_subtitle_enhance):
+1. **`tools/align_lyrics.py`**: Pinyin dynamic-programming alignment from raw `lyrics.txt` + ASR word timestamps → millisecond word-level JSON (supports `--fix '错词->正词'` overrides).
+2. **`tools/build_hook.py`**: Converts word-level JSON into a `kara-templater` shader hook (styled CJK lyrics + optional pinyin sub-line + sweep/particles).
+3. **`tools/render_hook.sh`**: Burns the karaoke shader onto `output/final_clean.mp4` via FFmpeg `libplacebo` (GPU or `CPU=1` Vulkan lavapipe), leaving untouched segments lossless.
+4. **`docs/subtitles_kara_templater.md`**: Design notes and pitfall checklist for MV lyric timing and font installation.
