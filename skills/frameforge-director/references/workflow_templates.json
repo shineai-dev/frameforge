@@ -2065,8 +2065,8 @@
       "category": "动作与特效",
       "recommended_quality": "action_hq",
       "description": "复刻 lcz.me 剑心比赛 24GB 显卡 12 秒高清打斗方案：Comfy-Org 官方剪枝 ConvRot INT8 底模 + Turbo 8步蒸馏 LoRA + BasicGuider（纯正向省显存）+ SamplerCustomAdvanced，原生直出 1344×768 (~1.03 MP) 并支持最多 6 张参考图全锁。",
-      "prompt_guide_zh": "高画质长镜头（8–12 秒）首选：把主角正/侧/背面、兵器、场景空镜共 4–6 张图全部喂入作为参考，详细写清 2 秒一拍的招式、火花/水花与声效，原生 1344×768 清晰度极高。",
-      "prompt_guide_en": "High-definition 1344x768 continuous wuxia/action combat shot locking all character and scene reference images. Crisp fast shutter clarity, explosive sparks and fluid heavy cloth physics, authentic metallic impact soundscape.",
+      "prompt_guide_zh": "高画质动作大片（8–12 秒）首选：把主角多角度无字参考图共 4–6 张全部喂入并关闭首帧锁，80% 篇幅聚焦双人攻防与特效，必带高速快门防拖影约束（fast shutter speed, minimal motion blur, smooth orbiting tracking shot）。",
+      "prompt_guide_en": "High-definition 1344x768 continuous combat shot locking multi-angle character reference images. Fast shutter speed, crisp frozen motion detail, sharp focus on faces and limbs, minimal motion blur, smooth orbiting tracking shot, explosive impact sparks and authentic stereo combat soundscape.",
       "example": {
         "preview_url": "/api/template-media/h3_direct_2k.mp4",
         "summary_zh": "24GB 显存直出 1344×768 × 12 秒带原生音频打斗大片，6 张参考图全锁不漂移。",

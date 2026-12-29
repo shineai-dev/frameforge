@@ -780,9 +780,9 @@
       "name": "⚔️ 高速武打 / 近身格斗",
       "category": "动作与运镜",
       "recommended_quality": "action_hq",
-      "camera_recipe": "Medium-wide Tracking Shot at fast speed + Shake Slightly on impact (一镜一主运镜，绝不乱切)",
-      "prompt_skeleton": "Opens instantly mid-clash with zero warm-up. Break 5-8s into 2s sub-beats (0.00-2.00s / 2.00-4.00s / 4.00-6.00s). For every strike specify target, heavy recoil, lost footing, sparks/dust burst, fast shutter speed, crisp motion, realistic physical weight.",
-      "prompt_skeleton_zh": "开场即交手（零慢动作起势），按 2 秒切分招式节拍；每招写清击中部位 + 受击反作用力/踉跄 + 火花/尘土飞溅 + 高速快门清晰运动，杜绝隔空打太极。",
+      "camera_recipe": "Medium-wide smooth orbiting tracking shot + Shake Slightly on impact (平滑环绕跟拍，避免极速甩镜造成拖影)",
+      "prompt_skeleton": "Opens instantly mid-clash with zero warm-up. Focus 80% on opponent-to-opponent combat choreography, heavy recoil, impact shockwaves and sparks, smooth orbiting tracking shot, fast shutter speed, crisp frozen motion detail, sharp focus on faces and limbs, minimal motion blur.",
+      "prompt_skeleton_zh": "开场即交手（零慢动作起势），80% 篇幅聚焦双人攻防与碰撞特效（禁写环境支线），平滑环绕跟拍 + 高速快门防拖影约束（fast shutter speed, minimal motion blur），杜绝隔空打太极。",
       "tips": "强烈建议本镜开启「动作高清档（10步 er_sde 关稀疏）」，或配合 video_drive 动作参考视频。",
       "default_workflow_id": "h3_action_lora_sigmas",
       "default_workflow_params": {
