@@ -399,6 +399,19 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
                         _rewire(_nid, _upstream)
                     wf.pop(_nid, None)
 
+        # Auto-fallback ManualSigmas -> BasicScheduler when custom_sigmas is left blank
+        for _nid, _node in list(wf.items()):
+            if isinstance(_node, dict) and _node.get("class_type") == "ManualSigmas":
+                _sig_str = str((_node.get("inputs") or {}).get("sigmas") or "").strip()
+                if not _sig_str:
+                    _sched_id = next(
+                        (k for k, v in wf.items() if isinstance(v, dict) and v.get("class_type") == "BasicScheduler"),
+                        None,
+                    )
+                    if _sched_id:
+                        _rewire(_nid, [_sched_id, 0])
+                    wf.pop(_nid, None)
+
         # Auto-prune optional LoadImage / LoadVideo / LoadAudio when optional file is empty
         for _nid, _node in list(wf.items()):
             if not isinstance(_node, dict):

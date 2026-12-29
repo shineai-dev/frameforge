@@ -2077,7 +2077,8 @@
           "lora_strength": 1.0,
           "turbo_steps": 8,
           "target_megapixels": 1.03,
-          "sparse_start_percent": 1.0
+          "sparse_start_percent": 1.0,
+          "custom_sigmas": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000"
         }
       },
       "params": [
@@ -2122,6 +2123,7 @@
           "type": "select",
           "default": "res_multistep",
           "options": [
+            "euler_ancestral",
             "res_multistep",
             "er_sde",
             "euler"
@@ -2156,6 +2158,13 @@
           "min": 0.2,
           "max": 1.0,
           "step": 0.1
+        },
+        {
+          "key": "custom_sigmas",
+          "label": "自定义去模糊 Sigmas（留空则自动回退 BasicScheduler）",
+          "type": "text",
+          "default": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000",
+          "placeholder": "留空使用默认调度器"
         }
       ],
       "workflow_json": {
@@ -2339,7 +2348,7 @@
               0
             ],
             "sigmas": [
-              "74",
+              "75",
               0
             ],
             "latent_image": [
@@ -2467,6 +2476,15 @@
           "_meta": {
             "title": "ImageScaleToTotalPixels (1344x768)"
           }
+        },
+        "75": {
+          "class_type": "ManualSigmas",
+          "inputs": {
+            "sigmas": "{{custom_sigmas}}"
+          },
+          "_meta": {
+            "title": "ManualSigmas (Deblur 8-Step Flow Schedule)"
+          }
         }
       }
     },
@@ -2483,7 +2501,8 @@
         "summary_zh": "双侠冷兵器近身对决：官方 ConvRot + Turbo 8步 + 武打推理 LoRA 双挂，招式因果清晰不穿模。",
         "sample_prompt_en": "Two martial artists duel with forged steel blades in pouring rain, crisp parry recoil, heavy foot splashes, zero weapon morphing.",
         "sample_params": {
-          "style_lora_strength": 0.75
+          "style_lora_strength": 0.75,
+          "custom_sigmas": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000"
         }
       },
       "params": [
@@ -2544,6 +2563,7 @@
           "type": "select",
           "default": "res_multistep",
           "options": [
+            "euler_ancestral",
             "res_multistep",
             "er_sde",
             "euler"
@@ -2578,6 +2598,13 @@
           "min": 0.2,
           "max": 1.0,
           "step": 0.1
+        },
+        {
+          "key": "custom_sigmas",
+          "label": "自定义去模糊 Sigmas（留空则自动回退 BasicScheduler）",
+          "type": "text",
+          "default": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000",
+          "placeholder": "留空使用默认调度器"
         }
       ],
       "workflow_json": {
@@ -2761,7 +2788,7 @@
               0
             ],
             "sigmas": [
-              "74",
+              "75",
               0
             ],
             "latent_image": [
@@ -2903,6 +2930,15 @@
           "_meta": {
             "title": "LoraLoaderModelOnly (h3_lora_combat_reasoning Specialty LoRA)"
           }
+        },
+        "75": {
+          "class_type": "ManualSigmas",
+          "inputs": {
+            "sigmas": "{{custom_sigmas}}"
+          },
+          "_meta": {
+            "title": "ManualSigmas (Deblur 8-Step Flow Schedule)"
+          }
         }
       }
     },
@@ -2919,7 +2955,8 @@
         "summary_zh": "实拍电影质感特写：自然肤质与光影层次，杜绝塑料脸。",
         "sample_prompt_en": "Intimate 50mm live-action film close-up by rain-streaked cafe window, natural skin pores, subtle emotional eye movement, Kodak 500T grain.",
         "sample_params": {
-          "style_lora_strength": 0.7
+          "style_lora_strength": 0.7,
+          "custom_sigmas": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000"
         }
       },
       "params": [
@@ -2980,6 +3017,7 @@
           "type": "select",
           "default": "res_multistep",
           "options": [
+            "euler_ancestral",
             "res_multistep",
             "er_sde",
             "euler"
@@ -3014,6 +3052,13 @@
           "min": 0.2,
           "max": 1.0,
           "step": 0.1
+        },
+        {
+          "key": "custom_sigmas",
+          "label": "自定义去模糊 Sigmas（留空则自动回退 BasicScheduler）",
+          "type": "text",
+          "default": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000",
+          "placeholder": "留空使用默认调度器"
         }
       ],
       "workflow_json": {
@@ -3197,7 +3242,7 @@
               0
             ],
             "sigmas": [
-              "74",
+              "75",
               0
             ],
             "latent_image": [
@@ -3339,6 +3384,15 @@
           "_meta": {
             "title": "LoraLoaderModelOnly (h3_lora_realism_people Specialty LoRA)"
           }
+        },
+        "75": {
+          "class_type": "ManualSigmas",
+          "inputs": {
+            "sigmas": "{{custom_sigmas}}"
+          },
+          "_meta": {
+            "title": "ManualSigmas (Deblur 8-Step Flow Schedule)"
+          }
         }
       }
     },
@@ -3355,7 +3409,8 @@
         "summary_zh": "剧场版 2D 番剧演出：线条锐利不融化，发丝与特效作画张力拉满。",
         "sample_prompt_en": "High-budget 2D anime sakuga shot: sharp cel linework, wind-whipped hair and scarf, glowing energy sparks swirling in moonlit night sky.",
         "sample_params": {
-          "style_lora_strength": 0.8
+          "style_lora_strength": 0.8,
+          "custom_sigmas": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000"
         }
       },
       "params": [
@@ -3416,6 +3471,7 @@
           "type": "select",
           "default": "res_multistep",
           "options": [
+            "euler_ancestral",
             "res_multistep",
             "er_sde",
             "euler"
@@ -3450,6 +3506,13 @@
           "min": 0.2,
           "max": 1.0,
           "step": 0.1
+        },
+        {
+          "key": "custom_sigmas",
+          "label": "自定义去模糊 Sigmas（留空则自动回退 BasicScheduler）",
+          "type": "text",
+          "default": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000",
+          "placeholder": "留空使用默认调度器"
         }
       ],
       "workflow_json": {
@@ -3633,7 +3696,7 @@
               0
             ],
             "sigmas": [
-              "74",
+              "75",
               0
             ],
             "latent_image": [
@@ -3775,6 +3838,15 @@
           "_meta": {
             "title": "LoraLoaderModelOnly (h3_lora_anime_sakuga Specialty LoRA)"
           }
+        },
+        "75": {
+          "class_type": "ManualSigmas",
+          "inputs": {
+            "sigmas": "{{custom_sigmas}}"
+          },
+          "_meta": {
+            "title": "ManualSigmas (Deblur 8-Step Flow Schedule)"
+          }
         }
       }
     },
@@ -3791,7 +3863,8 @@
         "summary_zh": "输入真人舞蹈/武打视频 + 角色定妆照，高保真换角不换动作。",
         "sample_prompt_en": "Preserve exact choreography and camera arc of the reference video while rendering the target armored hero with full silk and steel physics.",
         "sample_params": {
-          "style_lora_strength": 0.8
+          "style_lora_strength": 0.8,
+          "custom_sigmas": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000"
         }
       },
       "params": [
@@ -3852,6 +3925,7 @@
           "type": "select",
           "default": "res_multistep",
           "options": [
+            "euler_ancestral",
             "res_multistep",
             "er_sde",
             "euler"
@@ -3886,6 +3960,13 @@
           "min": 0.2,
           "max": 1.0,
           "step": 0.1
+        },
+        {
+          "key": "custom_sigmas",
+          "label": "自定义去模糊 Sigmas（留空则自动回退 BasicScheduler）",
+          "type": "text",
+          "default": "1.000, 0.984, 0.962, 0.926, 0.862, 0.715, 0.536, 0.298, 0.000",
+          "placeholder": "留空使用默认调度器"
         }
       ],
       "workflow_json": {
@@ -4073,7 +4154,7 @@
               0
             ],
             "sigmas": [
-              "74",
+              "75",
               0
             ],
             "latent_image": [
@@ -4235,6 +4316,15 @@
           },
           "_meta": {
             "title": "GetVideoComponents"
+          }
+        },
+        "75": {
+          "class_type": "ManualSigmas",
+          "inputs": {
+            "sigmas": "{{custom_sigmas}}"
+          },
+          "_meta": {
+            "title": "ManualSigmas (Deblur 8-Step Flow Schedule)"
           }
         }
       }
