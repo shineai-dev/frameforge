@@ -1293,8 +1293,8 @@
   "quality_presets": [
     {
       "id": "balanced_cinema",
-      "name": "🎬 原生 768p 电影均衡档（默认推荐 · 1344×768 · 8 步 er_sde）",
-      "description": "L4 实测 90–93% 官方原片还原度！原生 1.03 MP (1344×768) + PRISM_int8 + BlockSparseAttention(0.2)，5 秒镜约 5 分钟、8 秒镜仅 8.6 分钟（比全密集快 1.9 倍）。",
+      "name": "🎬 原生 768p 电影均衡档（默认推荐 · 1344×768 · 8 步）",
+      "description": "默认推荐日常出片：原生 1.03 MP (1344×768) + Singularity V3 TurboFusion8s (剪枝省 ~20GB 内存) + BlockSparseAttention(0.2)，5 秒镜约 5 分钟、8 秒镜约 8.6 分钟。",
       "steps": 8,
       "cfg": 1,
       "sampler_name": "er_sde",
@@ -1306,11 +1306,11 @@
     },
     {
       "id": "official_hq_768p",
-      "name": "🏆 官方 768p 终版精出档（1344×768 · 官方 ConvRot + Turbo8 全密集）",
-      "description": "L4 实测 95–98% 官方原片还原度！自动路由至官方 minimax_h3_ref2va_pruned_int8_convrot + Turbo v4 LoRA + BasicGuider 8 步全密集，适合高光大特写与核心大片镜头（8 秒约 16 分钟）。",
+      "name": "🏆 768p 终版精出档（1344×768 · V3 TurboFusion8s + ManualSigmas 全密集）",
+      "description": "最高锐度与抗拖影：自动路由至 h3_official_turbo8_hd（Singularity V3 TurboFusion8s + FP16 Video VAE + ManualSigmas 去模糊 + 全密集，支持随时切回官方 ConvRot + Turbo v1.1）。",
       "steps": 8,
       "cfg": 1,
-      "sampler_name": "res_multistep",
+      "sampler_name": "euler_ancestral",
       "scheduler": "simple",
       "megapixels": 1.03,
       "use_sparse_attn": false,

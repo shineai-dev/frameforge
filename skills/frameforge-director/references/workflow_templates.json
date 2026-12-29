@@ -22,11 +22,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
           "type": "select",
-          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -333,11 +333,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
           "type": "select",
-          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -715,11 +715,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
           "type": "select",
-          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -1097,11 +1097,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
           "type": "select",
-          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -1430,11 +1430,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
           "type": "select",
-          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -1750,11 +1750,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (UNet 底模，云端自动按需下载)",
           "type": "select",
-          "default": "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -2084,8 +2084,8 @@
         "summary_zh": "24GB 显存直出 1344×768 × 12 秒带原生音频打斗大片，6 张参考图全锁不漂移。",
         "sample_prompt_en": "Continuous 12-second cinematic duel in rain-soaked courtyard. Two warriors clash with razor-sharp blades erupting in glowing sparks, wet cloaks whipping violently, grounded footsteps and resonant metallic rings.",
         "sample_params": {
-          "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-          "lora_name": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+          "unet_name": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+          "lora_name": "",
           "lora_strength": 1.0,
           "turbo_steps": 8,
           "target_megapixels": 1.03,
@@ -2098,11 +2098,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
           "type": "select",
-          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -2110,7 +2110,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（默认 lightx2v v1.1 bf16，留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+          "default": "",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -2524,11 +2524,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
           "type": "select",
-          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -2536,7 +2536,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+          "default": "",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -2980,11 +2980,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
           "type": "select",
-          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -2992,7 +2992,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+          "default": "",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -3436,11 +3436,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
           "type": "select",
-          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -3448,7 +3448,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+          "default": "",
           "placeholder": "留空则不挂 LoRA"
         },
         {
@@ -3892,11 +3892,11 @@
           "key": "unet_name",
           "label": "主扩散模型 (默认官方剪枝 ConvRot INT8)",
           "type": "select",
-          "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "default": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
           "options": [
+            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
             "Minimax-h3_Singularity_x_10Eros-Max_PRISM_int8.safetensors",
-            "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
             "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_pruned_int8_convrot.safetensors"
           ]
         },
@@ -3904,7 +3904,7 @@
           "key": "lora_name",
           "label": "Turbo 8步加速 LoRA（留空自动旁路）",
           "type": "text",
-          "default": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+          "default": "",
           "placeholder": "留空则不挂 LoRA"
         },
         {

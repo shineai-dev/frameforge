@@ -4,7 +4,11 @@
   "category": "动作大片",
   "description": "基于 L4 实测封神的「剑心比赛」黄金组合：官方 ConvRot INT8 + lightx2v Turbo v1.1 bf16 + FP16 Video VAE，双主角各 3 张多角度无字参考图（共 6 图）自由起手不锁静态首帧，一键切换 3D CGI 电影动画或 2D 热血手绘作画，原生直出 1344×768 含战吼/刀剑/燃系配乐！",
   "defaults": {
-    "resolution": { "width": 1344, "height": 768, "fps": 24 },
+    "resolution": {
+      "width": 1344,
+      "height": 768,
+      "fps": 24
+    },
     "audio": {
       "mode": "native_h3",
       "subtitles": false,
@@ -16,8 +20,8 @@
       "workflow_template_id": "h3_official_turbo8_hd",
       "lock_first_frame": false,
       "workflow_params": {
-        "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
-        "lora_name": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
+        "unet_name": "Minimax-h3_SingularityV3_x_10ErosMaxRaw_ref2va_TurboFusion8s_pruned_int8_convrot.safetensors",
+        "lora_name": "",
         "lora_strength": 1.0,
         "turbo_steps": 8,
         "target_megapixels": 1.03,
@@ -35,10 +39,26 @@
     "h3_mode": "ref2va"
   },
   "pipeline_steps": [
-    { "id": "multi_refs", "label": "① 双主角 3 角度无字定妆（共 6 张）", "desc": "每位主角准备 3 张不同角度无字图（正面半身+持械全身+侧面动态），存入 cast[].image_path 与 extra_image_paths，严禁带文字拼图" },
-    { "id": "skip_static_kf", "label": "② 跳过静态首帧（自由起手冲刺）", "desc": "默认 lock_first_frame=false，不把第 0 帧锁死在僵持姿势，彻底释放 H3 低机位冲刺与 360° 环绕运镜" },
-    { "id": "jianxin_prompt", "label": "③ 剑心黄金 5 拍紧凑打戏提示词", "desc": "80% 篇幅聚焦双人攻防+能量/火焰对撞+环绕运镜+双人定格，严禁写砍竹子/逛景物等分散注意力的环境支线" },
-    { "id": "turbo_render", "label": "④ L4 云端直出 1344×768 原生音画", "desc": "官方 ConvRot + Turbo v1.1 bf16 + FP16 VAE 8 步出片，可选叠加稀疏 0.3 提速或云端 1080p/60fps 增强" }
+    {
+      "id": "multi_refs",
+      "label": "① 双主角 3 角度无字定妆（共 6 张）",
+      "desc": "每位主角准备 3 张不同角度无字图（正面半身+持械全身+侧面动态），存入 cast[].image_path 与 extra_image_paths，严禁带文字拼图"
+    },
+    {
+      "id": "skip_static_kf",
+      "label": "② 跳过静态首帧（自由起手冲刺）",
+      "desc": "默认 lock_first_frame=false，不把第 0 帧锁死在僵持姿势，彻底释放 H3 低机位冲刺与 360° 环绕运镜"
+    },
+    {
+      "id": "jianxin_prompt",
+      "label": "③ 剑心黄金 5 拍紧凑打戏提示词",
+      "desc": "80% 篇幅聚焦双人攻防+能量/火焰对撞+环绕运镜+双人定格，严禁写砍竹子/逛景物等分散注意力的环境支线"
+    },
+    {
+      "id": "turbo_render",
+      "label": "④ L4 云端直出 1344×768 原生音画",
+      "desc": "官方 ConvRot + Turbo v1.1 bf16 + FP16 VAE 8 步出片，可选叠加稀疏 0.3 提速或云端 1080p/60fps 增强"
+    }
   ],
   "input_fields": [
     {
@@ -47,8 +67,14 @@
       "type": "select",
       "default": "3d_cgi",
       "options": [
-        { "value": "3d_cgi", "label": "🎬 3D CGI 电影动画（双人同框构图与兵器物理最稳，推荐）" },
-        { "value": "2d_anime", "label": "🔥 2D 传统热血作画（Sakuga 涂抹帧 + 电吉他燃感）" }
+        {
+          "value": "3d_cgi",
+          "label": "🎬 3D CGI 电影动画（双人同框构图与兵器物理最稳，推荐）"
+        },
+        {
+          "value": "2d_anime",
+          "label": "🔥 2D 传统热血作画（Sakuga 涂抹帧 + 电吉他燃感）"
+        }
       ]
     },
     {
@@ -57,8 +83,14 @@
       "type": "select",
       "default": "8",
       "options": [
-        { "value": "8", "label": "⚡ 8 秒（192 帧 · 高性价比，全密集约 16 分钟 / 稀疏约 10 分钟）" },
-        { "value": "12", "label": "🏆 12 秒（293 帧 · 剑心比赛级完整起承转合，全密集约 36 分钟）" }
+        {
+          "value": "8",
+          "label": "⚡ 8 秒（192 帧 · 高性价比，全密集约 16 分钟 / 稀疏约 10 分钟）"
+        },
+        {
+          "value": "12",
+          "label": "🏆 12 秒（293 帧 · 剑心比赛级完整起承转合，全密集约 36 分钟）"
+        }
       ]
     },
     {
@@ -67,8 +99,14 @@
       "type": "select",
       "default": "1.0",
       "options": [
-        { "value": "1.0", "label": "🏆 关闭（1.0 全密集，画质与特效最高）" },
-        { "value": "0.3", "label": "⚡ 开启（0.3 稀疏加速，提速约 1.7 倍，画质微损可忽略）" }
+        {
+          "value": "1.0",
+          "label": "🏆 关闭（1.0 全密集，画质与特效最高）"
+        },
+        {
+          "value": "0.3",
+          "label": "⚡ 开启（0.3 稀疏加速，提速约 1.7 倍，画质微损可忽略）"
+        }
       ]
     },
     {
@@ -77,9 +115,18 @@
       "type": "select",
       "default": "16x9_768p_24",
       "options": [
-        { "value": "16x9_768p_24", "label": "16:9 原生 1344×768 · 24fps（直出最快，推荐）" },
-        { "value": "16x9_1080p_60", "label": "16:9 云端超分 1080p · RIFE 60fps（极致丝滑）" },
-        { "value": "16x9_1080p_24", "label": "16:9 云端超分 1080p · 24fps（电影胶片感）" }
+        {
+          "value": "16x9_768p_24",
+          "label": "16:9 原生 1344×768 · 24fps（直出最快，推荐）"
+        },
+        {
+          "value": "16x9_1080p_60",
+          "label": "16:9 云端超分 1080p · RIFE 60fps（极致丝滑）"
+        },
+        {
+          "value": "16x9_1080p_24",
+          "label": "16:9 云端超分 1080p · 24fps（电影胶片感）"
+        }
       ]
     }
   ],
