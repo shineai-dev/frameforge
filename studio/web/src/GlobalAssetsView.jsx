@@ -18,6 +18,7 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null); // null | asset object
   const [deleting, setDeleting] = useState(false);
+  const [activeImgById, setActiveImgById] = useState({});
 
   // Import-from-Work modal
   const [importOpen, setImportOpen] = useState(false);
@@ -325,15 +326,50 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
                       <div className="text-[11px] text-slate-500">暂无音频文件（可点编辑上传）</div>
                     )}
                   </div>
-                ) : (
-                  <div className="h-44 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden border border-slate-800/80">
-                    {a.media_url ? (
-                      <img src={a.media_url} alt={a.name} className="w-full h-full object-contain" />
-                    ) : (
-                      <span className="text-slate-600">暂无预览图</span>
-                    )}
-                  </div>
-                )}
+                ) : (() => {
+                  const galleryUrls = [
+                    ...(a.media_url ? [{ label: '主图', url: a.media_url }] : []),
+                    ...((a.extra_media_urls || []).map((u, idx) => ({ label: `角度 #${idx + 2}`, url: u }))),
+                    ...(a.sheet_url ? [{ label: '三视图', url: a.sheet_url }] : []),
+                  ];
+                  const activeUrl = activeImgById[a.id] || a.media_url || galleryUrls[0]?.url || '';
+                  return (
+                    <div className="space-y-2">
+                      <div className="h-44 rounded-xl bg-[#090b10] flex items-center justify-center overflow-hidden border border-slate-800/80 relative">
+                        {activeUrl ? (
+                          <a href={activeUrl} target="_blank" rel="noreferrer" className="w-full h-full flex items-center justify-center">
+                            <img src={activeUrl} alt={a.name} className="w-full h-full object-contain" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-600">暂无预览图</span>
+                        )}
+                        {galleryUrls.length > 1 && (
+                          <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-black/75 border border-indigo-500/40 text-[10px] text-indigo-200">
+                            📐 共 {galleryUrls.length} 张组图
+                          </span>
+                        )}
+                      </div>
+                      {galleryUrls.length > 1 && (
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {galleryUrls.map((g) => (
+                            <button
+                              key={g.url}
+                              type="button"
+                              onClick={() => setActiveImgById((prev) => ({ ...prev, [a.id]: g.url }))}
+                              className={`rounded-lg bg-[#090b10] border p-0.5 cursor-pointer transition ${activeUrl === g.url ? 'border-indigo-400 ring-1 ring-indigo-400/60' : 'border-slate-800 hover:border-slate-600'}`}
+                              title={`切换预览 ${g.label}`}
+                            >
+                              <div className="h-11 flex items-center justify-center overflow-hidden rounded">
+                                <img src={g.url} alt={g.label} className="w-full h-full object-contain" />
+                              </div>
+                              <div className="text-[9px] text-slate-400 text-center truncate mt-0.5">{g.label}</div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -539,7 +575,14 @@ export default function GlobalAssetsView({ api, works = [], onOpenSeries, onOpen
                                   <img src={it.preview_url} alt={it.name} className="w-10 h-10 rounded object-cover shrink-0 bg-black" />
                                 )}
                                 <div className="min-w-0 flex-1">
-                                  <div className="font-medium text-white truncate">{it.name}</div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-medium text-white truncate">{it.name}</span>
+                                    {kt.id === 'cast' && Number(it.extra_image_count || 0) > 0 && (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/40 text-[9px] text-indigo-200 shrink-0">
+                                        📐 共 {it.total_image_count || (1 + it.extra_image_count)} 张组图
+                                      </span>
+                                    )}
+                                  </div>
                                   <div className="text-[10px] text-slate-400 truncate">{it.description || it.item_id}</div>
                                   {coveredByCast && (
                                     <div className="text-[10px] text-cyan-300">🔗 将随上方角色一同导入并自动绑定</div>

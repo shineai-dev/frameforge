@@ -190,6 +190,8 @@ def _row_to_dict(row: sqlite3.Row, refs_map: dict[str, list[dict[str, Any]]]) ->
         extra = {}
     media_rel = row["media_rel"] or ""
     voice_rel = row["voice_rel"] or ""
+    extra_media_rels = [str(x) for x in (extra.get("extra_media_rels") or []) if x]
+    sheet_rel = str(extra.get("sheet_rel") or "")
     ref_list = refs_map.get(aid, [])
     return {
         "id": aid,
@@ -201,6 +203,10 @@ def _row_to_dict(row: sqlite3.Row, refs_map: dict[str, list[dict[str, Any]]]) ->
         "prompt_zh": row["prompt_zh"] or "",
         "media_rel": media_rel,
         "media_url": f"/api/assets/{aid}/media/{media_rel}" if media_rel else "",
+        "extra_media_rels": extra_media_rels,
+        "extra_media_urls": [f"/api/assets/{aid}/media/{fn}" for fn in extra_media_rels],
+        "sheet_rel": sheet_rel,
+        "sheet_url": f"/api/assets/{aid}/media/{sheet_rel}" if sheet_rel else "",
         "voice_rel": voice_rel,
         "voice_url": f"/api/assets/{aid}/media/{voice_rel}" if voice_rel else "",
         "extra": extra,
@@ -391,9 +397,10 @@ def list_importable_from_work(work_id: str, cfg: dict[str, Any] | None = None) -
 
     for c in (sb.get("cast") or []):
         cid = c.get("id") or ""
-        img_rel = c.get("sheet_path") or c.get("image_path") or ""
+        img_rel = c.get("image_path") or c.get("sheet_path") or ""
         if img_rel and not (wdir / img_rel).is_file():
-            img_rel = c.get("image_path") or ""
+            img_rel = c.get("sheet_path") or c.get("image_path") or ""
+        extra_imgs = [ep for ep in (c.get("extra_image_paths") or []) if ep and (wdir / ep).is_file()]
         vrel = c.get("voice_path") or f"cast/{cid}_voice.wav"
         has_voice_file = bool(vrel and (wdir / vrel).is_file())
         has_voice = bool(has_voice_file or c.get("voice_prompt"))
@@ -401,8 +408,10 @@ def list_importable_from_work(work_id: str, cfg: dict[str, Any] | None = None) -
             "kind": "cast",
             "item_id": cid,
             "name": c.get("name") or cid,
-            "description": c.get("description_zh") or c.get("description") or "",
+            "description": c.get("description_zh") or c.get("description") or c.get("appearance") or "",
             "preview_url": _furl(img_rel) if (img_rel and (wdir / img_rel).is_file()) else "",
+            "extra_image_count": len(extra_imgs),
+            "total_image_count": (1 if (img_rel and (wdir / img_rel).is_file()) else 0) + len(extra_imgs),
             "linked_asset_id": c.get("asset_id") or "",
             "has_voice": has_voice,
         })
@@ -563,20 +572,34 @@ def import_from_work(
                 if not obj:
                     continue
                 name = obj.get("name") or item_id
-                desc = obj.get("description") or ""
-                desc_zh = obj.get("description_zh") or ""
-                prompt = obj.get("description") or ""
-                prompt_zh = obj.get("description_zh") or ""
-                img_rel = obj.get("sheet_path") or obj.get("image_path") or ""
-                src_img = (wdir / img_rel) if img_rel else None
-                if (not src_img or not src_img.is_file()) and obj.get("image_path"):
-                    src_img = wdir / obj["image_path"]
+                desc = obj.get("description") or obj.get("appearance") or ""
+                desc_zh = obj.get("description_zh") or obj.get("appearance") or ""
+                prompt = obj.get("description") or obj.get("appearance") or ""
+                prompt_zh = obj.get("description_zh") or obj.get("appearance") or ""
+                # Prefer clean primary portrait as media_rel; preserve sheet & all extra_image_paths in extra
+                primary_rel = obj.get("image_path") or obj.get("sheet_path") or ""
+                src_img = (wdir / primary_rel) if primary_rel else None
+                if (not src_img or not src_img.is_file()) and obj.get("sheet_path"):
+                    src_img = wdir / obj["sheet_path"]
                 media_rel = _copy_if_exists(src_img, adir, "cast")
+                sheet_copied = ""
+                if obj.get("sheet_path") and obj.get("sheet_path") != primary_rel:
+                    sheet_copied = _copy_if_exists(wdir / obj["sheet_path"], adir, "cast_sheet")
+                extra_media_rels: list[str] = []
+                for eidx, ep in enumerate((obj.get("extra_image_paths") or []), start=1):
+                    if ep:
+                        copied = _copy_if_exists(wdir / ep, adir, f"cast_ref{eidx}")
+                        if copied:
+                            extra_media_rels.append(copied)
                 extra = {
                     "voice_provider": obj.get("voice_provider", "bootstrap_first"),
                     "voice_prompt": obj.get("voice_prompt", ""),
                     "voice_sample_line": obj.get("voice_sample_line", ""),
                 }
+                if extra_media_rels:
+                    extra["extra_media_rels"] = extra_media_rels
+                if sheet_copied:
+                    extra["sheet_rel"] = sheet_copied
                 if item_id in cast_bind_voice and item_id in created_voice_by_item:
                     extra["voice_asset_id"] = created_voice_by_item[item_id]
                 if link:
@@ -687,6 +710,21 @@ def attach_asset_to_work(work_id: str, asset_id: str, cfg: dict[str, Any] | None
             (wdir / "cast").mkdir(parents=True, exist_ok=True)
             img_rel = f"cast/{cid}{src_media.suffix.lower() or '.jpg'}"
             shutil.copy2(str(src_media), str(wdir / img_rel))
+        extra_img_paths: list[str] = []
+        for eidx, erel in enumerate((asset.get("extra_media_rels") or []), start=1):
+            esrc = adir / erel
+            if esrc.is_file():
+                (wdir / "cast").mkdir(parents=True, exist_ok=True)
+                edst_rel = f"cast/{cid}_ref{eidx}{esrc.suffix.lower() or '.jpg'}"
+                shutil.copy2(str(esrc), str(wdir / edst_rel))
+                extra_img_paths.append(edst_rel)
+        sheet_dst_rel = ""
+        if asset.get("sheet_rel"):
+            ssrc = adir / asset["sheet_rel"]
+            if ssrc.is_file():
+                (wdir / "cast").mkdir(parents=True, exist_ok=True)
+                sheet_dst_rel = f"cast/{cid}_sheet{ssrc.suffix.lower() or '.jpg'}"
+                shutil.copy2(str(ssrc), str(wdir / sheet_dst_rel))
         v_rel = ""
         bound_vaid = str((asset.get("extra") or {}).get("voice_asset_id") or "").strip()
         if bound_vaid:
@@ -712,6 +750,10 @@ def attach_asset_to_work(work_id: str, asset_id: str, cfg: dict[str, Any] | None
             "voice_prompt": (asset.get("extra") or {}).get("voice_prompt", ""),
             "voice_sample_line": (asset.get("extra") or {}).get("voice_sample_line", ""),
         }
+        if extra_img_paths:
+            entry["extra_image_paths"] = extra_img_paths
+        if sheet_dst_rel:
+            entry["sheet_path"] = sheet_dst_rel
         if bound_vaid:
             entry["voice_asset_id"] = bound_vaid
         if v_rel:
