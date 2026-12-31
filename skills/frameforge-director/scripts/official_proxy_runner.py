@@ -66,25 +66,25 @@ def save():
 save()
 
 shot_dur_map = {s["id"]: float(s.get("duration_sec", 6.0)) for s in sb.get("shots", [])}
-    acestep_segs = [
-        seg for seg in sb.get("bgm_segments", [])
-        if seg.get("provider") == "colab_acestep"
-        and (not only_bgm or seg["id"] in only_bgm)
-    ]
-    vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
-    only_cover = bool(cfg.get("only_cover"))
-    needs_cover = (
-        bool(vr_cfg.get("enabled"))
-        and vr_cfg.get("provider", "colab_acestep_cover") == "colab_acestep_cover"
-        and (only_cover or cfg.get("force") or not (WORK / "audio" / "cover_song.wav").is_file())
-    )
+acestep_segs = [
+    seg for seg in sb.get("bgm_segments", [])
+    if seg.get("provider") == "colab_acestep"
+    and (not only_bgm or seg["id"] in only_bgm)
+]
+vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
+only_cover = bool(cfg.get("only_cover"))
+needs_cover = (
+    bool(vr_cfg.get("enabled"))
+    and vr_cfg.get("provider", "colab_acestep_cover") == "colab_acestep_cover"
+    and (only_cover or cfg.get("force") or not (WORK / "audio" / "cover_song.wav").is_file())
+)
 
-    if not acestep_segs and not needs_cover:
-        if phase_mode == "bgm":
-            state["phase"] = "bgm_done"
-            state["done"] = True
-            save()
-        sys.exit(0)
+if not acestep_segs and not needs_cover:
+    if phase_mode == "bgm":
+        state["phase"] = "bgm_done"
+        state["done"] = True
+        save()
+    sys.exit(0)
 
 try:
     try:
@@ -316,7 +316,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
     tpl_obj = None
     if isinstance(shot.get("workflow_json"), dict) and shot.get("workflow_json"):
         tpl_obj = {"workflow_json": shot["workflow_json"], "params": []}
-    elif wf_tpl_id and wf_tpl_id in _db and mode != "motion_extend":
+    elif wf_tpl_id and wf_tpl_id in _db:
         tpl_obj = _db[wf_tpl_id]
 
     if tpl_obj and isinstance(tpl_obj.get("workflow_json"), dict):
@@ -611,7 +611,7 @@ def build_wf(shot, primary_img, extra_refs, ref_audios, drive_video=None, last_f
         wf["91"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["90", 0]}}
         wf["7"]["inputs"]["ref_videos.ref_video_0"] = ["91", 0]
     pos_ref = ["7", 0]
-    if lock_first_frame and primary_img and mode != "motion_extend":
+    if lock_first_frame and primary_img:
         wf["94"] = {
             "class_type": "MiniMaxH3AddGuide",
             "inputs": {
@@ -742,6 +742,64 @@ def run_comfy_prompt(wf):
             return COMFY_OUT / v.get("subfolder", "") / v["filename"]
 
 prev_mp4 = None
+# ---------- Background GPU & VRAM Telemetry Sampler (5s interval -> gpu_telemetry.jsonl) ----------
+import threading as _ff_threading
+_telemetry_stop = _ff_threading.Event()
+_telemetry_path = WORK / "gpu_telemetry.jsonl"
+
+def _telemetry_loop():
+    while not _telemetry_stop.is_set():
+        try:
+            out = subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+                    "--format=csv,noheader,nounits",
+                ],
+                text=True,
+                timeout=4,
+            ).strip().splitlines()
+            if out:
+                parts = [p.strip() for p in out[0].split(",")]
+                def _flt(idx):
+                    try:
+                        return round(float(parts[idx]), 1)
+                    except Exception:
+                        return 0.0
+                active_item = ""
+                for _k, _v in (state.get("shots") or {}).items():
+                    if isinstance(_v, dict) and _v.get("status") == "running":
+                        active_item = _k
+                        break
+                if not active_item:
+                    for _k, _v in (state.get("voices") or {}).items():
+                        if isinstance(_v, dict) and _v.get("status") == "running":
+                            active_item = f"voice:{_k}"
+                            break
+                if not active_item:
+                    for _k, _v in (state.get("bgm") or {}).items():
+                        if isinstance(_v, dict) and _v.get("status") == "running":
+                            active_item = f"bgm:{_k}"
+                            break
+                rec = {
+                    "ts": round(time.time(), 1),
+                    "gpu_util": _flt(0),
+                    "vram_used_mb": _flt(1),
+                    "vram_total_mb": _flt(2),
+                    "temp_c": _flt(3),
+                    "power_w": _flt(4),
+                    "phase": str(state.get("phase") or ""),
+                    "active_item": active_item,
+                }
+                with open(_telemetry_path, "a", encoding="utf-8") as _tf:
+                    _tf.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+        _telemetry_stop.wait(5.0)
+
+_telemetry_thread = _ff_threading.Thread(target=_telemetry_loop, daemon=True)
+_telemetry_thread.start()
+
 try:
     # ---------- Phase -1: AI Segmented/Global BGM & Parody Cover Vocal Remix (isolated subprocess -> 100% VRAM reclaimed) ----------
     if phase_mode in ("all", "bgm", "audio"):
@@ -874,13 +932,19 @@ try:
         drive_name = f"{sid}_drive.mp4" if (COMFY_IN / f"{sid}_drive.mp4").is_file() else None
         if use_prev_tail:
             tail_name = f"{sid}_prev_tail.jpg"
+            tail_dst = COMFY_IN / tail_name
             if prev_mp4 and prev_mp4.is_file():
                 subprocess.run(
-                    ["ffmpeg", "-y", "-sseof", "-0.08", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(COMFY_IN / tail_name)],
+                    ["ffmpeg", "-y", "-sseof", "-0.08", "-i", str(prev_mp4), "-frames:v", "1", "-q:v", "2", str(tail_dst)],
                     check=True, capture_output=True,
                 )
+                if not tail_dst.is_file() or tail_dst.stat().st_size < 1024:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-sseof", "-0.25", "-i", str(prev_mp4), "-frames:v", "1", "-q:v", "2", str(tail_dst)],
+                        check=True, capture_output=True,
+                    )
                 primary = tail_name
-            elif (COMFY_IN / tail_name).is_file():
+            elif tail_dst.is_file() and tail_dst.stat().st_size >= 1024:
                 primary = tail_name
             else:
                 primary = f"{sid}_kf.jpg"
@@ -993,12 +1057,46 @@ try:
                 except Exception as ld_err:
                     print(f"[enhance] spandrel load fallback: {ld_err}")
 
-        # Prepare RIFE v4.25/v4.26 via practical-rife / ComfyUI-Frame-Interpolation if installed, else FFmpeg mci fallback
-        rife_cli = shutil.which("rife-ncnn-vulkan")
+        # Prepare PyTorch CUDA RIFE v4.7 (pure CUDA FP16, zero Vulkan dependency on headless Colab L4)
+        rife_model = None
+        if cloud_fps in (48, 60):
+            try:
+                import torch
+                vfi_repo = Path("/content/ComfyUI/custom_nodes/ComfyUI-Frame-Interpolation")
+                if not (vfi_repo / "vfi_models" / "rife" / "rife_arch.py").is_file():
+                    subprocess.run(
+                        ["git", "clone", "--depth", "1", "https://github.com/Fannovel16/ComfyUI-Frame-Interpolation", str(vfi_repo)],
+                        check=True, capture_output=True, timeout=60,
+                    )
+                rife_dir = Path("/content/ComfyUI/models/vfi")
+                rife_dir.mkdir(parents=True, exist_ok=True)
+                rife_ckpt = rife_dir / "rife47.pth"
+                if not rife_ckpt.is_file() or rife_ckpt.stat().st_size < 1024 * 1024:
+                    urllib.request.urlretrieve(
+                        "https://github.com/styler00dollar/VSGAN-tensorrt-docker/releases/download/models/rife47.pth",
+                        str(rife_ckpt),
+                    )
+                import importlib.util as _ilu
+                _spec = _ilu.spec_from_file_location("ff_rife_arch", str(vfi_repo / "vfi_models" / "rife" / "rife_arch.py"))
+                _rmod = _ilu.module_from_spec(_spec)
+                _spec.loader.exec_module(_rmod)
+                _rm = _rmod.IFNet(arch_ver="4.7")
+                _sd = torch.load(str(rife_ckpt), map_location="cpu")
+                _sd = {k.replace("module.", ""): v for k, v in _sd.items()}
+                _rm.load_state_dict(_sd, strict=False)
+                rife_model = _rm.cuda().eval()
+                print("[enhance] PyTorch CUDA RIFE v4.7 loaded on GPU.", flush=True)
+            except Exception as rinit_err:
+                print(f"[enhance] PyTorch CUDA RIFE init skipped: {rinit_err}", flush=True)
+                rife_model = None
 
         for shot in sb["shots"]:
             sid = shot["id"]
             if only_shots and sid not in only_shots:
+                continue
+            if sid in skip_shots and sid not in only_shots:
+                continue
+            if (state.get("shots") or {}).get(sid, {}).get("status") == "skipped_resume":
                 continue
             clip = WORK / f"{sid}.mp4"
             if not clip.is_file():
@@ -1068,51 +1166,87 @@ try:
                     cur_in = up_out
                     engines_used.append("ffmpeg_lanczos_1080p")
 
-            # Step B: RIFE Optical-Flow Frame Interpolation (24fps -> 48fps / 60fps) per-shot (zero cross-cut ghosting)
+            # Step B: PyTorch CUDA RIFE Optical-Flow Frame Interpolation (24fps -> 48fps / 60fps) per-shot
             if cloud_fps in (48, 60):
                 fps_out = WORK / f"{sid}_fps{cloud_fps}.mp4"
                 used_rife = False
-                if rife_cli:
+                if rife_model is not None:
                     try:
-                        f_in = WORK / f"_rife_in_{sid}"
-                        f_out = WORK / f"_rife_out_{sid}"
-                        shutil.rmtree(f_in, ignore_errors=True)
-                        shutil.rmtree(f_out, ignore_errors=True)
-                        f_in.mkdir(parents=True, exist_ok=True)
-                        f_out.mkdir(parents=True, exist_ok=True)
-                        subprocess.run(["ffmpeg", "-y", "-i", str(cur_in), "-q:v", "2", str(f_in / "%06d.jpg")], check=True, capture_output=True)
-                        in_cnt = len(list(f_in.glob("*.jpg")))
-                        tgt_cnt = max(in_cnt, int(round(in_cnt * (cloud_fps / 24.0))))
-                        subprocess.run([rife_cli, "-i", str(f_in), "-o", str(f_out), "-n", str(tgt_cnt)], check=True, capture_output=True)
-                        subprocess.run(
+                        import torch
+                        import torch.nn.functional as F
+                        import numpy as np
+                        pr = subprocess.run(
+                            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "json", str(cur_in)],
+                            check=True, capture_output=True, text=True,
+                        )
+                        st_info = json.loads(pr.stdout)["streams"][0]
+                        iw, ih = int(st_info["width"]), int(st_info["height"])
+                        num_den = str(st_info.get("r_frame_rate", "24/1")).split("/")
+                        in_fps = float(num_den[0]) / float(num_den[1]) if len(num_den) == 2 and float(num_den[1]) else float(num_den[0])
+                        dec = subprocess.Popen(
+                            ["ffmpeg", "-v", "error", "-i", str(cur_in), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                            stdout=subprocess.PIPE,
+                        )
+                        enc = subprocess.Popen(
                             [
-                                "ffmpeg", "-y", "-framerate", str(cloud_fps), "-i", str(f_out / "%06d.png"),
+                                "ffmpeg", "-y", "-v", "error",
+                                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{iw}x{ih}", "-r", str(cloud_fps), "-i", "-",
                                 "-i", str(cur_in), "-map", "0:v:0", "-map", "1:a?",
                                 "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy",
                                 str(fps_out),
                             ],
-                            check=True, capture_output=True,
+                            stdin=subprocess.PIPE,
                         )
-                        shutil.rmtree(f_in, ignore_errors=True)
-                        shutil.rmtree(f_out, ignore_errors=True)
+                        frame_bytes = iw * ih * 3
+                        ph = ((ih - 1) // 64 + 1) * 64
+                        pw = ((iw - 1) // 64 + 1) * 64
+                        pad_hw = (0, pw - iw, 0, ph - ih)
+                        ratio = float(cloud_fps) / max(1.0, in_fps)
+                        def _to_gpu(raw_b):
+                            arr = np.frombuffer(raw_b, dtype=np.uint8).reshape(ih, iw, 3)
+                            t = torch.from_numpy(arr.copy()).permute(2, 0, 1).unsqueeze(0).cuda().float().div_(255.0)
+                            return F.pad(t, pad_hw) if (pw != iw or ph != ih) else t
+                        raw_prev = dec.stdout.read(frame_bytes)
+                        if len(raw_prev) == frame_bytes:
+                            t_prev = _to_gpu(raw_prev)
+                            enc.stdin.write(raw_prev)
+                            out_idx = 1
+                            in_idx = 0
+                            with torch.inference_mode(), torch.amp.autocast("cuda"):
+                                while True:
+                                    raw_next = dec.stdout.read(frame_bytes)
+                                    if len(raw_next) < frame_bytes:
+                                        break
+                                    t_next = _to_gpu(raw_next)
+                                    while (out_idx / ratio) < (in_idx + 1.0 - 1e-6):
+                                        alpha = (out_idx / ratio) - in_idx
+                                        if alpha <= 0.02:
+                                            enc.stdin.write(raw_prev)
+                                        elif alpha >= 0.98:
+                                            enc.stdin.write(raw_next)
+                                        else:
+                                            mid = rife_model(t_prev, t_next, timestep=float(alpha), scale_list=[8, 4, 2, 1])
+                                            if isinstance(mid, (list, tuple)):
+                                                mid = mid[0]
+                                            mid = mid[:, :, :ih, :iw].clamp_(0.0, 1.0).mul_(255.0).byte().squeeze(0).permute(1, 2, 0).cpu().numpy()
+                                            enc.stdin.write(mid.tobytes())
+                                        out_idx += 1
+                                    enc.stdin.write(raw_next)
+                                    out_idx += 1
+                                    raw_prev, t_prev = raw_next, t_next
+                                    in_idx += 1
+                        enc.stdin.close()
+                        dec.wait()
+                        enc.wait()
                         if fps_out.is_file() and fps_out.stat().st_size > 0:
                             cur_in = fps_out
                             used_rife = True
-                            engines_used.append(f"rife_{cloud_fps}fps")
+                            engines_used.append(f"rife_cuda_{cloud_fps}fps")
                     except Exception as rerr:
-                        print(f"[enhance] {sid} RIFE fallback to ffmpeg minterpolate: {rerr}")
+                        print(f"[enhance] {sid} CUDA RIFE failed (skipping slow CPU minterpolate): {rerr}", flush=True)
                 if not used_rife:
-                    subprocess.run(
-                        [
-                            "ffmpeg", "-y", "-i", str(cur_in),
-                            "-vf", f"minterpolate=fps={cloud_fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1",
-                            "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy",
-                            str(fps_out),
-                        ],
-                        check=True, capture_output=True,
-                    )
-                    cur_in = fps_out
-                    engines_used.append(f"ffmpeg_mci_{cloud_fps}fps")
+                    print(f"[enhance] {sid} WARNING: GPU RIFE unavailable; keeping native 24fps instead of slow 10-min CPU minterpolate.", flush=True)
+                    engines_used.append("native_24fps_rife_skipped")
 
             if cur_in != clip:
                 shutil.move(str(cur_in), str(clip))
@@ -1132,6 +1266,8 @@ except Exception as e:
     state["done"] = True
     save()
     raise
+finally:
+    _telemetry_stop.set()
 '''.lstrip()
 
 
@@ -1290,9 +1426,14 @@ def upload_job(
                     tail_local = work_dir / "shots" / sid / "prev_tail.jpg"
                     tail_local.parent.mkdir(parents=True, exist_ok=True)
                     subprocess.run(
-                        ["ffmpeg", "-y", "-sseof", "-0.08", "-i", str(prev_mp4), "-update", "1", "-q:v", "2", str(tail_local)],
+                        ["ffmpeg", "-y", "-sseof", "-0.08", "-i", str(prev_mp4), "-frames:v", "1", "-q:v", "2", str(tail_local)],
                         check=True, capture_output=True,
                     )
+                    if not tail_local.is_file() or tail_local.stat().st_size < 1024:
+                        subprocess.run(
+                            ["ffmpeg", "-y", "-sseof", "-0.25", "-i", str(prev_mp4), "-frames:v", "1", "-q:v", "2", str(tail_local)],
+                            check=True, capture_output=True,
+                        )
                     rp = f"content/ComfyUI/input/{sid}_prev_tail.jpg"
                     proxy_upload_bytes(base, token, rp, tail_local.read_bytes())
                     uploaded.append(rp)
@@ -1373,7 +1514,7 @@ def maybe_extract_cast_voice(work_dir: Path, sb: dict[str, Any], sid: str, raw_m
     )
 
 
-def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
+def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15, offline_html: bool = False) -> int:
     sb = json.loads((work_dir / "storyboard.json").read_text(encoding="utf-8"))
     cast_map = {c["id"]: c for c in sb.get("cast", [])}
     state_path = work_dir / "state.json"
@@ -1454,10 +1595,19 @@ def sync_loop(work_dir: Path, base: str, token: str, poll_sec: int = 15) -> int:
                 downloaded_shots.add(sid)
                 print(f"[DOWNLOADED] {sid} -> {dst.name} ({info.get('elapsed_sec')}s)", flush=True)
 
+        # Best-effort sync of 5s GPU & VRAM telemetry log (gpu_telemetry.jsonl)
+        try:
+            tel_raw = proxy_get_bytes(base, token, "content/ff_work/gpu_telemetry.jsonl")
+            if tel_raw:
+                (work_dir / "gpu_telemetry.jsonl").write_bytes(tel_raw)
+        except Exception:
+            pass
+
         sig = json.dumps(local_state, sort_keys=True)
         if sig != last_sig:
             state_path.write_text(json.dumps(local_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            build_studio_html(work_dir, default_tab="progress")
+            if offline_html:
+                build_studio_html(work_dir, default_tab="progress")
             # Best-effort notify local FrameForge Studio daemon so connected browsers auto-refresh live
             try:
                 ntf_req = urllib.request.Request(
@@ -1503,11 +1653,12 @@ def main() -> int:
         help="Skip re-uploading images/voices/BGM/drive videos already on Colab; only upload storyboard, workflows, job_config, and runner scripts (<2s).",
     )
 
-    p_sync = sub.add_parser("sync", help="Poll remote state.json, download shots, and refresh studio.html")
+    p_sync = sub.add_parser("sync", help="Poll remote state.json, download shots, and notify Studio")
     p_sync.add_argument("--work", required=True)
     p_sync.add_argument("--base", required=True)
     p_sync.add_argument("--token", required=True)
     p_sync.add_argument("--poll-sec", type=int, default=15)
+    p_sync.add_argument("--offline-html", action="store_true", help="Also generate legacy static output/studio.html")
 
     args = ap.parse_args()
     if args.cmd == "upload":
@@ -1526,7 +1677,7 @@ def main() -> int:
         )
         return 0
     if args.cmd == "sync":
-        return sync_loop(Path(args.work), args.base, args.token, poll_sec=args.poll_sec)
+        return sync_loop(Path(args.work), args.base, args.token, poll_sec=args.poll_sec, offline_html=args.offline_html)
     return 1
 
 

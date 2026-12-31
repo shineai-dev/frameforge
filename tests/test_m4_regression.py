@@ -613,7 +613,9 @@ class TestM4Regression(unittest.TestCase):
         self.assertIn('"er_sde"', opr.REMOTE_RUNNER_TEMPLATE)
         self.assertIn("realesr-animevideov3.pth", opr.REMOTE_RUNNER_TEMPLATE)
         self.assertIn("RealESRGAN_x2plus.pth", opr.REMOTE_RUNNER_TEMPLATE)
-        self.assertIn("rife-ncnn-vulkan", opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn("rife47.pth", opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertIn("rife_cuda_", opr.REMOTE_RUNNER_TEMPLATE)
+        self.assertNotIn("minterpolate=fps=", opr.REMOTE_RUNNER_TEMPLATE)
         self.assertIn("http://127.0.0.1:8188/free", opr.REMOTE_RUNNER_TEMPLATE)
         self.assertTrue((ROOT / "skills" / "frameforge-director" / "references" / "h3-prompt-spec.md").is_file())
 
@@ -649,6 +651,68 @@ class TestM4Regression(unittest.TestCase):
                 opr.proxy_upload_bytes = orig_upload
             self.assertIn("content/ComfyUI/input/shot_02_prev_tail.jpg", uploaded_paths)
             self.assertTrue((wdir / "shots" / "shot_02" / "prev_tail.jpg").is_file())
+
+    def test_remote_templates_ast_parse_and_motion_extend_lock(self) -> None:
+        import ast
+        import official_proxy_runner as opr
+
+        # 1. Both remote Python templates must parse with zero SyntaxError/IndentationError
+        ast.parse(opr.REMOTE_BGM_RUNNER_TEMPLATE)
+        ast.parse(opr.REMOTE_RUNNER_TEMPLATE)
+
+        # 2. motion_extend with lock_first_frame=True must mount MiniMaxH3AddGuide(frame_idx=0)
+        tpl_src = opr.REMOTE_RUNNER_TEMPLATE
+        wf_ref_tpl = json.loads((SKILL_DIR / "references" / "h3_ref2va.json").read_text(encoding="utf-8"))
+        wf_ext_tpl = json.loads((SKILL_DIR / "references" / "h3_motion_extend.json").read_text(encoding="utf-8"))
+        fn_src = tpl_src[tpl_src.index("def build_wf("):tpl_src.index("\ncast_map =")]
+        ns = {
+            "copy": __import__("copy"),
+            "random": __import__("random"),
+            "wf_ref_tpl": wf_ref_tpl,
+            "wf_ext_tpl": wf_ext_tpl,
+            "override_seed": 77,
+            "only_shots": [],
+            "sb": {"work_id": "test-prev-tail", "resolution": {"width": 1280, "height": 720, "fps": 24}},
+        }
+        exec(fn_src, ns)  # noqa: S102
+        shot = {"id": "shot_03", "h3_mode": "motion_extend", "duration_sec": 6, "prompt": "continue duel"}
+        wf, _ = ns["build_wf"](shot, "shot_03_prev_tail.jpg", ["hero.jpg"], [], lock_first_frame=True)
+        self.assertIn("94", wf)
+        self.assertEqual(wf["94"]["class_type"], "MiniMaxH3AddGuide")
+        self.assertEqual(wf["94"]["inputs"]["frame_idx"], 0)
+        self.assertEqual(wf["94"]["inputs"]["image"], ["5", 0])
+        self.assertEqual(wf["5"]["inputs"]["image"], "shot_03_prev_tail.jpg")
+
+    def test_gpu_telemetry_summarizer_and_cold_review(self) -> None:
+        sys.path.insert(0, str(ROOT / "studio" / "backend"))
+        import server as srv
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wdir = Path(tmp) / "tel_work"
+            wdir.mkdir(parents=True)
+            samples = [
+                {"ts": 1000.0, "gpu_util": 95.0, "vram_used_mb": 18000.0, "vram_total_mb": 24576.0, "phase": "shots", "active_item": "shot_01"},
+                {"ts": 1005.0, "gpu_util": 90.0, "vram_used_mb": 19000.0, "vram_total_mb": 24576.0, "phase": "shots", "active_item": "shot_01"},
+                {"ts": 1010.0, "gpu_util": 2.0, "vram_used_mb": 4000.0, "vram_total_mb": 24576.0, "phase": "enhancing", "active_item": ""},
+                {"ts": 1015.0, "gpu_util": 85.0, "vram_used_mb": 12000.0, "vram_total_mb": 24576.0, "phase": "enhancing", "active_item": ""},
+            ]
+            (wdir / "gpu_telemetry.jsonl").write_text("\n".join(json.dumps(s) for s in samples) + "\n", encoding="utf-8")
+            rep = srv._summarize_gpu_telemetry(wdir)
+            self.assertIsNotNone(rep)
+            self.assertEqual(rep["sample_count"], 4)
+            self.assertAlmostEqual(rep["avg_gpu_util"], 68.0, places=1)
+            self.assertAlmostEqual(rep["peak_vram_mb"], 19000.0, places=1)
+            self.assertAlmostEqual(rep["idle_pct"], 25.0, places=1)
+            self.assertEqual(len(rep["by_stage"]), 2)
+
+            # Cold review (duration_sec=0) stays wait_more until user acts
+            (wdir / "state.json").write_text(
+                json.dumps({"review_session": {"active": True, "cold_review": True, "gate": "gate_1_design", "deadline_at": "", "user_action": ""}}),
+                encoding="utf-8",
+            )
+            rs = srv._compute_review_state(wdir)
+            self.assertTrue(rs["cold_review"])
+            self.assertEqual(rs["decision"], "wait_more")
 
 
 if __name__ == "__main__":

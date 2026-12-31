@@ -153,14 +153,14 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "studio_start_review",
-        "description": "Start a cloud hot-review countdown window (default 120s, max 300s) in FrameForge Studio so the user sees a live timer, +1~5min extend button, shutdown-and-pause button, and revision queue.",
+        "description": "Start a Studio review gate with instant Doorbell wakeup. Use duration_sec=0 for cold gates (Gate 1 / 2A / 2B, 0 CU, no countdown timer — waits until user clicks Submit Revisions or Approve & Proceed) or duration_sec=120 (max 300s) for warm Colab GPU gates (Gate 3.2 / 3.3 / 3.5).",
         "inputSchema": {
             "type": "object",
             "required": ["work_id", "gate"],
             "properties": {
                 "work_id": {"type": "string"},
-                "gate": {"type": "string", "description": "e.g. gate_3_2_audio | gate_3_3_rep | gate_3_5_shots"},
-                "duration_sec": {"type": "integer", "default": 120},
+                "gate": {"type": "string", "description": "e.g. gate_1_design | gate_2a_cast | gate_2b_keyframes | gate_3_2_audio | gate_3_3_rep | gate_3_5_shots"},
+                "duration_sec": {"type": "integer", "default": 120, "description": "0 for cold review (no timer, 0 CU); 30-300 for warm GPU hot review."},
             },
         },
     },
@@ -504,9 +504,12 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         }
     if name == "studio_start_review":
         wid = args["work_id"]
+        gate = str(args.get("gate") or "hot_review")
+        raw_dur = args.get("duration_sec")
+        dur = 120 if raw_dur is None else int(raw_dur)
         res = _http_json(url, "POST", f"/api/works/{wid}/review/start", {
-            "gate": args.get("gate", "hot_review"),
-            "duration_sec": args.get("duration_sec", 120),
+            "gate": gate,
+            "duration_sec": dur,
         })
         db_seq = 0
         try:
@@ -517,14 +520,31 @@ def handle_tool_call(name: str, args: dict[str, Any], base_url: str | None = Non
         watcher_script = str(Path(__file__).resolve().parent / "doorbell_watch.py")
         res["doorbell_seq"] = db_seq
         res["doorbell_watch_cmd"] = (
-            f'python "{watcher_script}" --work-id {wid} --role director --listener-id director:{wid} --since-seq {db_seq} --once'
+            f'python "{watcher_script}" --url {url} --work {wid} --role director --listener-id director:{wid} --since-seq {db_seq} --once'
         )
-        res["doorbell_note"] = (
-            "IMPORTANT: Launch doorbell_watch_cmd in the background (WaitMsBeforeAsync=500, IsDaemon=false) "
-            "AND call schedule(DurationSeconds=120, TimerCondition='any') so clicking Submit/Finish/Shutdown in Studio wakes you immediately!"
-        )
-        res["studio_url"] = _deep_link(url, wid, "progress")
-        res["lan_url"] = _deep_link(lan_base, wid, "progress")
+        if dur <= 0:
+            res["doorbell_note"] = (
+                "COLD REVIEW (0 CU, no countdown): Launch doorbell_watch_cmd in the background "
+                "(WaitMsBeforeAsync=500, IsDaemon=false; on Windows sandbox pass BypassSandbox=true so localhost loopback works) "
+                "and stop calling tools. Clicking '提交修订并唤醒 Agent' or '无意见，确认通过进入下一步' in Studio wakes you immediately!"
+            )
+        else:
+            res["doorbell_note"] = (
+                f"HOT REVIEW ({dur}s GPU countdown): Launch doorbell_watch_cmd in the background "
+                "(WaitMsBeforeAsync=500, IsDaemon=false; on Windows sandbox pass BypassSandbox=true so localhost loopback works) "
+                f"AND call schedule(DurationSeconds={dur}, TimerCondition='any') so clicking Submit/Approve/Shutdown in Studio wakes you immediately!"
+            )
+        gl = gate.lower()
+        if gl.startswith("gate_1") or "design" in gl or "story" in gl:
+            tab = "design"
+        elif gl.startswith("gate_2") or "asset" in gl or "cast" in gl or "keyframe" in gl:
+            tab = "assets"
+        elif gl.startswith("gate_4") or "deliver" in gl:
+            tab = "deliver"
+        else:
+            tab = "progress"
+        res["studio_url"] = _deep_link(url, wid, tab)
+        res["lan_url"] = _deep_link(lan_base, wid, tab)
         return res
     if name == "studio_check_review":
         wid = args["work_id"]

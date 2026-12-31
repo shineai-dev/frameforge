@@ -366,16 +366,21 @@ def _compute_review_state(wdir: Path) -> dict[str, Any]:
     pending_items = [it for it in cur_r.get("items", []) if it.get("status") != "resolved"]
 
     now_ts = time.time()
+    cold_review = bool(rs.get("cold_review")) or (bool(rs.get("active")) and not rs.get("deadline_at"))
     deadline_ts = _parse_iso_ts(rs.get("deadline_at"))
-    remaining_sec = max(0, int(round(deadline_ts - now_ts))) if (rs.get("active") and deadline_ts > 0) else 0
+    remaining_sec = 0 if cold_review else (max(0, int(round(deadline_ts - now_ts))) if (rs.get("active") and deadline_ts > 0) else 0)
     user_action = rs.get("user_action") or ""
 
     if user_action == "shutdown_and_pause":
         decision = "shutdown_and_pause"
     elif user_action == "submit_round" and pending_items:
         decision = "execute_revisions"
-    elif user_action == "finish_review" and not pending_items:
+    elif user_action == "submit_round" and not pending_items:
         decision = "proceed_next"
+    elif user_action == "finish_review":
+        decision = "proceed_next"
+    elif cold_review and rs.get("active"):
+        decision = "wait_more"
     elif pending_items:
         decision = "wait_more" if (rs.get("active") and remaining_sec > 0) else "execute_revisions"
     else:
@@ -383,6 +388,7 @@ def _compute_review_state(wdir: Path) -> dict[str, Any]:
 
     return {
         "active": bool(rs.get("active", False)),
+        "cold_review": cold_review,
         "gate": rs.get("gate", ""),
         "round": int(cur_r.get("round", 1)),
         "round_status": cur_r.get("status", "collecting"),
@@ -424,6 +430,108 @@ def _save_storyboard_snapshot(wdir: Path, reason: str = "edit") -> str | None:
         except OSError:
             pass
     return snap_id
+
+
+def _summarize_gpu_telemetry(wdir: Path) -> dict[str, Any] | None:
+    p = wdir / "gpu_telemetry.jsonl"
+    if not p.is_file():
+        return None
+    rows: list[dict[str, Any]] = []
+    for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            d = json.loads(line)
+            if isinstance(d, dict) and "ts" in d:
+                rows.append(d)
+        except Exception:
+            continue
+    if not rows:
+        return None
+    rows.sort(key=lambda r: float(r.get("ts") or 0.0))
+    t0 = float(rows[0]["ts"])
+    t1 = float(rows[-1]["ts"])
+    n = len(rows)
+    gpu_vals = [float(r.get("gpu_util") or 0.0) for r in rows]
+    vram_vals = [float(r.get("vram_used_mb") or 0.0) for r in rows]
+    vram_tot = max((float(r.get("vram_total_mb") or 0.0) for r in rows), default=0.0)
+
+    idle_samples = sum(1 for g in gpu_vals if g < 10.0)
+    idle_sec = 0.0
+    stage_acc: dict[str, dict[str, Any]] = {}
+    stage_order: list[str] = []
+    for i, r in enumerate(rows):
+        dt = 5.0
+        if i + 1 < n:
+            dt = max(1.0, min(30.0, float(rows[i + 1]["ts"]) - float(r["ts"])))
+        g = gpu_vals[i]
+        v = vram_vals[i]
+        if g < 10.0:
+            idle_sec += dt
+        ph = str(r.get("phase") or "unknown")
+        if ph not in stage_acc:
+            stage_acc[ph] = {"phase": ph, "samples": 0, "duration_sec": 0.0, "gpu_sum": 0.0, "vram_sum": 0.0, "idle_samples": 0}
+            stage_order.append(ph)
+        sa = stage_acc[ph]
+        sa["samples"] += 1
+        sa["duration_sec"] += dt
+        sa["gpu_sum"] += g
+        sa["vram_sum"] += v
+        if g < 10.0:
+            sa["idle_samples"] += 1
+
+    by_stage = []
+    for ph in stage_order:
+        sa = stage_acc[ph]
+        cnt = max(1, sa["samples"])
+        by_stage.append({
+            "phase": ph,
+            "samples": sa["samples"],
+            "duration_sec": round(sa["duration_sec"], 1),
+            "avg_gpu_util": round(sa["gpu_sum"] / cnt, 1),
+            "avg_vram_mb": round(sa["vram_sum"] / cnt, 1),
+            "idle_pct": round(sa["idle_samples"] / cnt * 100.0, 1),
+        })
+
+    # Downsample to <= 240 points for crisp SVG rendering
+    max_pts = 240
+    if n <= max_pts:
+        sampled = rows
+    else:
+        step = (n - 1) / (max_pts - 1)
+        sampled = [rows[int(round(i * step))] for i in range(max_pts)]
+
+    points = []
+    for r in sampled:
+        v_used = float(r.get("vram_used_mb") or 0.0)
+        v_pct = round((v_used / vram_tot) * 100.0, 1) if vram_tot > 0 else 0.0
+        points.append({
+            "t_sec": round(float(r["ts"]) - t0, 1),
+            "gpu_util": round(float(r.get("gpu_util") or 0.0), 1),
+            "vram_used_mb": round(v_used, 1),
+            "vram_pct": v_pct,
+            "phase": str(r.get("phase") or ""),
+            "active_item": str(r.get("active_item") or ""),
+        })
+
+    avg_vram = sum(vram_vals) / n
+    peak_vram = max(vram_vals)
+    return {
+        "sample_count": n,
+        "duration_sec": round(max(t1 - t0, 5.0), 1),
+        "avg_gpu_util": round(sum(gpu_vals) / n, 1),
+        "max_gpu_util": round(max(gpu_vals), 1),
+        "avg_vram_mb": round(avg_vram, 1),
+        "peak_vram_mb": round(peak_vram, 1),
+        "vram_total_mb": round(vram_tot, 1),
+        "avg_vram_pct": round((avg_vram / vram_tot) * 100.0, 1) if vram_tot > 0 else 0.0,
+        "peak_vram_pct": round((peak_vram / vram_tot) * 100.0, 1) if vram_tot > 0 else 0.0,
+        "idle_sec": round(idle_sec, 1),
+        "idle_pct": round(idle_samples / n * 100.0, 1),
+        "by_stage": by_stage,
+        "points": points,
+    }
 
 
 def _list_storyboard_snapshots(wdir: Path, limit: int = 20) -> list[dict[str, Any]]:
@@ -596,6 +704,7 @@ def get_work_detail(work_id: str) -> dict[str, Any] | None:
         "tasks": list_tasks(work_id=work_id),
         "lint_warnings": lint_storyboard(sb),
         "audio_analysis": _read_json(wdir / "audio_analysis.json"),
+        "gpu_telemetry": _summarize_gpu_telemetry(wdir),
         "assets": assets,
         "reference": ref_info,
     }
@@ -982,6 +1091,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         if m_hist:
             wdir = get_work_dir(m_hist.group(1))
             self._send_json({"snapshots": _list_storyboard_snapshots(wdir)})
+            return
+
+        m_gpu = re.match(r"^/api/works/([^/]+)/gpu-telemetry$", path)
+        if m_gpu:
+            wdir = get_work_dir(m_gpu.group(1))
+            self._send_json({"gpu_telemetry": _summarize_gpu_telemetry(wdir)})
             return
 
         m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)
@@ -1830,9 +1945,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
                 rs = st.get("review_session") or {}
                 if rs.get("active") and rs.get("user_action") != "shutdown_and_pause":
-                    rs["deadline_at"] = (now_dt + timedelta(seconds=120)).isoformat()
+                    if not rs.get("cold_review"):
+                        rs["deadline_at"] = (now_dt + timedelta(seconds=120)).isoformat()
                     rs["last_revision_at"] = now_dt.isoformat()
-                    if rs.get("user_action") == "finish_review":
+                    if rs.get("user_action") in ("finish_review", "submit_round"):
                         rs["user_action"] = ""
                     st["review_session"] = rs
                 if body.get("mark_pending"):
@@ -1849,7 +1965,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             if m_rev_start:
                 wid = m_rev_start.group(1)
                 wdir = get_work_dir(wid)
-                dur = max(30, min(300, int(body.get("duration_sec") or 120)))
+                raw_dur = body.get("duration_sec")
+                if raw_dur is None:
+                    dur = 120
+                else:
+                    dur = int(raw_dur)
+                    dur = max(30, min(300, dur)) if dur > 0 else 0
+                cold_review = (dur == 0)
                 now_dt = datetime.now(timezone.utc)
                 rev = _load_revisions(wdir)
                 cur_r = _current_round_obj(rev)
@@ -1860,10 +1982,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                 st = _read_json(wdir / "state.json", {"bgm": {}, "voices": {}, "shots": {}}) or {}
                 st["review_session"] = {
                     "active": True,
-                    "gate": str(body.get("gate") or "hot_review"),
+                    "cold_review": cold_review,
+                    "gate": str(body.get("gate") or ("cold_review" if cold_review else "hot_review")),
                     "round": int(cur_r["round"]),
                     "started_at": now_dt.isoformat(),
-                    "deadline_at": (now_dt + timedelta(seconds=dur)).isoformat(),
+                    "deadline_at": (now_dt + timedelta(seconds=dur)).isoformat() if dur > 0 else "",
                     "last_revision_at": "",
                     "user_action": "",
                 }

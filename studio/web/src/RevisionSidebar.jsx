@@ -12,9 +12,13 @@ const TARGET_TYPE_BADGES = {
 };
 
 const GATE_LABELS = {
+  gate_1_design: 'Gate 1 · 剧情与分镜设计审片',
+  gate_2a_cast: 'Gate 2A · 角色定妆与定音审片',
+  gate_2b_keyframes: 'Gate 2B · 关键帧审片',
   gate_3_2_audio: 'Gate 3.2 · 音频热审',
   gate_3_3_rep: 'Gate 3.3 · 单镜先验热审',
   gate_3_5_shots: 'Gate 3.5 · 全片热审',
+  cold_review: '本地审片待命中（0 CU）',
   hot_review: '云端热机审查中',
 };
 
@@ -64,8 +68,9 @@ export default function RevisionSidebar({
   const historyRounds = rounds.filter((r) => r.round !== curRoundNum).slice().reverse();
   const pendingItems = (curRound.items || []).filter((it) => it.status !== 'resolved');
 
+  const isColdReview = Boolean(reviewSession?.active && (reviewSession?.cold_review || !reviewSession?.deadline_at));
   const deadlineMs = reviewSession?.deadline_at ? Date.parse(reviewSession.deadline_at) : 0;
-  const liveRemainingSec = reviewSession?.active && deadlineMs > 0
+  const liveRemainingSec = reviewSession?.active && !isColdReview && deadlineMs > 0
     ? Math.max(0, Math.round((deadlineMs - nowMs) / 1000))
     : 0;
   const isShutdownPaused = reviewSession?.user_action === 'shutdown_and_pause';
@@ -206,6 +211,37 @@ export default function RevisionSidebar({
               已瞬间按响导演门铃，导演正在按本轮修订意见修改蓝图/资产。
             </p>
           </div>
+        ) : reviewSession?.active && isColdReview ? (
+          <div className="rounded-xl bg-emerald-950/35 border border-emerald-500/45 p-3 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-emerald-200 font-semibold">
+                🔔 {GATE_LABELS[reviewSession.gate] || '审片待命中'}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-semibold">
+                0 CU · 无限等待
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-300 leading-relaxed">
+              主 Agent 门铃正在静默等待中（无倒计时、不消耗算力）。修改完意见后点击下方按钮即可<strong>瞬间唤醒主 Agent</strong>。
+            </div>
+            {pendingItems.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => onReviewAction('submit_round')}
+                className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer shadow"
+              >
+                🚀 提交本轮修订（{pendingItems.length} 条）并唤醒 Agent
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onReviewAction('finish_review')}
+                className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shadow"
+              >
+                ✅ 无意见，确认通过进入下一步
+              </button>
+            )}
+          </div>
         ) : reviewSession?.active ? (
           <div className="rounded-xl bg-indigo-950/40 border border-indigo-500/50 p-3 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
@@ -223,7 +259,7 @@ export default function RevisionSidebar({
               />
             </div>
             <div className="text-[11px] text-slate-400 leading-relaxed">
-              点击「提交本轮修订」或「结束审查」将通过门铃<strong>立即唤醒导演 Agent</strong>执行下一步；2 分钟无操作则自动超时继续。
+              点击「提交本轮修订」或「无意见，确认通过」将通过门铃<strong>立即唤醒导演 Agent</strong>；倒计时归零自动继续。
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -258,14 +294,14 @@ export default function RevisionSidebar({
                 onClick={() => onReviewAction(pendingItems.length > 0 ? 'submit_round' : 'finish_review')}
                 className="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
               >
-                {pendingItems.length > 0 ? `🚀 提交本轮 (${pendingItems.length})` : '✅ 结束审查，下一步'}
+                {pendingItems.length > 0 ? `🚀 提交本轮 (${pendingItems.length})` : '✅ 无意见，进入下一步'}
               </button>
             </div>
           </div>
         ) : (
           <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-300 font-medium">本地审片与修订（0 CU · 门铃双向通知）</span>
+              <span className="text-slate-300 font-medium">🔔 全程门铃控制（0 CU · 随时唤醒 Agent）</span>
               <button
                 type="button"
                 onClick={onOpenScriptRevise}
@@ -285,13 +321,20 @@ export default function RevisionSidebar({
                   onClick={() => onReviewAction('submit_round')}
                   className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
                 >
-                  🚀 暂存并提交第 {curRoundNum} 次修订 ({pendingItems.length} 项)
+                  🚀 提交第 {curRoundNum} 次修订 ({pendingItems.length} 项) 并唤醒 Agent
                 </button>
                 <div className="text-[10px] text-slate-400">若导演在线监听将立即唤醒；离线则会暂存队列，下次对话自动读取。</div>
               </div>
             ) : (
-              <div className="rounded-lg bg-slate-950/70 border border-slate-800 px-2.5 py-2 text-[11px] text-slate-500 text-center">
-                ⏸️ 当前未处于待审片状态（无待提交修订，且导演未在等待审片）
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onReviewAction('finish_review')}
+                  className="w-full py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  ✅ 无意见，确认通过并通知 Agent 进入下一步
+                </button>
+                <div className="text-[10px] text-slate-400">无修订意见时可直接点击通知主 Agent 继续下一阶段。</div>
               </div>
             )}
           </div>

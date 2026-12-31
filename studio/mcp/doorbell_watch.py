@@ -29,9 +29,8 @@ from pathlib import Path
 
 MCP_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = MCP_DIR.parent / "backend"
-sys.path.insert(0, str(BACKEND_DIR))
-
-from launcher import ensure_server_running
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 
 def _http_json(url: str, method: str = "GET", body: dict | None = None, timeout: float = 45.0) -> dict:
@@ -54,17 +53,22 @@ def main() -> int:
     ap.add_argument("--role", choices=["worker", "director"], default="worker")
     ap.add_argument("--agent", default="", help="Worker agent_name (e.g. blender-agent)")
     ap.add_argument("--kinds", default="", help="Comma-separated task kinds (e.g. blender_3d,threejs_previs)")
-    ap.add_argument("--work", default="", help="Optional work_id scope")
+    ap.add_argument("--work", "--work-id", dest="work", default="", help="Optional work_id scope")
     ap.add_argument("--task", default="", help="Optional task_id scope")
     ap.add_argument("--listener-id", default="", help="Persistent cursor ID (auto-defaults to worker:<agent> or director:<work>)")
     ap.add_argument("--since-seq", type=int, default=0, help="Initial doorbell sequence number (0 resumes from server cursor)")
+    ap.add_argument("--once", action="store_true", help="Exit after first doorbell wakeup (default behavior, accepted for CLI compatibility)")
     ap.add_argument("--no-ack", action="store_true", help="Do not auto-ack cursor on wakeup")
     ap.add_argument("--slice-sec", type=float, default=30.0, help="Internal long-poll slice duration (default 30s)")
     ap.add_argument("--max-wait", type=float, default=0.0, help="Optional max total seconds (0 = wait forever until doorbell rings)")
     ap.add_argument("--no-register", action="store_true", help="Skip auto-registering worker on startup")
     args = ap.parse_args()
 
-    base_url = args.url.strip().rstrip("/") if args.url.strip() else ensure_server_running()["url"].rstrip("/")
+    if args.url.strip():
+        base_url = args.url.strip().rstrip("/")
+    else:
+        from launcher import ensure_server_running
+        base_url = ensure_server_running()["url"].rstrip("/")
     kinds_list = [k.strip() for k in args.kinds.split(",") if k.strip()]
 
     if args.role == "worker" and args.agent and not args.no_register:

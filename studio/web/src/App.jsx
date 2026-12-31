@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import BlueprintEditor from './BlueprintEditor';
 import GlobalAssetsView from './GlobalAssetsView';
+import GpuTelemetryChart from './GpuTelemetryChart';
 import LeftSidebar from './LeftSidebar';
 import RegenerateModal from './RegenerateModal';
 import RevisionSidebar from './RevisionSidebar';
 import SectionHeader from './SectionHeader';
 import { SeriesDetailView, SeriesListView } from './SeriesView';
+import StoryTimelineCard from './StoryTimelineCard';
 import StyleTemplatesView from './StyleTemplatesView';
 import TimelineView from './TimelineView';
 import {
@@ -823,11 +825,51 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
     if (action === 'shutdown_and_pause') {
       showToast('已通知 Agent 先释放 GPU 关机，你可以慢慢修改，完成后点提交并在对话说「继续」');
     } else if (action === 'submit_round') {
-      showToast('已提交本轮修订给 Agent！');
+      showToast('已提交本轮修订并唤醒主 Agent！');
     } else {
-      showToast('已确认修订结束，通知 Agent 进入下一步！');
+      showToast('已确认无意见并按铃通知主 Agent 进入下一步！');
     }
     onReload();
+  };
+
+  const handleSaveStoryTimelineAndNotify = async (timelineText) => {
+    const updatedSb = { ...(draft || sb), story_timeline: timelineText };
+    await api(`/api/works/${encodeURIComponent(wid)}/storyboard`, {
+      method: 'PUT',
+      body: JSON.stringify(updatedSb),
+    });
+    setDraft(updatedSb);
+    setBlueprintDirty(false);
+    await api(`/api/works/${encodeURIComponent(wid)}/revisions/items`, {
+      method: 'POST',
+      body: JSON.stringify({
+        target_type: 'script',
+        target_id: 'story_timeline',
+        target_label: '全局剧情与时间线脚本',
+        mode: 'ai_revise',
+        comment: '用户已在 Studio 修改了全局剧情与时间线脚本（story_timeline），请据此同步更新分镜与提示词。',
+        prompt: timelineText,
+      }),
+    });
+    await api(`/api/works/${encodeURIComponent(wid)}/review/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'submit_round' }),
+    });
+    showToast('已保存全局剧情时间线并按铃唤醒主 Agent 同步分镜！');
+    onReload();
+  };
+
+  const handleApproveStoryTimeline = async (timelineText) => {
+    if (blueprintDirty || (timelineText && timelineText !== sb?.story_timeline)) {
+      const updatedSb = { ...(draft || sb), story_timeline: timelineText };
+      await api(`/api/works/${encodeURIComponent(wid)}/storyboard`, {
+        method: 'PUT',
+        body: JSON.stringify(updatedSb),
+      });
+      setDraft(updatedSb);
+      setBlueprintDirty(false);
+    }
+    await handleReviewAction('finish_review');
   };
 
   const openRegenFor = (cfg) => {
@@ -1475,29 +1517,38 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
 
           {/* TAB 1: FULL CHINESE DIRECTOR BLUEPRINT EDITOR (Simple & Pro Views) */}
           {activeTab === 'design' && (
-            <BlueprintEditor
-              workId={wid}
-              draft={draft || sb}
-              mutate={mutateDraft}
-              rawMode={rawJsonMode}
-              rawText={rawJsonText}
-              onChangeRawText={(t) => { setRawJsonText(t); setBlueprintDirty(true); }}
-              rawError={rawJsonError}
-              assets={assets}
-              reference={reference}
-              recipes={recipes}
-              styleTemplates={styleTemplates}
-              lintWarnings={detail.lint_warnings}
-              audioAnalysis={detail.audio_analysis}
-              onResetItem={resetItem}
-              onOpenRegen={openRegenFor}
-              onSliceAudioGuides={triggerSliceAudioGuides}
-              onAnalyzeAudio={triggerAnalyzeAudio}
-              onSeparateAudio={triggerSeparateAudio}
-              onSliceGroupPrevis={triggerSliceGroupPrevis}
-              onSubmitZhPromptRevision={submitZhPromptRevision}
-              onOpenHistory={openHistoryModal}
-            />
+            <>
+              <StoryTimelineCard
+                draft={draft || sb}
+                saving={blueprintSaving}
+                onChangeTimeline={(val) => mutateDraft((cur) => ({ ...cur, story_timeline: val }))}
+                onSaveAndNotify={handleSaveStoryTimelineAndNotify}
+                onApproveAndNext={handleApproveStoryTimeline}
+              />
+              <BlueprintEditor
+                workId={wid}
+                draft={draft || sb}
+                mutate={mutateDraft}
+                rawMode={rawJsonMode}
+                rawText={rawJsonText}
+                onChangeRawText={(t) => { setRawJsonText(t); setBlueprintDirty(true); }}
+                rawError={rawJsonError}
+                assets={assets}
+                reference={reference}
+                recipes={recipes}
+                styleTemplates={styleTemplates}
+                lintWarnings={detail.lint_warnings}
+                audioAnalysis={detail.audio_analysis}
+                onResetItem={resetItem}
+                onOpenRegen={openRegenFor}
+                onSliceAudioGuides={triggerSliceAudioGuides}
+                onAnalyzeAudio={triggerAnalyzeAudio}
+                onSeparateAudio={triggerSeparateAudio}
+                onSliceGroupPrevis={triggerSliceGroupPrevis}
+                onSubmitZhPromptRevision={submitZhPromptRevision}
+                onOpenHistory={openHistoryModal}
+              />
+            </>
           )}
 
           {/* TAB 2: STYLE ANCHOR + CAST PORTRAITS/DELUXE SHEETS + SCENES/PROPS + BGM + KEYFRAMES */}
@@ -1974,6 +2025,7 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
           {/* TAB 3: LIVE PROGRESS */}
           {activeTab === 'progress' && (
             <div className="space-y-6">
+              <GpuTelemetryChart telemetry={detail.gpu_telemetry} />
               {/* Pre-flight Render Plan & Estimated CU Card */}
               {(() => {
                 const pendingCnt = Math.max(0, shots.length - doneCnt);
@@ -2356,6 +2408,10 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
               <div className="text-[11px] text-slate-400 mt-0.5">对齐: {post?.subtitle_align || 'script'}</div>
             </div>
           </div>
+
+          {detail.gpu_telemetry && (
+            <GpuTelemetryChart telemetry={detail.gpu_telemetry} />
+          )}
 
           {/* 1-Click Local Re-burn */}
           <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">

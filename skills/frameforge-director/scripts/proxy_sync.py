@@ -72,7 +72,8 @@ def main() -> int:
         sig = json.dumps(local_state, sort_keys=True)
         if sig != last_sig:
             (work / "state.json").write_text(json.dumps(local_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            build_studio_html(work, default_tab="progress")
+            if getattr(args, "offline_html", False):
+                build_studio_html(work, default_tab="progress")
             last_sig = sig
 
         if st.get("done"):

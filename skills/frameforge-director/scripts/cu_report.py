@@ -30,6 +30,7 @@ def write_cost_report(
     local_images_generated: int = 0,
     active_runtimes_after_release: int = 0,
     hourly_rate_after_release: float = 0.0,
+    offline_html: bool = False,
 ) -> dict[str, Any]:
     sb = json.loads((work_dir / "storyboard.json").read_text(encoding="utf-8"))
     state = json.loads((work_dir / "state.json").read_text(encoding="utf-8")) if (work_dir / "state.json").is_file() else {"shots": {}}
@@ -63,7 +64,8 @@ def write_cost_report(
     }
     out_path = work_dir / "cu_report.json"
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    build_studio_html(work_dir, default_tab="final")
+    if offline_html:
+        build_studio_html(work_dir, default_tab="final")
     print(
         f"[OK] Cost report written: {out_path} "
         f"(consumed={consumed_cu} CU, shots={len(done_shots)}/{len(sb.get('shots', []))}, active={active_runtimes_after_release})"
@@ -82,6 +84,7 @@ def main() -> int:
     ap.add_argument("--local-images", type=int, default=0)
     ap.add_argument("--active-after", type=int, default=0)
     ap.add_argument("--rate-after", type=float, default=0.0)
+    ap.add_argument("--offline-html", action="store_true", help="Also generate legacy static output/studio.html")
     args = ap.parse_args()
 
     write_cost_report(
@@ -94,6 +97,7 @@ def main() -> int:
         local_images_generated=args.local_images,
         active_runtimes_after_release=args.active_after,
         hourly_rate_after_release=args.rate_after,
+        offline_html=args.offline_html,
     )
     return 0
 
