@@ -87,12 +87,23 @@ Never use one bloated template for every genre. Match the paradigm to the shot:
 
 ### Paradigm B: High-Speed Action / Dual Combat / 360° Orbit VFX (`action-wuxia-oner` / `action_combat`)
 - **Do NOT lock Frame 0 to a static deadlocked pose** (`lock_first_frame: false`): feed **2–3 clean multi-angle portraits per hero** (`cast[].extra_image_paths`, up to 6 `<Picture 1..6>` refs total, zero borders/text) into `MiniMaxH3ReferenceToVideo` so H3 opens with explosive forward momentum and fluid 360° camera orbit!
-- **80% Focus Rule (Prevent Side-Quest Distractions)**: Keep the prompt tight, punchy, and **strictly focused on opponent-to-opponent combat trajectory + energy/flame/spark clash + single dominant camera orbit/tracking + final hero landing pose**. **NEVER** inject distracting environmental side-quests (e.g. "leaping onto bamboo and chopping stalks / admiring stone lanterns") or H3 will divert the fighters away from each other!
-- **Verified 5-Beat Jianxin Combat Skeleton**:
+- **80% Focus Rule (Prevent Side-Quest Distractions)**: Keep the prompt tight, punchy, and **strictly focused on opponent-to-opponent combat trajectory + energy/flame/spark clash + camera orbit/tracking + final hero landing pose**. **NEVER** inject distracting environmental side-quests (e.g. "leaping onto bamboo and chopping stalks / admiring stone lanterns") or H3 will divert the fighters away from each other!
+- **Verified Jianxin Combat Skeleton + Explicit 1–2s Sub-Beat Timestamps**:
   1. `(Style: 3D CGI animation / 2D traditional anime) Masterpiece, high quality, cinematic lighting.`
   2. `Subject:` Bind Hero A to `<Picture 1>, <Picture 2>, <Picture 3>` and Hero B to `<Picture 4>, <Picture 5>, <Picture 6>`.
-  3. `Action:` Dynamic low-angle tracking shot → Hero A dashes forward with glowing weapon trail → Hero B executes sweeping flaming/energy counter-attack → Center-frame clash creating shockwave & sparks → Rapid 360° camera orbit as battle intensifies → Hero A lands gracefully while Hero B points weapon forward, both facing camera.
+  3. `Action:` MUST break the clip into explicit **1–2s variable-length sub-beats** (`From 0.00 to 1.00 seconds... From 1.00 to 3.00 seconds...`, see §4.1 below) — never let a single running/charging/firing loop span 6–8s without attack/defense reversals or camera shifts!
   4. `Environment:` High-contrast dramatic backdrop with floating embers (keep background simple so all attention stays on the fighters).
+
+### 4.1 Mandatory 1–2s Variable Sub-Beat Timeline (Applies to BOTH Paradigm A & Paradigm B)
+MiniMax-H3 natively responds to explicit second-level timestamps. To prevent monotonous 6–12s shots where characters repeat one static loop:
+- **Granularity (`1s` sharp beats + mergeable `2s` sustained beats)**:
+  - Use **1-second beats** (`From 0.00 to 1.00 seconds`, `From 3.00 to 4.00 seconds`) for sharp impacts, parries, dodge-steps, facial reactions, shockwave flashes, or rapid camera whip-pans.
+  - Merge adjacent seconds into **2-second beats** (`From 1.00 to 3.00 seconds`, `From 4.00 to 6.00 seconds`) for sustained combos, aerial vaults, beam clashes, or spoken dialogue lines.
+- **Minimum Beat Density**:
+  - `6–8s` shot: **at least 4 distinct sub-beats** (e.g. `0–1s` + `1–3s` + `3–4s` + `4–6s` + `6–8s`, or `0–2s` × 4).
+  - `10–12s` shot: **at least 5–6 distinct sub-beats**.
+- **Anti-Repetition Rule**: Every consecutive sub-beat MUST introduce a visible **action reversal, spatial displacement, reaction, or framing shift** — never repeat the same continuous run/beam/standing loop across `> 2.5s`.
+- **Gate 1 Sync**: Author the exact same 1–2s sub-beats in `storyboard.story_timeline` (Chinese plain text) and optionally `shots[].timeline_beats[]` (`[{start_sec, end_sec, camera_zh, action_zh}]`) so the user can merge/split 1s & 2s beats directly in Studio before any image or video is rendered.
 
 ### Cloud Quality Presets (`quality_preset`, calibrated on Colab L4 24GB):
    - `fast_preview`: 6 steps (`res_multistep`, `0.6 MP` ~1024×576, sparse `0.2`) — ~2.5 min/5s shot, for Gate 3.3 rapid drafting/preview only.

@@ -253,6 +253,20 @@ def lint_storyboard(data: dict[str, Any]) -> list[str]:
                     warnings.append(
                         f"{sid}: H3-Context-IR 提示词偏短 ({len(pr)} chars < 220)，建议看图补齐前景/背景、光影材质与秒级动作节拍"
                     )
+            # 1-2s variable sub-beat density check for >=6s H3 shots (prevents monotonous 8s single-loop motion)
+            if dur >= 6.0:
+                tb = s.get("timeline_beats") if isinstance(s.get("timeline_beats"), list) else []
+                ts_matches = re.findall(
+                    r"(?:From\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s*(?:s|sec|seconds?)|\b\d+(?:\.\d+)?\s*[-–~]\s*\d+(?:\.\d+)?\s*(?:s|sec|秒)|\b\d{2}:\d{2}\s*[-–~]\s*\d{2}:\d{2})",
+                    pr,
+                    flags=re.IGNORECASE,
+                )
+                beat_cnt = max(len(tb), len(ts_matches))
+                min_beats = 4 if dur >= 8.0 else 3
+                if beat_cnt < min_beats:
+                    warnings.append(
+                        f"{sid}: {dur:.0f}s 镜头仅检测到 {beat_cnt} 个显式秒级节拍（建议 >= {min_beats} 拍），请按 1–2s 可变节奏（1s 爆发/转折 + 2s 合并连招，如 From 0.00 to 1.00 seconds ...）细化动作防止画面单调"
+                    )
     return warnings
 
 
