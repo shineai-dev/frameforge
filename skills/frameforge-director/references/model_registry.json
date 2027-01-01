@@ -262,6 +262,28 @@
         "中文复杂快嘴歌词偶发吞字，整体唱功上限略逊于新一代 ACE-Music-V1-Flash"
       ],
       "best_for": "需要精细锁定原曲伴奏/局部 Repaint 改词或轻量快速生成 BGM"
+    },
+    {
+      "id": "soulx_singer",
+      "category": "music_models",
+      "filename": "Soul-AILab/SoulX-Singer",
+      "name": "SoulX-Singer（纯干声精准改词 / 零样本换音色 · 100% 保原伴奏）",
+      "provider": "Soul AI Lab (Apache 2.0 开源)",
+      "size_gb": 6.5,
+      "vram_fit": "8–12GB VRAM；Colab L4 24GB 轻松跑（配合 Demucs 拆轨 + 混回原伴奏）",
+      "status": "recommended",
+      "badge": "🎤 100% 保原伴奏 · 逐字改词神器",
+      "download_url": "https://huggingface.co/Soul-AILab/SoulX-Singer",
+      "features": "42,000+ 小时中/英/粤语歌声数据训练的零样本歌声合成（SVS/SVC）引擎：先用 Demucs 分离原曲干声与伴奏，提取逐字 F0 音高曲线与时值后填入新歌词（并支持传入 5–10 秒任意角色参考音色），输出全新干声再叠回 100% 原版伴奏。",
+      "pros": [
+        "100% 零损耗保留原曲原版伴奏，一听前奏就是原汁原味",
+        "对原曲逐字音高（F0）与节奏时值对齐极严格，中文/粤语咬字清晰自然",
+        "支持 5–10 秒零样本换音色，可直接用 FrameForge 角色定音（cast/<id>_voice.wav）让角色本人来唱"
+      ],
+      "cons": [
+        "新歌词每句字数需尽量贴近原歌词（一字对一音效果最稳）；纯改曲风翻唱不如 ACE-Music-V1-Flash 自由"
+      ],
+      "best_for": "B站恶搞/鬼畜/二创 MV（保留原曲原伴奏、严格按原旋律改词或换指定角色音色）"
     }
   ]
 }

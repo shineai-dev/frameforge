@@ -79,9 +79,10 @@ flash_segs = [
 vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
 vr_provider = vr_cfg.get("provider", "colab_acestep_cover")
 only_cover = bool(cfg.get("only_cover"))
+_CLOUD_COVER_PROVIDERS = ("colab_acestep_cover", "colab_acemusic_flash_cover", "colab_soulx_singer_cover")
 needs_cover = (
     bool(vr_cfg.get("enabled"))
-    and vr_provider in ("colab_acestep_cover", "colab_acemusic_flash_cover")
+    and vr_provider in _CLOUD_COVER_PROVIDERS
     and (only_cover or cfg.get("force") or not (WORK / "audio" / "cover_song.wav").is_file())
 )
 
@@ -228,7 +229,95 @@ try:
         save()
         t_vr = time.time()
 
-        if vr_provider == "colab_acemusic_flash_cover":
+        if vr_provider == "colab_soulx_singer_cover":
+            # 1) Separate original song into clean dry vocals + 100% lossless original instrumental via Demucs
+            if shutil.which("demucs") is None:
+                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "demucs"], check=True)
+            orig_sep = AUDIO_OUT / "soulx_demucs"
+            subprocess.run(
+                [sys.executable, "-m", "demucs", "--two-stems=vocals", "-o", str(orig_sep), str(src_song)],
+                check=True, capture_output=True,
+            )
+            orig_vocals = next(iter(orig_sep.rglob("vocals.wav")), None)
+            orig_inst = next(iter(orig_sep.rglob("no_vocals.wav")), None)
+            if not orig_vocals or not orig_inst:
+                raise RuntimeError("SoulX-Singer Demucs stem separation failed to produce vocals.wav / no_vocals.wav")
+
+            # 2) Ensure Soul-AILab/SoulX-Singer repo & HuggingFace weights are present
+            sx_repo = Path("/content/SoulX-Singer")
+            if not (sx_repo / "cli" / "inference.py").is_file():
+                subprocess.run(
+                    ["git", "clone", "--depth", "1", "https://github.com/Soul-AILab/SoulX-Singer.git", str(sx_repo)],
+                    check=True,
+                )
+            sx_ckpt = sx_repo / "pretrained_models" / "SoulX-Singer"
+            sx_prep = sx_repo / "pretrained_models" / "SoulX-Singer-Preprocess"
+            if not (sx_ckpt / "model.pt").is_file() or not sx_prep.is_dir():
+                from huggingface_hub import snapshot_download
+                snapshot_download("Soul-AILab/SoulX-Singer", local_dir=str(sx_ckpt))
+                snapshot_download("Soul-AILab/SoulX-Singer-Preprocess", local_dir=str(sx_prep))
+
+            # 3) Run SoulX-Singer lyric-change synthesis (keep original F0/rhythm, replace lyrics & optional voice timbre)
+            sx_work = AUDIO_OUT / "soulx_work"
+            sx_work.mkdir(parents=True, exist_ok=True)
+            voice_ref = AUDIO_OUT / "voice_ref.wav"
+            prompt_audio = voice_ref if voice_ref.is_file() else orig_vocals
+            (sx_work / "new_lyrics.txt").write_text(lyrics_txt, encoding="utf-8")
+            sx_script = sx_work / "run_soulx.py"
+            sx_script.write_text(
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "sys.path.insert(0, '/content/SoulX-Singer')\n"
+                "import torch\n"
+                "from cli.inference import build_model, process\n"
+                "from soulxsinger.utils.file_utils import load_config\n"
+                "from preprocess.pipeline import PreprocessPipeline\n"
+                "sx_work = Path(sys.argv[1])\n"
+                "orig_voc = sys.argv[2]\n"
+                "prompt_aud = sys.argv[3]\n"
+                "new_lyr = (sx_work / 'new_lyrics.txt').read_text(encoding='utf-8').strip()\n"
+                "device = 'cuda' if torch.cuda.is_available() else 'cpu'\n"
+                "prep = PreprocessPipeline(device=device, language='Mandarin', save_dir=str(sx_work / 'prep'), vocal_sep=False)\n"
+                "prep.run(audio_path=orig_voc, vocal_sep=False, max_merge_duration=60000, top_db=-40)\n"
+                "target_meta = next(iter((sx_work / 'prep').rglob('metadata.json')))\n"
+                "meta_obj = json.loads(target_meta.read_text(encoding='utf-8'))\n"
+                "clean_chars = [c for c in new_lyr if c.strip() and c not in '[]()（）【】，。！？,.!?;；\\n\\r']\n"
+                "if isinstance(meta_obj, list) and clean_chars:\n"
+                "    ci = 0\n"
+                "    for seg in meta_obj:\n"
+                "        if isinstance(seg, dict) and 'text' in seg:\n"
+                "            seg_len = max(1, len([ch for ch in str(seg.get('text','')) if ch.strip()]))\n"
+                "            seg['text'] = ''.join(clean_chars[ci:ci+seg_len]) or seg['text']\n"
+                "            ci += seg_len\n"
+                "    target_meta.write_text(json.dumps(meta_obj, ensure_ascii=False, indent=2), encoding='utf-8')\n"
+                "prompt_meta = target_meta\n"
+                "if Path(prompt_aud).resolve() != Path(orig_voc).resolve():\n"
+                "    prep_p = PreprocessPipeline(device=device, language='Mandarin', save_dir=str(sx_work / 'prep_prompt'), vocal_sep=False)\n"
+                "    prep_p.run(audio_path=prompt_aud, vocal_sep=False, max_merge_duration=60000, top_db=-40)\n"
+                "    prompt_meta = next(iter((sx_work / 'prep_prompt').rglob('metadata.json')))\n"
+                "cfg_sx = load_config('/content/SoulX-Singer/pretrained_models/SoulX-Singer/config.yaml')\n"
+                "mdl = build_model(cfg_sx, '/content/SoulX-Singer/pretrained_models/SoulX-Singer/model.pt', device=device)\n"
+                "out_dir = sx_work / 'out'\n"
+                "out_dir.mkdir(parents=True, exist_ok=True)\n"
+                "process(model=mdl, prompt_audio=prompt_aud, prompt_meta=str(prompt_meta), target_meta=str(target_meta), output_dir=out_dir, device=device)\n",
+                encoding="utf-8",
+            )
+            subprocess.run([sys.executable, str(sx_script), str(sx_work), str(orig_vocals), str(prompt_audio)], check=True)
+            synth_voc = next(iter((sx_work / "out").rglob("*.wav")), None)
+            if not synth_voc:
+                raise RuntimeError("SoulX-Singer inference finished without producing a .wav vocal track")
+            shutil.copy2(str(synth_voc), str(cover_vocals))
+            # 4) Mix new dry vocals cleanly back onto 100% lossless original instrumental
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", str(orig_inst), "-i", str(cover_vocals),
+                    "-filter_complex", "[0:a]volume=0.95[inst];[1:a]volume=1.05[voc];[inst][voc]amix=inputs=2:duration=longest:dropout_transition=2[out]",
+                    "-map", "[out]", "-ar", "48000", "-ac", "2", str(cover_dst),
+                ],
+                check=True, capture_output=True,
+            )
+            vocals_ok = True
+        elif vr_provider == "colab_acemusic_flash_cover":
             am_cli = _ensure_acemusic_cli(need_sheetsage2=True)
             lyr_file = AUDIO_OUT / "cover_lyrics.txt"
             lyr_file.write_text(lyrics_txt, encoding="utf-8")
@@ -272,21 +361,22 @@ try:
                 pipe(**pipe_kwargs)
 
         # Extract clean vocals stem from the new cover song on L4 GPU (~3-5s) for H3 lip-sync!
-        vocals_ok = False
-        try:
-            if shutil.which("demucs") is None:
-                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "demucs"], check=True)
-            sep_out = AUDIO_OUT / "demucs_out"
-            subprocess.run(
-                [sys.executable, "-m", "demucs", "--two-stems=vocals", "-o", str(sep_out), str(cover_dst)],
-                check=True, capture_output=True,
-            )
-            found_v = list(sep_out.rglob("vocals.wav"))
-            if found_v:
-                shutil.copy2(str(found_v[0]), str(cover_vocals))
-                vocals_ok = True
-        except Exception as derr:
-            print(f"[vocal_remix] cloud demucs stem extraction skipped: {derr}")
+        if vr_provider != "colab_soulx_singer_cover":
+            vocals_ok = False
+            try:
+                if shutil.which("demucs") is None:
+                    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "demucs"], check=True)
+                sep_out = AUDIO_OUT / "demucs_out"
+                subprocess.run(
+                    [sys.executable, "-m", "demucs", "--two-stems=vocals", "-o", str(sep_out), str(cover_dst)],
+                    check=True, capture_output=True,
+                )
+                found_v = list(sep_out.rglob("vocals.wav"))
+                if found_v:
+                    shutil.copy2(str(found_v[0]), str(cover_vocals))
+                    vocals_ok = True
+            except Exception as derr:
+                print(f"[vocal_remix] cloud demucs stem extraction skipped: {derr}")
 
         state["vocal_remix"] = {
             "status": "done",
@@ -895,7 +985,7 @@ try:
         _vr = (sb.get("audio") or {}).get("vocal_remix") or {}
         needs_cover = (
             bool(_vr.get("enabled"))
-            and _vr.get("provider", "colab_acestep_cover") in ("colab_acestep_cover", "colab_acemusic_flash_cover")
+            and _vr.get("provider", "colab_acestep_cover") in ("colab_acestep_cover", "colab_acemusic_flash_cover", "colab_soulx_singer_cover")
             and (bool(cfg.get("only_cover")) or bool(cfg.get("force")) or not (WORK / "audio" / "cover_song.wav").is_file())
         )
         if (needs_bgm or needs_cover) and (WORK / "run_bgm.py").is_file():
@@ -1427,7 +1517,7 @@ def upload_job(
 
     if not config_only:
         vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
-        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_acestep_cover") in ("colab_acestep_cover", "colab_acemusic_flash_cover"):
+        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_acestep_cover") in ("colab_acestep_cover", "colab_acemusic_flash_cover", "colab_soulx_singer_cover"):
             raw_src = str(vr_cfg.get("source_song_path") or (sb.get("audio") or {}).get("source_audio_path") or "").strip()
             if raw_src:
                 sp = Path(raw_src) if Path(raw_src).is_absolute() else (work_dir / raw_src)
@@ -1442,6 +1532,20 @@ def upload_job(
                         proxy_upload_bytes(base, token, srp, tmp_wav.read_bytes())
                         tmp_wav.unlink(missing_ok=True)
                     uploaded.append(srp)
+            vref_rel = str(vr_cfg.get("voice_ref_path") or "").strip()
+            if vref_rel:
+                vp = Path(vref_rel) if Path(vref_rel).is_absolute() else (work_dir / vref_rel)
+                if vp.is_file():
+                    vrp = "content/ff_work/audio/voice_ref.wav"
+                    if vp.suffix.lower() == ".wav":
+                        proxy_upload_bytes(base, token, vrp, vp.read_bytes())
+                    else:
+                        tmp_vr = work_dir / "audio" / "_upload_voice_ref.wav"
+                        tmp_vr.parent.mkdir(parents=True, exist_ok=True)
+                        subprocess.run(["ffmpeg", "-y", "-i", str(vp), "-ar", "24000", "-ac", "1", str(tmp_vr)], check=True, capture_output=True)
+                        proxy_upload_bytes(base, token, vrp, tmp_vr.read_bytes())
+                        tmp_vr.unlink(missing_ok=True)
+                    uploaded.append(vrp)
         for seg in sb.get("bgm_segments", []):
             sid = seg["id"]
             if seg.get("provider") in ("colab_acestep", "colab_acemusic_flash") and sid not in only_b_set and not force:

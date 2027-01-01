@@ -684,8 +684,9 @@ export default function BlueprintEditor({
                             onChange={(e) => setVr({ provider: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
                           >
-                            <option value="colab_acestep_cover">☁️ 云端 L4 ACE-Step 1.5 Cover/Repaint（开源免费 · ~20 秒 · 旋律保留稳）</option>
+                            <option value="colab_soulx_singer_cover">🎤 云端 L4 SoulX-Singer 纯干声改词换声（100% 保原版伴奏 · 逐字音高对齐）</option>
                             <option value="colab_acemusic_flash_cover">🆕 云端 L4 ACE-Music-V1-Flash Cover（新一代 48kHz · SheetSage2 扒谱翻唱）</option>
+                            <option value="colab_acestep_cover">☁️ 云端 L4 ACE-Step 1.5 Cover/Repaint（开源免费 · ~20 秒 · 旋律保留稳）</option>
                             <option value="local_file">📁 直接使用外部翻唱音频（Suno / SynthV 成品）</option>
                           </select>
                         </div>

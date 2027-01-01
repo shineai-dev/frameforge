@@ -2269,8 +2269,9 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
                         currentPrompt: sb.audio?.vocal_remix?.lyrics || '',
                         currentProvider: sb.audio?.vocal_remix?.provider || 'colab_acestep_cover',
                         providerOptions: {
-                          colab_acestep_cover: '云端 L4 ACE-Step 1.5 改词重唱',
+                          colab_soulx_singer_cover: '云端 L4 SoulX-Singer 纯干声改词换声（100% 保原伴奏）',
                           colab_acemusic_flash_cover: '云端 L4 ACE-Music-V1-Flash 翻唱',
+                          colab_acestep_cover: '云端 L4 ACE-Step 1.5 改词重唱',
                           local_file: '外部翻唱音频',
                         },
                       })}
