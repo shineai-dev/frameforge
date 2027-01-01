@@ -2025,7 +2025,6 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
           {/* TAB 3: LIVE PROGRESS */}
           {activeTab === 'progress' && (
             <div className="space-y-6">
-              <GpuTelemetryChart telemetry={detail.gpu_telemetry} />
               {/* Pre-flight Render Plan & Estimated CU Card */}
               {(() => {
                 const pendingCnt = Math.max(0, shots.length - doneCnt);
@@ -2453,10 +2452,11 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
       )}
       </div>
 
-      {/* RIGHT SIDEBAR: Top Director Console + Revision Rounds + Cloud Hot-Review Sliding Countdown */}
+      {/* RIGHT SIDEBAR: Top Director Console + GPU Monitor + Revision Rounds */}
       <RevisionSidebar
         revisions={revisions}
         reviewSession={reviewSession}
+        gpuTelemetry={detail.gpu_telemetry}
         renderedShotCount={renderedShotCount}
         blueprintDirty={blueprintDirty}
         blueprintSaving={blueprintSaving}

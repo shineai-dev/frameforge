@@ -381,8 +381,8 @@ class TaskDoorbell:
                             continue
                         out.append(ev)
                 else:
-                    # director wakes on worker submission OR user review actions (bidirectional!)
-                    if ev_status in ("in_review", "approved", "failed") or ev_type.startswith("review_"):
+                    # director wakes on worker submission OR user review actions (exclude self-emitted review_ended)
+                    if ev_status in ("in_review", "approved", "failed") or (ev_type.startswith("review_") and ev_type != "review_ended"):
                         out.append(ev)
             return out
 
@@ -455,7 +455,7 @@ class TaskDoorbell:
                 if work_id and info.get("work_id") and info.get("work_id") != work_id:
                     continue
                 c_seq = int((cursors.get(lid) or {}).get("cursor_seq") or 0)
-                unread = sum(1 for e in events if int(e["seq"]) > c_seq and (not info.get("work_id") or e.get("work_id") == info.get("work_id")) and (str(e.get("event", "")).startswith("review_") or e.get("status") in ("in_review", "approved", "failed")))
+                unread = sum(1 for e in events if int(e["seq"]) > c_seq and (not info.get("work_id") or e.get("work_id") == info.get("work_id")) and ((str(e.get("event", "")).startswith("review_") and e.get("event") != "review_ended") or e.get("status") in ("in_review", "approved", "failed")))
                 directors.append({
                     "listener_id": lid,
                     "work_id": info.get("work_id", ""),
@@ -473,7 +473,7 @@ class TaskDoorbell:
                 if work_id and wid and wid != work_id:
                     continue
                 c_seq = int(c.get("cursor_seq") or 0)
-                unread = sum(1 for e in events if int(e["seq"]) > c_seq and (not wid or e.get("work_id") == wid) and (str(e.get("event", "")).startswith("review_") or e.get("status") in ("in_review", "approved", "failed")))
+                unread = sum(1 for e in events if int(e["seq"]) > c_seq and (not wid or e.get("work_id") == wid) and ((str(e.get("event", "")).startswith("review_") and e.get("event") != "review_ended") or e.get("status") in ("in_review", "approved", "failed")))
                 directors.append({
                     "listener_id": lid,
                     "work_id": wid,

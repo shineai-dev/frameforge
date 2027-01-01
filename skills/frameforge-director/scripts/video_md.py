@@ -208,8 +208,20 @@ def lint_storyboard(data: dict[str, Any]) -> list[str]:
     warnings: list[str] = []
     if not isinstance(data, dict):
         return warnings
-    for s in data.get("shots", []) or []:
+    shots_list = data.get("shots", []) or []
+    for idx_s, s in enumerate(shots_list):
         sid = s.get("id", "shot")
+        if idx_s > 0:
+            prev_s = shots_list[idx_s - 1]
+            same_scene = bool(s.get("scene_ref")) and s.get("scene_ref") == prev_s.get("scene_ref")
+            cont_hint = (
+                prev_s.get("transition_out") == "continue"
+                or any(k in str(s.get("continuity") or "") for k in ("延续上一镜", "紧接上一镜", "无缝接续", "continuing from", "continues from"))
+            )
+            if same_scene and cont_hint and (s.get("keyframe_start_mode") or "ai_generate") == "ai_generate":
+                warnings.append(
+                    f"{sid}: 与上一镜 {prev_s.get('id', 'prev')} 处于同一场景（{s.get('scene_ref')}）且动作连续，建议将 keyframe_start_mode 改为 'prev_tail'（接上一镜尾帧）而非重新生成首帧，以避免画面跳切与服装/光影漂移"
+                )
         dur = float(s.get("target_duration_sec") or s.get("duration_sec") or 0)
         dlg = (s.get("dialogue") or "").strip()
         if dlg and dur > 0:

@@ -2063,7 +2063,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                 rev["current_round"] = next_num
                 _current_round_obj(rev)
                 _save_revisions(wdir, rev)
+                try:
+                    cur_seq = int(DOORBELL.status().get("seq") or 0)
+                    DOORBELL.ack_cursor(f"director:{wid}", cur_seq, role="director", work_id=wid)
+                except Exception:
+                    pass
                 BUS.publish("revisions_updated", {"work_id": wid, "completed_round": cur_r["round"]})
+                BUS.publish("workers_updated", {"work_id": wid})
                 self._send_json({"ok": True, "revisions": rev, "review_session": _compute_review_state(wdir)})
                 return
 
@@ -2079,10 +2085,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 st["review_session"] = rs
                 _write_json(wdir / "state.json", st)
                 rs_out = _compute_review_state(wdir)
-                seq = ring_review_event(wid, "ended", {"review_session": rs_out})
-                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out, "doorbell_seq": seq})
-                BUS.publish("workers_updated", {"work_id": wid, "doorbell_seq": seq})
-                self._send_json({"ok": True, "review_session": rs_out, "doorbell_seq": seq})
+                try:
+                    cur_seq = int(DOORBELL.status().get("seq") or 0)
+                    DOORBELL.ack_cursor(f"director:{wid}", cur_seq, role="director", work_id=wid)
+                except Exception:
+                    cur_seq = 0
+                BUS.publish("review_updated", {"work_id": wid, "review_session": rs_out, "doorbell_seq": cur_seq})
+                BUS.publish("workers_updated", {"work_id": wid, "doorbell_seq": cur_seq})
+                self._send_json({"ok": True, "review_session": rs_out, "doorbell_seq": cur_seq})
                 return
 
             m_fb = re.match(r"^/api/works/([^/]+)/feedback$", path)

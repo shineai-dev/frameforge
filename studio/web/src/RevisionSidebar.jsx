@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import GpuTelemetryChart from './GpuTelemetryChart';
 
 const TARGET_TYPE_BADGES = {
   script: '整片剧本',
@@ -32,6 +33,7 @@ function formatClock(sec) {
 export default function RevisionSidebar({
   revisions,
   reviewSession,
+  gpuTelemetry,
   renderedShotCount,
   blueprintDirty,
   blueprintSaving,
@@ -179,6 +181,9 @@ export default function RevisionSidebar({
           </button>
         </div>
       </div>
+
+      {/* GPU & VRAM TELEMETRY CARD (Between Blueprint Console & Revision Panel) */}
+      <GpuTelemetryChart telemetry={gpuTelemetry} compact />
 
       {/* MAIN REVISION PANEL CARD */}
       <div className="rounded-2xl bg-[#131722] border border-slate-800 p-4 space-y-4">
