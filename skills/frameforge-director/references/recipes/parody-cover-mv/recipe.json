@@ -2,7 +2,7 @@
   "name": "parody-cover-mv",
   "title": "🎤 自制 MV / 原曲改词翻唱 MV 方案",
   "category": "音乐MV",
-  "description": "完整自制 MV 成熟方案：支持直接用原曲生成卡点对口型画面，或开启「原曲改词翻唱」保留曲子旋律、用 ACE-Step 1.5 替换歌词与人声，在热机阶段先试听确认翻唱后再锁音对口型生成 1080p MV。",
+  "description": "完整自制 MV 成熟方案：支持直接用原曲生成卡点对口型画面，或开启「原曲改词翻唱」保留曲子旋律——默认用 SoulX-Singer（100% 保留原版无损伴奏 + 逐字音高对齐），也可选 ACE-Music-V1-Flash（48kHz 整曲重编翻唱），在热机阶段试听确认后再锁音对口型生成 1080p MV。",
   "defaults": {
     "resolution": { "width": 1920, "height": 1080, "fps": 24 },
     "audio": {
@@ -13,7 +13,7 @@
       "subtitle_align": "whisper",
       "vocal_remix": {
         "enabled": true,
-        "provider": "colab_acestep_cover",
+        "provider": "colab_soulx_singer_cover",
         "separator": "cloud_demucs",
         "source_song_path": "",
         "lyrics": "",
@@ -39,7 +39,7 @@
   },
   "pipeline_steps": [
     { "id": "separate", "label": "① 原曲词曲分离 & 扒词扒拍 (0 CU)", "desc": "分离原唱干声与伴奏，分析每句歌词字数与重拍点" },
-    { "id": "cover_gate", "label": "② 热机改词翻唱试听确认 (Gate 3.2)", "desc": "可选：ACE-Step 1.5 保留旋律唱新词，热机试听满意或局部 Repaint 后放行", "optional": true },
+    { "id": "cover_gate", "label": "② 热机改词翻唱试听确认 (Gate 3.2)", "desc": "可选：SoulX-Singer（100% 原伴奏）或 ACE-Music-V1-Flash（48kHz 整曲重编）唱新词，热机试听满意后放行", "optional": true },
     { "id": "beat_cut", "label": "③ 歌词句界 + 重拍吸附切镜", "desc": "按 4–9s 黄金时长切分分镜，绝不在歌词中间拦腰切断" },
     { "id": "lipsync_render", "label": "④ 锁音对口型生视频 & 1080p 云端增强", "desc": "主唱镜头用干声驱动 h3_digital_human_lipsync，自动 1080p 超分" },
     { "id": "final_mv", "label": "⑤ 全曲零漂移合片 & 歌词字幕", "desc": "setpts 精确贴拍 + 全曲无损音轨铺底 + Whisper 歌词轴" }
@@ -54,7 +54,7 @@
     },
     {
       "key": "enable_vocal_remix",
-      "label": "是否替换原唱歌词与人声（保留原曲旋律，ACE-Step 1.5 改词重唱）",
+      "label": "是否替换原唱歌词与人声（保留原曲旋律，默认 SoulX-Singer 100% 原伴奏改词）",
       "type": "checkbox",
       "default": true
     },

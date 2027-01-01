@@ -245,23 +245,23 @@
     {
       "id": "ace_step_15",
       "category": "music_models",
-      "filename": "ace-step/ACE-Step",
-      "name": "ACE-Step 1.5（开源改词翻唱与局部重绘基准）",
-      "provider": "ACE Studio / StepFun 开源",
+      "filename": "ACE-Music/Ace-Step1.5",
+      "name": "ACE-Step 1.5 Turbo（极速纯音乐 / 原创 BGM 引擎）",
+      "provider": "ACE-Music 官方 (GitHub / HuggingFace)",
       "size_gb": 8.0,
-      "vram_fit": "4–8GB VRAM 起步（Colab L4 ~20 秒出整首）",
+      "vram_fit": "6–12GB VRAM（T4/L4 约 7–10 秒出 48kHz 立体声；pre-Ampere GPU 自动切 FP32）",
       "status": "active",
-      "badge": "🎸 成熟 Cover/Repaint 基准",
-      "download_url": "https://github.com/ace-step/ACE-Step",
-      "features": "混合 LM + 2B DiT 开源音乐基座，原生支持 audio2audio 旋律保留强度调节（ref_audio_strength）与指定时间段 Repaint 局部改词重绘。",
+      "badge": "⚡ 极速 BGM · 7–10 秒出片",
+      "download_url": "https://github.com/ACE-Music/ACE-Step-1.5",
+      "features": "真实 ACE-Music/ACE-Step-1.5 架构（8 步 Turbo DiT + 48kHz 立体声 VAE），适合快速生成高质量纯器乐原创 BGM 与风格翻编。",
       "pros": [
-        "开箱即用原生 Cover 与 Repaint 局部重绘，可精细控制原曲旋律保留强度（0.3–0.9）",
-        "显存占用低、冷启动快，已通过大量实战验证"
+        "出片速度极快（Colab T4/L4 仅需 7–10 秒即可生成 48kHz 立体声），显存与 CU 成本极低",
+        "适合纯器乐 BGM 铺底与大跨度曲风重绘"
       ],
       "cons": [
-        "中文复杂快嘴歌词偶发吞字，整体唱功上限略逊于新一代 ACE-Music-V1-Flash"
+        "实测改词翻唱（task_type=cover）仅靠 5Hz 语义码软参考，容易重写原曲主旋律并漏唱约 40% 中文歌词，不推荐做精准改词翻唱（改词翻唱请选 SoulX-Singer 或 ACE-Music-V1-Flash）"
       ],
-      "best_for": "需要精细锁定原曲伴奏/局部 Repaint 改词或轻量快速生成 BGM"
+      "best_for": "Stage 1 极速低成本原创纯音乐 BGM 生成（改词翻唱已由 SoulX-Singer 与 ACE-Music-V1-Flash 接管）"
     },
     {
       "id": "soulx_singer",

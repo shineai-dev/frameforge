@@ -657,7 +657,7 @@ export default function BlueprintEditor({
                         checked={Boolean(vr.enabled)}
                         onChange={(e) => setVr({
                           enabled: e.target.checked,
-                          provider: vr.provider || 'colab_acestep_cover',
+                          provider: vr.provider || 'colab_soulx_singer_cover',
                           separator: vr.separator || 'cloud_demucs',
                           ref_audio_strength: vr.ref_audio_strength ?? 0.65,
                         })}
@@ -680,13 +680,12 @@ export default function BlueprintEditor({
                         <div>
                           <label className="block text-slate-400 mb-1">改词重唱引擎</label>
                           <select
-                            value={vr.provider || 'colab_acestep_cover'}
+                            value={vr.provider || 'colab_soulx_singer_cover'}
                             onChange={(e) => setVr({ provider: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
                           >
-                            <option value="colab_soulx_singer_cover">🎤 云端 L4 SoulX-Singer 纯干声改词换声（100% 保原版伴奏 · 逐字音高对齐）</option>
-                            <option value="colab_acemusic_flash_cover">🆕 云端 L4 ACE-Music-V1-Flash Cover（新一代 48kHz · SheetSage2 扒谱翻唱）</option>
-                            <option value="colab_acestep_cover">☁️ 云端 L4 ACE-Step 1.5 Cover/Repaint（开源免费 · ~20 秒 · 旋律保留稳）</option>
+                            <option value="colab_soulx_singer_cover">🎤 云端 L4 SoulX-Singer 纯干声改词换声（100% 保原版伴奏 · 逐字音高对齐 · 推荐）</option>
+                            <option value="colab_acemusic_flash_cover">🆕 云端 L4 ACE-Music-V1-Flash Cover（新一代 48kHz · SheetSage2 扒谱整曲重编）</option>
                             <option value="local_file">📁 直接使用外部翻唱音频（Suno / SynthV 成品）</option>
                           </select>
                         </div>

@@ -660,6 +660,17 @@ class TestM4Regression(unittest.TestCase):
         ast.parse(opr.REMOTE_BGM_RUNNER_TEMPLATE)
         ast.parse(opr.REMOTE_RUNNER_TEMPLATE)
 
+        # 1b. Hardened Colab audio pipeline guards (real ACE-Step 1.5, SoulX-Singer CLI, Flash VRAM stop, MPLBACKEND=Agg)
+        bgm_tpl = opr.REMOTE_BGM_RUNNER_TEMPLATE
+        self.assertIn("ACE-Music/ACE-Step-1.5.git", bgm_tpl)
+        self.assertNotIn("ace-step/ACE-Step.git", bgm_tpl)
+        self.assertIn('env["MPLBACKEND"] = "Agg"', bgm_tpl)
+        self.assertIn("_stop_acemusic_server", bgm_tpl)
+        self.assertIn("preprocess.pipeline", bgm_tpl)
+        self.assertIn("--midi_transcribe", bgm_tpl)
+        self.assertIn("cli.inference", bgm_tpl)
+        self.assertIn("pypinyin", bgm_tpl)
+
         # 2. motion_extend with lock_first_frame=True must mount MiniMaxH3AddGuide(frame_idx=0)
         tpl_src = opr.REMOTE_RUNNER_TEMPLATE
         wf_ref_tpl = json.loads((SKILL_DIR / "references" / "h3_ref2va.json").read_text(encoding="utf-8"))
