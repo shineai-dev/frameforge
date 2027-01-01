@@ -2268,7 +2268,11 @@ function WorkDetailView({ detail, recipes, styleTemplates, workers = [], activeT
                         targetLabel: '原曲改词翻唱 · 改词 / 局部 Repaint',
                         currentPrompt: sb.audio?.vocal_remix?.lyrics || '',
                         currentProvider: sb.audio?.vocal_remix?.provider || 'colab_acestep_cover',
-                        providerOptions: { colab_acestep_cover: '云端 L4 ACE-Step 1.5 改词重唱', local_file: '外部翻唱音频' },
+                        providerOptions: {
+                          colab_acestep_cover: '云端 L4 ACE-Step 1.5 改词重唱',
+                          colab_acemusic_flash_cover: '云端 L4 ACE-Music-V1-Flash 翻唱',
+                          local_file: '外部翻唱音频',
+                        },
                       })}
                       className="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 cursor-pointer"
                     >

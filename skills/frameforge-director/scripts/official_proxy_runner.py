@@ -37,7 +37,7 @@ REMOTE_BGM_RUNNER_TEMPLATE = r'''
 Designed to run on L4 in parallel while Step B1 downloads the 37 GB MiniMax-H3 models,
 then exit cleanly so Linux/CUDA reclaims 100% VRAM before ComfyUI loads MiniMax-H3.
 """
-import json, random, subprocess, sys, time
+import json, os, random, shutil, subprocess, sys, time
 from pathlib import Path
 
 WORK = Path("/content/ff_work")
@@ -71,32 +71,62 @@ acestep_segs = [
     if seg.get("provider") == "colab_acestep"
     and (not only_bgm or seg["id"] in only_bgm)
 ]
+flash_segs = [
+    seg for seg in sb.get("bgm_segments", [])
+    if seg.get("provider") == "colab_acemusic_flash"
+    and (not only_bgm or seg["id"] in only_bgm)
+]
 vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
+vr_provider = vr_cfg.get("provider", "colab_acestep_cover")
 only_cover = bool(cfg.get("only_cover"))
 needs_cover = (
     bool(vr_cfg.get("enabled"))
-    and vr_cfg.get("provider", "colab_acestep_cover") == "colab_acestep_cover"
+    and vr_provider in ("colab_acestep_cover", "colab_acemusic_flash_cover")
     and (only_cover or cfg.get("force") or not (WORK / "audio" / "cover_song.wav").is_file())
 )
 
-if not acestep_segs and not needs_cover:
+if not acestep_segs and not flash_segs and not needs_cover:
     if phase_mode == "bgm":
         state["phase"] = "bgm_done"
         state["done"] = True
         save()
     sys.exit(0)
 
-try:
-    try:
-        from acestep.pipeline_ace_step import ACEStepPipeline
-    except ImportError:
+def _ensure_acemusic_cli(need_sheetsage2: bool = False) -> str:
+    env_path = os.environ.get("PATH", "")
+    local_bin = str(Path.home() / ".local" / "bin")
+    cargo_bin = str(Path.home() / ".cargo" / "bin")
+    for extra_b in (local_bin, cargo_bin):
+        if extra_b not in env_path:
+            os.environ["PATH"] = f"{extra_b}:{os.environ.get('PATH', '')}"
+    cli = shutil.which("acemusic")
+    if not cli:
         subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-q", "git+https://github.com/ace-step/ACE-Step.git"],
+            ["bash", "-lc", "curl -fsSL https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/install.sh | sh"],
             check=True,
         )
-        from acestep.pipeline_ace_step import ACEStepPipeline
+        cli = shutil.which("acemusic") or str(Path.home() / ".local" / "bin" / "acemusic")
+    if need_sheetsage2:
+        marker = WORK / ".sheetsage2_ready"
+        if not marker.is_file():
+            subprocess.run([cli, "download", "--sheetsage2"], check=True)
+            subprocess.run([cli, "setup", "--sheetsage2"], check=True)
+            marker.write_text("ok", encoding="utf-8")
+    return cli
 
-    pipe = ACEStepPipeline(checkpoint_dir="/content/acestep_ckpt", dtype="bfloat16", cpu_offload=False)
+try:
+    pipe = None
+    if acestep_segs or (needs_cover and vr_provider == "colab_acestep_cover"):
+        try:
+            from acestep.pipeline_ace_step import ACEStepPipeline
+        except ImportError:
+            subprocess.run(
+                [sys.executable, "-m", "pip", "install", "-q", "git+https://github.com/ace-step/ACE-Step.git"],
+                check=True,
+            )
+            from acestep.pipeline_ace_step import ACEStepPipeline
+        pipe = ACEStepPipeline(checkpoint_dir="/content/acestep_ckpt", dtype="bfloat16", cpu_offload=False)
+
     for seg in acestep_segs:
         sid = seg["id"]
         dst = BGM_OUT / f"{sid}.wav"
@@ -133,7 +163,42 @@ try:
         }
         save()
 
-    # ---------- Parody / Cover Vocal Remix (ACE-Step 1.5 Cover/Repaint + Cloud L4 Demucs) ----------
+    # ---------- ACE-Music-V1-Flash BGM Segments (48kHz Stereo, Qwen3.5-2B Looped Transformer + DiT) ----------
+    if flash_segs:
+        am_cli = _ensure_acemusic_cli(need_sheetsage2=False)
+        for seg in flash_segs:
+            sid = seg["id"]
+            dst = BGM_OUT / f"{sid}.wav"
+            if dst.is_file() and sid not in only_bgm and not cfg.get("force"):
+                state["bgm"][sid] = {"status": "reused", "remote_file": f"content/ff_work/bgm/{sid}.wav"}
+                save()
+                continue
+            covered_dur = sum(shot_dur_map.get(sh, 6.0) for sh in seg.get("shots", []))
+            target_dur = max(12.0, min(180.0, covered_dur + 4.0))
+            moods = ", ".join(seg.get("mood") or [])
+            desc = (seg.get("description") or "").strip()
+            prompt = f"instrumental background music, no vocals, {moods}, {desc}".strip(", ")
+            seed = int(override_seed) if override_seed is not None else random.randint(0, 2**31 - 1)
+            state["bgm"][sid] = {"status": "running", "engine": "ace_music_v1_flash", "seed": seed, "duration_sec": round(target_dur, 1)}
+            save()
+            t0 = time.time()
+            tmp_flac = BGM_OUT / f"{sid}_flash.flac"
+            subprocess.run(
+                [am_cli, "run", prompt, "--duration", str(int(round(target_dur))), "--seed", str(seed), "-o", str(tmp_flac)],
+                check=True,
+            )
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_flac), "-ar", "48000", "-ac", "2", str(dst)], check=True, capture_output=True)
+            state["bgm"][sid] = {
+                "status": "done",
+                "engine": "ace_music_v1_flash",
+                "seed": seed,
+                "duration_sec": round(target_dur, 1),
+                "elapsed_sec": round(time.time() - t0, 1),
+                "remote_file": f"content/ff_work/bgm/{sid}.wav",
+            }
+            save()
+
+    # ---------- Parody / Cover Vocal Remix (ACE-Step 1.5 OR ACE-Music-V1-Flash + Cloud L4 Demucs) ----------
     if needs_cover:
         AUDIO_OUT = WORK / "audio"
         AUDIO_OUT.mkdir(parents=True, exist_ok=True)
@@ -159,34 +224,52 @@ try:
         r_end = vr_cfg.get("repaint_end")
 
         state["phase"] = "vocal_remix"
-        state["vocal_remix"] = {"status": "running", "seed": c_seed, "duration_sec": round(song_dur, 1)}
+        state["vocal_remix"] = {"status": "running", "engine": vr_provider, "seed": c_seed, "duration_sec": round(song_dur, 1)}
         save()
         t_vr = time.time()
 
-        pipe_kwargs = {
-            "audio_duration": song_dur,
-            "prompt": style_p,
-            "lyrics": lyrics_txt,
-            "infer_step": 27,
-            "guidance_scale": 12.0,
-            "manual_seeds": [c_seed],
-            "audio2audio_enable": True,
-            "ref_audio_input": str(src_song),
-            "ref_audio_strength": ref_strength,
-            "save_path": str(cover_dst),
-        }
-        if r_start is not None and r_end is not None and float(r_end) > float(r_start):
-            pipe_kwargs["task"] = "repaint"
-            pipe_kwargs["repaint_start"] = float(r_start)
-            pipe_kwargs["repaint_end"] = float(r_end)
-            pipe_kwargs["src_audio_path"] = str(src_song)
-        try:
-            pipe(**pipe_kwargs)
-        except TypeError:
-            # Graceful fallback for ACE-Step pipeline signature variants
-            for _drop in ("task", "repaint_start", "repaint_end", "src_audio_path"):
-                pipe_kwargs.pop(_drop, None)
-            pipe(**pipe_kwargs)
+        if vr_provider == "colab_acemusic_flash_cover":
+            am_cli = _ensure_acemusic_cli(need_sheetsage2=True)
+            lyr_file = AUDIO_OUT / "cover_lyrics.txt"
+            lyr_file.write_text(lyrics_txt, encoding="utf-8")
+            tmp_cov = AUDIO_OUT / "cover_song_flash.flac"
+            subprocess.run(
+                [
+                    am_cli, "run", style_p,
+                    "--cover", str(src_song),
+                    "--lyrics-file", str(lyr_file),
+                    "--duration", str(int(round(song_dur))),
+                    "--seed", str(c_seed),
+                    "-o", str(tmp_cov),
+                ],
+                check=True,
+            )
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_cov), "-ar", "48000", "-ac", "2", str(cover_dst)], check=True, capture_output=True)
+        else:
+            pipe_kwargs = {
+                "audio_duration": song_dur,
+                "prompt": style_p,
+                "lyrics": lyrics_txt,
+                "infer_step": 27,
+                "guidance_scale": 12.0,
+                "manual_seeds": [c_seed],
+                "audio2audio_enable": True,
+                "ref_audio_input": str(src_song),
+                "ref_audio_strength": ref_strength,
+                "save_path": str(cover_dst),
+            }
+            if r_start is not None and r_end is not None and float(r_end) > float(r_start):
+                pipe_kwargs["task"] = "repaint"
+                pipe_kwargs["repaint_start"] = float(r_start)
+                pipe_kwargs["repaint_end"] = float(r_end)
+                pipe_kwargs["src_audio_path"] = str(src_song)
+            try:
+                pipe(**pipe_kwargs)
+            except TypeError:
+                # Graceful fallback for ACE-Step pipeline signature variants
+                for _drop in ("task", "repaint_start", "repaint_end", "src_audio_path"):
+                    pipe_kwargs.pop(_drop, None)
+                pipe(**pipe_kwargs)
 
         # Extract clean vocals stem from the new cover song on L4 GPU (~3-5s) for H3 lip-sync!
         vocals_ok = False
@@ -805,14 +888,14 @@ try:
     if phase_mode in ("all", "bgm", "audio"):
         needs_bgm = [
             seg for seg in sb.get("bgm_segments", [])
-            if seg.get("provider") == "colab_acestep"
+            if seg.get("provider") in ("colab_acestep", "colab_acemusic_flash")
             and (not only_bgm or seg["id"] in only_bgm)
             and (not (WORK / "bgm" / f"{seg['id']}.wav").is_file() or seg["id"] in only_bgm)
         ]
         _vr = (sb.get("audio") or {}).get("vocal_remix") or {}
         needs_cover = (
             bool(_vr.get("enabled"))
-            and _vr.get("provider", "colab_acestep_cover") == "colab_acestep_cover"
+            and _vr.get("provider", "colab_acestep_cover") in ("colab_acestep_cover", "colab_acemusic_flash_cover")
             and (bool(cfg.get("only_cover")) or bool(cfg.get("force")) or not (WORK / "audio" / "cover_song.wav").is_file())
         )
         if (needs_bgm or needs_cover) and (WORK / "run_bgm.py").is_file():
@@ -1344,7 +1427,7 @@ def upload_job(
 
     if not config_only:
         vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
-        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_acestep_cover") == "colab_acestep_cover":
+        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_acestep_cover") in ("colab_acestep_cover", "colab_acemusic_flash_cover"):
             raw_src = str(vr_cfg.get("source_song_path") or (sb.get("audio") or {}).get("source_audio_path") or "").strip()
             if raw_src:
                 sp = Path(raw_src) if Path(raw_src).is_absolute() else (work_dir / raw_src)
@@ -1361,7 +1444,7 @@ def upload_job(
                     uploaded.append(srp)
         for seg in sb.get("bgm_segments", []):
             sid = seg["id"]
-            if seg.get("provider") == "colab_acestep" and sid not in only_b_set and not force:
+            if seg.get("provider") in ("colab_acestep", "colab_acemusic_flash") and sid not in only_b_set and not force:
                 bp = work_dir / "bgm" / f"{sid}.wav"
                 if bp.is_file():
                     brp = f"content/ff_work/bgm/{sid}.wav"

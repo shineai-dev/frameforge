@@ -1,10 +1,11 @@
 {
   "version": "1.0",
-  "updated_at": "2026-12-29",
+  "updated_at": "2027-01-01",
   "categories": [
     { "id": "diffusion_models", "label": "🎬 主扩散模型（UNet / Diffusion Models）" },
     { "id": "loras", "label": "⚡ 加速与专项 LoRA（支持任意 HF 直链）" },
-    { "id": "vae_and_encoders", "label": "🔧 VAE 与文本编码器（基础组件）" }
+    { "id": "vae_and_encoders", "label": "🔧 VAE 与文本编码器（基础组件）" },
+    { "id": "music_models", "label": "🎵 AI 音乐与改词翻唱模型（Stage 1 BGM / Cover）" }
   ],
   "models": [
     {
@@ -218,6 +219,49 @@
         "文件体积 14.6 GB，冷启动首次下载耗时约 1.5 分钟"
       ],
       "best_for": "所有 MiniMax-H3 工作流必备"
+    },
+    {
+      "id": "ace_music_v1_flash",
+      "category": "music_models",
+      "filename": "ACE-Music/ACE-Music-V1-Flash",
+      "name": "ACE-Music-V1-Flash（新一代开源音乐与翻唱引擎）",
+      "provider": "ACE-Music 官方 (HuggingFace / GitHub)",
+      "size_gb": 12.0,
+      "vram_fit": "BF16 11–12GB VRAM（INT4/GGUF 5.1–6.8GB）；Colab L4 24GB 轻松全精度流式跑",
+      "status": "recommended",
+      "badge": "🆕 新一代 48kHz · 音乐/翻唱双强",
+      "download_url": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash",
+      "features": "魔改 Qwen3.5-2B 循环 Transformer（Looped Transformer）+ DiT + 48kHz 立体声解码器，支持最长 10 分钟、30 语言原创歌曲/纯 BGM，搭配 SheetSage2 实现 --cover 扒谱改词翻唱。",
+      "pros": [
+        "音质、人声自然度与歌词遵循度明显强于 ACE-Step 1.5，评测逼近商业闭源模型",
+        "支持流式推理，生成速度快于实时播放；空歌词自动出高质量 48kHz 纯器乐 BGM",
+        "通过 acemusic --cover + --lyrics-file 支持保留原曲旋律和弦进行改词翻唱"
+      ],
+      "cons": [
+        "首次运行 Cover 需额外拉取 SheetSage2 扒谱组件；风格改编幅度比 1.5 audio2audio 更偏向重新编曲"
+      ],
+      "best_for": "Stage 1 高品质原创 BGM/歌曲、以及与 ACE-Step 1.5 进行改词翻唱 A/B 对比"
+    },
+    {
+      "id": "ace_step_15",
+      "category": "music_models",
+      "filename": "ace-step/ACE-Step",
+      "name": "ACE-Step 1.5（开源改词翻唱与局部重绘基准）",
+      "provider": "ACE Studio / StepFun 开源",
+      "size_gb": 8.0,
+      "vram_fit": "4–8GB VRAM 起步（Colab L4 ~20 秒出整首）",
+      "status": "active",
+      "badge": "🎸 成熟 Cover/Repaint 基准",
+      "download_url": "https://github.com/ace-step/ACE-Step",
+      "features": "混合 LM + 2B DiT 开源音乐基座，原生支持 audio2audio 旋律保留强度调节（ref_audio_strength）与指定时间段 Repaint 局部改词重绘。",
+      "pros": [
+        "开箱即用原生 Cover 与 Repaint 局部重绘，可精细控制原曲旋律保留强度（0.3–0.9）",
+        "显存占用低、冷启动快，已通过大量实战验证"
+      ],
+      "cons": [
+        "中文复杂快嘴歌词偶发吞字，整体唱功上限略逊于新一代 ACE-Music-V1-Flash"
+      ],
+      "best_for": "需要精细锁定原曲伴奏/局部 Repaint 改词或轻量快速生成 BGM"
     }
   ]
 }

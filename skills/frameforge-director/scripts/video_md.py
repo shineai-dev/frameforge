@@ -28,7 +28,7 @@ VALID_VIDEO_PROVIDERS = {
     "blender_3d",
 }
 VALID_H3_MODES = {"ref2va", "motion_extend", "video_drive", "fl2va"}
-VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "agent_audio", "local_file"}
+VALID_BGM_PROVIDERS = {"local_catalog", "colab_acestep", "colab_acemusic_flash", "agent_audio", "local_file"}
 VALID_TRANSITIONS = {"cut", "continue", "dissolve", "crossfade", "fade_black", "flash_white", "l_cut"}
 VALID_AUDIO_GUIDE_MODES = {"none", "slice_vocals", "slice_source_audio", "local_file"}
 VALID_AUDIO_GUIDE_INTENTS = {"none", "lip_sync", "beat_sync"}

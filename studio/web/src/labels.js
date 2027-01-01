@@ -84,7 +84,8 @@ export const VOICE_PROVIDER_LABELS = {
 
 export const BGM_PROVIDER_LABELS = {
   none: '无配乐（仅人声与音效）',
-  colab_acestep: '云端 AI 定制配乐（渲染阶段生成）',
+  colab_acemusic_flash: '云端 ACE-Music-V1-Flash 定制配乐（新一代 48kHz）',
+  colab_acestep: '云端 ACE-Step 1.5 定制配乐（经典稳定版）',
   local_catalog: '本地免版权曲库自动匹配',
   agent_audio: '借用当前 Agent 音频工具',
   local_file: '使用本地音频文件',
