@@ -51,18 +51,21 @@ Never cut an MV shot in the middle of a sung word or phrase. Before authoring `s
 
 ---
 
-## 4. Parody / Cover Vocal Remix MV (Keep Melody, Rewrite Lyrics via ACE-Step 1.5)
+## 4. Three MV Music Modes (`parody-cover-mv` Recipe)
 
-When the user wants to keep an original song's melody/arrangement while rewriting the lyrics (recipe `parody-cover-mv`):
+Every MV project falls into one of **3 modes** (`audio.vocal_remix.mv_music_mode`):
 
-1. **Step 1 — Separate & Rewrite Lyrics (0 CU, Local)**:
-   - Run `video_remake.py separate-audio --work works/<wid> --mode local_onnx` (or choose `cloud_demucs` for 95-score L4 GPU separation during Gate 3.2).
-   - Run `analyze-audio` on the original vocals to get per-phrase character counts & timestamps, then rewrite new lyrics (`audio.vocal_remix.lyrics`) matching each phrase's syllable/character count and rhyme scheme.
-2. **Step 2 — Gate 3.2 Cloud L4 Hot-Review Confirmation (BEFORE rendering video shots!)**:
-   - Upload & run with `--phase audio`: Colab L4 runs **ACE-Step 1.5 Cover/Repaint** (~15–20s) → `audio/cover_song.wav` + L4 Demucs stem extraction (~3–5s) → `audio/cover_vocals.wav`.
-   - Enter the standard **2-min Hot-Review (`studio_start_review` + `doorbell_watch.py --once`)**: the user auditions **Original vs Cover Song vs New Vocals** live in Tab ③ (`🎤 原曲改词翻唱实时试听与热机确认`), and can click **🔁 标重唱** (`--phase audio --only-cover [--seed N]`) or set `repaint_start/repaint_end` for localized line fixes while the L4 GPU stays warm.
-3. **Step 3 — Lip-Sync MV Shots**:
-   - Once the cover song is approved, `sync_loop` has already wired `audio.source_audio_path = "audio/cover_song.wav"` and `audio.vocals_path = "audio/cover_vocals.wav"`. Run `analyze-audio --apply` + `slice-audio-guides`, bind singing shots to `h3_digital_human_lipsync`, and proceed to `--phase shots`!
+1. **Mode 1 — `reuse_original`（完全复用原曲）**:
+   - `vocal_remix.enabled = false`. Run `analyze-audio` locally (0 CU) on the original track to split shots cleanly on phrase gaps + beats, then proceed directly to keyframes & video rendering.
+2. **Mode 2 — `remake_from_original`（基于原曲重新制曲，保留原曲节奏）**:
+   - **Pre-split locally first (0 CU)**: Because melody-locked remaking preserves the original song's tempo & beat structure, you can still run `analyze-audio` on the original song locally to lock shot durations and design keyframes BEFORE booting Colab L4!
+   - **3 Orthogonal Options → Automatic Engine Routing**:
+     - `change_lyrics=true, change_voice=false, change_instrumental=false` → **🏆 S-Tier Default `colab_acemusic_flash_orig_inst`**: ACE-Music-V1-Flash `--cover` → `acemusic stop` (free ~20 GB VRAM) → `Mel-Band RoFormer Karaoke` (or `BS-RoFormer`) separates full-bodied original instrumental → `htdemucs_ft` extracts studio-clean Flash dry vocals → pure-NumPy 10ms onset cross-correlation auto-aligns offset/drift → FFmpeg `amix=normalize=0,alimiter=limit=0.96` full-level mix!
+     - `change_voice=true, change_instrumental=false` → **`colab_soulx_singer_cover`**: SoulX-Singer note-level lyric/voice synthesis (`--control melody`, clones original singer or `cast/<id>_voice.wav`) + full-level `normalize=0` mix onto original instrumental.
+     - `change_instrumental=true` → **`colab_acemusic_flash_cover`**: ACE-Music-V1-Flash 48kHz full-band re-arranged cover + `htdemucs_ft` dry vocals for lip-sync.
+   - **Gate 3.2 Hot-Review on L4 (`--phase audio`)**: Audition Original vs New Cover vs Dry Vocals live in Studio Tab ③ before rendering video shots; once approved, `cover_song.wav` & `cover_vocals.wav` replace the audio track automatically for `--phase shots`.
+3. **Mode 3 — `create_original_song`（从零自造原创歌曲）**:
+   - **Boot GPU FIRST**: Because there is no existing beat grid yet, run Gate 3.2 `--phase audio` (`provider: "colab_acemusic_flash_song"`, `target_duration_sec`) to generate the 48kHz original song + dry vocals and confirm via Hot-Review **BEFORE** running `analyze-audio` to split shots and design keyframes!
 
 ---
 

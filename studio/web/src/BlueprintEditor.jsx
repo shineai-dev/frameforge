@@ -642,72 +642,170 @@ export default function BlueprintEditor({
               </div>
             </div>
 
-            {/* Parody / Cover Vocal Remix MV Config (Local ONNX or Cloud L4 Demucs + ACE-Step 1.5 Cover/Repaint) */}
+            {/* 3-Mode MV Music & Vocal Remix Config (1: Reuse Original | 2: Remake from Original | 3: Create Original Song) */}
             {(() => {
               const vr = audio.vocal_remix || {};
+              const mvMode = vr.mv_music_mode || (vr.enabled ? (vr.provider === 'colab_acemusic_flash_song' ? 'create_original_song' : 'remake_from_original') : 'reuse_original');
               const setVr = (patch) => mutate((d) => {
                 d.audio = { ...(d.audio || {}), vocal_remix: { ...(d.audio?.vocal_remix || {}), ...patch } };
               });
+              const pickRemakeProvider = (cLyr, cVoc, cInst) => {
+                if (cInst) return 'colab_acemusic_flash_cover';
+                if (cVoc) return 'colab_soulx_singer_cover';
+                return 'colab_acemusic_flash_orig_inst';
+              };
+              const applyMvMode = (nextMode) => {
+                if (nextMode === 'reuse_original') {
+                  setVr({ mv_music_mode: 'reuse_original', enabled: false });
+                } else if (nextMode === 'create_original_song') {
+                  setVr({
+                    mv_music_mode: 'create_original_song',
+                    enabled: true,
+                    provider: 'colab_acemusic_flash_song',
+                    separator: vr.separator || 'cloud_demucs',
+                  });
+                } else {
+                  const cLyr = vr.change_lyrics ?? true;
+                  const cVoc = vr.change_voice ?? false;
+                  const cInst = vr.change_instrumental ?? false;
+                  setVr({
+                    mv_music_mode: 'remake_from_original',
+                    enabled: true,
+                    change_lyrics: cLyr,
+                    change_voice: cVoc,
+                    change_instrumental: cInst,
+                    roformer_model: vr.roformer_model || 'mel_band_roformer_karaoke',
+                    provider: vr.provider && vr.provider !== 'colab_acemusic_flash_song' ? vr.provider : pickRemakeProvider(cLyr, cVoc, cInst),
+                    separator: vr.separator || 'cloud_demucs',
+                    ref_audio_strength: vr.ref_audio_strength ?? 0.65,
+                  });
+                }
+              };
               return (
                 <div className="rounded-xl bg-amber-950/20 border border-amber-500/30 px-3.5 py-3 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="flex items-center gap-2 text-amber-200 font-medium cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(vr.enabled)}
-                        onChange={(e) => setVr({
-                          enabled: e.target.checked,
-                          provider: vr.provider || 'colab_soulx_singer_cover',
-                          separator: vr.separator || 'cloud_demucs',
-                          ref_audio_strength: vr.ref_audio_strength ?? 0.65,
-                        })}
-                      />
-                      <span>🎤 启用原曲改词翻唱 MV（保留原曲旋律，用新歌词重唱 · 第 3 阶段热机先试听确认再出视频）</span>
-                    </label>
-                    {vr.enabled && onSeparateAudio && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-amber-200 font-medium">🎵 MV 制曲方案</span>
+                      <select
+                        value={mvMode}
+                        onChange={(e) => applyMvMode(e.target.value)}
+                        className="bg-slate-950 border border-amber-500/40 rounded-lg px-2.5 py-1 text-amber-100 font-medium"
+                      >
+                        <option value="reuse_original">① 完全复用原曲（本地 0 CU 直接拆 Shot）</option>
+                        <option value="remake_from_original">② 基于原曲重新制曲（保留节奏，本地仍可先拆 Shot，热机先制曲再拍）</option>
+                        <option value="create_original_song">③ 从零自造原创歌曲（需先开机制曲确认，再扒拍拆 Shot）</option>
+                      </select>
+                    </div>
+                    {vr.enabled && mvMode === 'remake_from_original' && onSeparateAudio && (
                       <button
                         type="button"
                         onClick={() => onSeparateAudio(vr.separator || 'local_onnx')}
                         className="px-2.5 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-white text-[11px] font-medium cursor-pointer"
                       >
-                        ✂️ {vr.separator === 'cloud_demucs' ? '标记云端 L4 Demucs 分离' : '立即执行本地词曲分离 (0 CU)'}
+                        ✂️ {vr.separator === 'cloud_demucs' ? '标记云端 L4 RoFormer/Demucs 分离' : '立即执行本地词曲分离 (0 CU)'}
                       </button>
                     )}
                   </div>
                   {vr.enabled && (
                     <div className="space-y-2.5 pt-1">
+                      {mvMode === 'remake_from_original' && (
+                        <div className="flex items-center gap-4 flex-wrap rounded-lg bg-slate-950/60 border border-slate-800 px-3 py-2 text-[11px]">
+                          <span className="text-slate-400">制曲定制项（自动匹配最佳引擎）：</span>
+                          <label className="flex items-center gap-1.5 text-slate-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={vr.change_lyrics ?? true}
+                              onChange={(e) => {
+                                const cLyr = e.target.checked;
+                                setVr({ change_lyrics: cLyr, provider: pickRemakeProvider(cLyr, vr.change_voice ?? false, vr.change_instrumental ?? false) });
+                              }}
+                            />
+                            <span>✍️ 改歌词</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 text-slate-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={vr.change_voice ?? false}
+                              onChange={(e) => {
+                                const cVoc = e.target.checked;
+                                setVr({ change_voice: cVoc, provider: pickRemakeProvider(vr.change_lyrics ?? true, cVoc, vr.change_instrumental ?? false) });
+                              }}
+                            />
+                            <span>🗣️ 改声音/克隆原唱音色</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 text-slate-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={vr.change_instrumental ?? false}
+                              onChange={(e) => {
+                                const cInst = e.target.checked;
+                                setVr({ change_instrumental: cInst, provider: pickRemakeProvider(vr.change_lyrics ?? true, vr.change_voice ?? false, cInst) });
+                              }}
+                            />
+                            <span>🎸 改乐器伴奏（重编乐队）</span>
+                          </label>
+                        </div>
+                      )}
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                         <div>
-                          <label className="block text-slate-400 mb-1">改词重唱引擎</label>
+                          <label className="block text-slate-400 mb-1">云端制曲 / 翻唱引擎</label>
                           <select
-                            value={vr.provider || 'colab_soulx_singer_cover'}
+                            value={vr.provider || 'colab_acemusic_flash_orig_inst'}
                             onChange={(e) => setVr({ provider: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
                           >
-                            <option value="colab_soulx_singer_cover">🎤 云端 L4 SoulX-Singer 纯干声改词换声（100% 保原版伴奏 · 逐字音高对齐 · 推荐）</option>
-                            <option value="colab_acemusic_flash_cover">🆕 云端 L4 ACE-Music-V1-Flash Cover（新一代 48kHz · SheetSage2 扒谱整曲重编）</option>
+                            <option value="colab_acemusic_flash_orig_inst">🏆 S级 · Flash 干声 + RoFormer 满血原伴奏（拍点对齐 + 满血混音 · 推荐）</option>
+                            <option value="colab_soulx_singer_cover">🎤 方案 1 · SoulX-Singer 纯干声改词换声（克隆原唱/角色音色 + 原伴奏）</option>
+                            <option value="colab_acemusic_flash_cover">🎸 方案 3 · ACE-Music-V1-Flash 48kHz 整曲重编直出（同谱换乐队音色）</option>
+                            <option value="colab_acemusic_flash_song">✨ 模式 3 · ACE-Music-V1-Flash 从零自造原创歌曲（48kHz）</option>
                             <option value="local_file">📁 直接使用外部翻唱音频（Suno / SynthV 成品）</option>
                           </select>
                         </div>
                         <div>
-                          <label className="block text-slate-400 mb-1">人声 / 伴奏分离方式</label>
-                          <select
-                            value={vr.separator || 'cloud_demucs'}
-                            onChange={(e) => setVr({ separator: e.target.value })}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
-                          >
-                            <option value="cloud_demucs">☁️ 云端 L4 Demucs 高精分离（95 分 · 3–5 秒 · 0 占本机盘）</option>
-                            <option value="local_onnx">🖥️ 本地轻量分离（0 CU · 策划/扒词阶段秒用）</option>
-                          </select>
+                          <label className="block text-slate-400 mb-1">
+                            {vr.provider === 'colab_acemusic_flash_orig_inst' ? '原曲满血伴奏分离模型 (RoFormer)' : '人声 / 伴奏分离方式'}
+                          </label>
+                          {vr.provider === 'colab_acemusic_flash_orig_inst' ? (
+                            <select
+                              value={vr.roformer_model || 'mel_band_roformer_karaoke'}
+                              onChange={(e) => setVr({ roformer_model: e.target.value })}
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                            >
+                              <option value="mel_band_roformer_karaoke">🔥 Mel-Band RoFormer Karaoke（保留和声/吉他空气感 · 气势最强）</option>
+                              <option value="bs_roformer">🧹 BS-RoFormer SDR-12.97（彻底剥离原词合音 · 最干净伴奏）</option>
+                            </select>
+                          ) : (
+                            <select
+                              value={vr.separator || 'cloud_demucs'}
+                              onChange={(e) => setVr({ separator: e.target.value })}
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                            >
+                              <option value="cloud_demucs">☁️ 云端 L4 RoFormer / Demucs 高精分离（0 占本机盘）</option>
+                              <option value="local_onnx">🖥️ 本地轻量分离（0 CU · 策划/扒词阶段秒用）</option>
+                            </select>
+                          )}
                         </div>
                         <div>
-                          <label className="block text-slate-400 mb-1">原曲音频路径（相对作品目录或绝对路径）</label>
-                          <input
-                            value={vr.source_song_path || ''}
-                            onChange={(e) => setVr({ source_song_path: e.target.value })}
-                            placeholder="如 audio/original.mp3"
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
-                          />
+                          <label className="block text-slate-400 mb-1">
+                            {mvMode === 'create_original_song' ? '自造歌曲目标时长（秒）' : '原曲音频路径（相对作品目录或绝对路径）'}
+                          </label>
+                          {mvMode === 'create_original_song' ? (
+                            <input
+                              type="number"
+                              min={12}
+                              max={240}
+                              value={vr.target_duration_sec ?? 45}
+                              onChange={(e) => setVr({ target_duration_sec: Number(e.target.value) })}
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-amber-200"
+                            />
+                          ) : (
+                            <input
+                              value={vr.source_song_path || ''}
+                              onChange={(e) => setVr({ source_song_path: e.target.value })}
+                              placeholder="如 audio/original.mp3"
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100"
+                            />
+                          )}
                         </div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">

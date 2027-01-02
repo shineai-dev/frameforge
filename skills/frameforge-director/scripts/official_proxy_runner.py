@@ -77,9 +77,15 @@ flash_segs = [
     and (not only_bgm or seg["id"] in only_bgm)
 ]
 vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
-vr_provider = vr_cfg.get("provider", "colab_soulx_singer_cover")
+vr_provider = vr_cfg.get("provider", "colab_acemusic_flash_orig_inst")
 only_cover = bool(cfg.get("only_cover"))
-_CLOUD_COVER_PROVIDERS = ("colab_soulx_singer_cover", "colab_acemusic_flash_cover", "colab_acestep_cover")
+_CLOUD_COVER_PROVIDERS = (
+    "colab_acemusic_flash_orig_inst",
+    "colab_soulx_singer_cover",
+    "colab_acemusic_flash_cover",
+    "colab_acemusic_flash_song",
+    "colab_acestep_cover",
+)
 needs_cover = (
     bool(vr_cfg.get("enabled"))
     and vr_provider in _CLOUD_COVER_PROVIDERS
@@ -326,15 +332,18 @@ try:
         src_song = AUDIO_OUT / "source_song.wav"
         cover_dst = AUDIO_OUT / "cover_song.wav"
         cover_vocals = AUDIO_OUT / "cover_vocals.wav"
-        if not src_song.is_file():
-            raise RuntimeError("Vocal remix enabled but /content/ff_work/audio/source_song.wav was not uploaded")
-
-        # Probe source song duration
-        pr_dur = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", str(src_song)],
-            check=True, capture_output=True, text=True,
-        )
-        song_dur = max(10.0, min(240.0, float(pr_dur.stdout.strip() or 30.0)))
+        if vr_provider != "colab_acemusic_flash_song":
+            if not src_song.is_file():
+                raise RuntimeError("Vocal remix enabled but /content/ff_work/audio/source_song.wav was not uploaded")
+            # Probe source song duration
+            pr_dur = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", str(src_song)],
+                check=True, capture_output=True, text=True,
+            )
+            song_dur = max(10.0, min(240.0, float(pr_dur.stdout.strip() or 30.0)))
+        else:
+            total_sb_dur = sum(shot_dur_map.values()) if shot_dur_map else 0.0
+            song_dur = max(12.0, min(240.0, float(vr_cfg.get("target_duration_sec") or total_sb_dur or 45.0)))
         c_seed = int(override_seed) if override_seed is not None else (
             int(vr_cfg["seed"]) if int(vr_cfg.get("seed", -1)) >= 0 else random.randint(0, 2**31 - 1)
         )
@@ -489,16 +498,151 @@ try:
             if not synth_voc:
                 raise RuntimeError("SoulX-Singer inference finished without producing a .wav vocal track")
             shutil.copy2(str(synth_voc), str(cover_vocals))
-            # 6) Mix new dry vocals cleanly back onto 100% lossless original instrumental
+            # 6) Mix new dry vocals cleanly back onto 100% lossless original instrumental (normalize=0 + limiter!)
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-i", str(orig_inst), "-i", str(cover_vocals),
-                    "-filter_complex", "[0:a]volume=0.95[inst];[1:a]volume=1.05[voc];[inst][voc]amix=inputs=2:duration=longest:dropout_transition=2[out]",
+                    "-filter_complex", "[0:a]volume=0.88[inst];[1:a]volume=0.95[voc];[inst][voc]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.96:attack=5:release=50[out]",
                     "-map", "[out]", "-ar", "48000", "-ac", "2", str(cover_dst),
                 ],
                 check=True, capture_output=True,
             )
             vocals_ok = True
+        elif vr_provider == "colab_acemusic_flash_orig_inst":
+            # S-Tier Scheme 2: Flash cover vocals (htdemucs_ft) + RoFormer full-bodied original instrumental + auto beat alignment + normalize=0 full-level mix
+            am_cli = _ensure_acemusic_cli(need_sheetsage2=True)
+            am_cli_used = am_cli
+            lyr_file = AUDIO_OUT / "cover_lyrics.txt"
+            lyr_file.write_text(lyrics_txt, encoding="utf-8")
+            tmp_cov = AUDIO_OUT / "cover_song_flash.flac"
+            flash_full = AUDIO_OUT / "cover_song_flash_full.wav"
+            subprocess.run(
+                [
+                    am_cli, "run", style_p,
+                    "--cover", str(src_song),
+                    "--lyrics-file", str(lyr_file),
+                    "--duration", str(int(round(song_dur))),
+                    "--seed", str(c_seed),
+                    "-o", str(tmp_cov),
+                ],
+                env=_clean_env(),
+                check=True,
+            )
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_cov), "-ar", "48000", "-ac", "2", str(flash_full)], check=True, capture_output=True)
+            # Immediately release ~20 GB VRAM held by Flash vLLM server before RoFormer + htdemucs_ft
+            _stop_acemusic_server(am_cli_used)
+            am_cli_used = None
+
+            # 1) Separate original song with Mel-Band RoFormer Karaoke (or BS-RoFormer) to keep full instrumental harmonics/harmonies
+            try:
+                import audio_separator  # noqa: F401
+            except ImportError:
+                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "audio-separator", "onnxruntime-gpu"], check=True)
+            from audio_separator.separator import Separator
+            rof_dir = AUDIO_OUT / "roformer_orig"
+            rof_dir.mkdir(parents=True, exist_ok=True)
+            rof_choice = str(vr_cfg.get("roformer_model") or "mel_band_roformer_karaoke").strip()
+            rof_ckpt = (
+                "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+                if rof_choice == "bs_roformer"
+                else "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+            )
+            sep_rof = Separator(output_dir=str(rof_dir), output_format="WAV")
+            sep_rof.load_model(model_filename=rof_ckpt)
+            rof_files = [rof_dir / Path(f).name for f in sep_rof.separate(str(src_song))]
+            orig_inst = next((p for p in rof_files if p.is_file() and "(vocals)" not in p.name.lower()), None)
+            orig_voc = next((p for p in rof_files if p.is_file() and "(vocals)" in p.name.lower()), None)
+            if not orig_inst or not orig_voc:
+                raise RuntimeError(f"RoFormer separation did not produce instrumental & vocals stems: {rof_files}")
+
+            # 2) Extract studio-clean dry vocals from Flash cover via 4-bag htdemucs_ft
+            if shutil.which("demucs") is None:
+                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "demucs", "soundfile", "torchcodec"], check=True)
+            fl_sep = AUDIO_OUT / "flash_htdemucs_ft"
+            subprocess.run(
+                [sys.executable, "-m", "demucs", "-n", "htdemucs_ft", "--two-stems=vocals", "--shifts", "2", "-o", str(fl_sep), str(flash_full)],
+                env=_clean_env(),
+                check=True, capture_output=True,
+            )
+            flash_voc = next(iter(fl_sep.rglob("vocals.wav")), None)
+            if not flash_voc:
+                raise RuntimeError("htdemucs_ft failed to extract vocals.wav from Flash cover")
+
+            # 3) Automatic onset cross-correlation offset & drift alignment (pure NumPy, 10ms resolution)
+            import numpy as _np
+            def _load_mono_44k(p):
+                raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-acodec", "pcm_f32le", "-ar", "44100", "-ac", "1", "-"], check=True, capture_output=True).stdout
+                return _np.frombuffer(raw, dtype=_np.float32)
+            def _onset_env(x, hop=441):
+                nf = len(x) // hop
+                fr = x[:nf * hop].reshape(nf, hop)
+                rms = _np.sqrt(_np.mean(fr * fr, axis=1) + 1e-10)
+                diff = _np.maximum(0.0, _np.diff(rms, prepend=rms[0]))
+                e = rms + 2.0 * diff
+                return (e - e.mean()) / (e.std() + 1e-8)
+            def _best_lag_ms(r_e, t_e, max_lag=250):
+                n = min(len(r_e), len(t_e))
+                r_e, t_e = r_e[:n], t_e[:n]
+                bl, bc = 0, -1e9
+                for lg in range(-max_lag, max_lag + 1):
+                    c = float(_np.dot(r_e[lg:], t_e[:n - lg]) / max(1, n - lg)) if lg >= 0 else float(_np.dot(r_e[:n + lg], t_e[-lg:]) / max(1, n + lg))
+                    if c > bc:
+                        bc, bl = c, lg
+                return bl * 10.0, bc
+
+            eo = _onset_env(_load_mono_44k(orig_voc))
+            ef = _onset_env(_load_mono_44k(flash_voc))
+            lag_full, _ = _best_lag_ms(eo, ef)
+            mid_idx = min(len(eo), len(ef)) // 2
+            lag_h1, _ = _best_lag_ms(eo[:mid_idx], ef[:mid_idx], max_lag=200)
+            lag_h2, _ = _best_lag_ms(eo[mid_idx:], ef[mid_idx:], max_lag=200)
+            drift_ms = lag_h2 - lag_h1
+            half_ms = max(1000.0, mid_idx * 10.0)
+            af_parts = ["highpass=f=85"]
+            if 80.0 <= abs(drift_ms) <= 1500.0:
+                t_ratio = max(0.92, min(1.08, 1.0 / (1.0 + (drift_ms / half_ms))))
+                af_parts.append(f"rubberband=tempo={t_ratio:.5f}")
+                adj_lag = lag_h1
+            else:
+                adj_lag = lag_full
+            if adj_lag > 5.0:
+                d_ms = int(round(adj_lag))
+                af_parts.append(f"adelay={d_ms}|{d_ms}")
+            elif adj_lag < -5.0:
+                af_parts.append(f"atrim=start={abs(adj_lag)/1000.0:.4f},asetpts=PTS-STARTPTS")
+            print(f"[Flash+RoFormer] Alignment: offset={adj_lag:+.0f}ms, drift={drift_ms:+.0f}ms, model={rof_ckpt}")
+
+            subprocess.run(["ffmpeg", "-y", "-i", str(flash_voc), "-af", ",".join(af_parts), "-ar", "48000", "-ac", "2", str(cover_vocals)], check=True, capture_output=True)
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", str(orig_inst), "-i", str(cover_vocals),
+                    "-filter_complex", "[0:a]volume=0.88[inst];[1:a]volume=0.95[voc];[inst][voc]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.96:attack=5:release=50[out]",
+                    "-map", "[out]", "-ar", "48000", "-ac", "2", str(cover_dst),
+                ],
+                check=True, capture_output=True,
+            )
+            vocals_ok = True
+        elif vr_provider == "colab_acemusic_flash_song":
+            # Mode 3: From-scratch original song generation via ACE-Music-V1-Flash (48kHz stereo)
+            am_cli = _ensure_acemusic_cli(need_sheetsage2=False)
+            am_cli_used = am_cli
+            lyr_file = AUDIO_OUT / "cover_lyrics.txt"
+            lyr_file.write_text(lyrics_txt, encoding="utf-8")
+            tmp_song = AUDIO_OUT / "original_song_flash.flac"
+            subprocess.run(
+                [
+                    am_cli, "run", style_p,
+                    "--lyrics-file", str(lyr_file),
+                    "--duration", str(int(round(song_dur))),
+                    "--seed", str(c_seed),
+                    "-o", str(tmp_song),
+                ],
+                env=_clean_env(),
+                check=True,
+            )
+            subprocess.run(["ffmpeg", "-y", "-i", str(tmp_song), "-ar", "48000", "-ac", "2", str(cover_dst)], check=True, capture_output=True)
+            _stop_acemusic_server(am_cli_used)
+            am_cli_used = None
         elif vr_provider == "colab_acemusic_flash_cover":
             am_cli = _ensure_acemusic_cli(need_sheetsage2=True)
             am_cli_used = am_cli
@@ -538,8 +682,8 @@ try:
                 task_item["repainting_end"] = float(r_end)
             _run_acestep15_job({"tasks": [task_item]})
 
-        # Extract clean vocals stem from the new cover song on L4 GPU (~3-5s) for H3 lip-sync!
-        if vr_provider != "colab_soulx_singer_cover":
+        # Extract clean vocals stem from the new cover/original song on GPU (~3-5s) for H3 lip-sync!
+        if vr_provider not in ("colab_soulx_singer_cover", "colab_acemusic_flash_orig_inst"):
             vocals_ok = False
             try:
                 if shutil.which("demucs") is None:
@@ -1166,7 +1310,7 @@ try:
         _vr = (sb.get("audio") or {}).get("vocal_remix") or {}
         needs_cover = (
             bool(_vr.get("enabled"))
-            and _vr.get("provider", "colab_soulx_singer_cover") in ("colab_soulx_singer_cover", "colab_acemusic_flash_cover", "colab_acestep_cover")
+            and _vr.get("provider", "colab_acemusic_flash_orig_inst") in ("colab_acemusic_flash_orig_inst", "colab_soulx_singer_cover", "colab_acemusic_flash_cover", "colab_acemusic_flash_song", "colab_acestep_cover")
             and (bool(cfg.get("only_cover")) or bool(cfg.get("force")) or not (WORK / "audio" / "cover_song.wav").is_file())
         )
         if (needs_bgm or needs_cover) and (WORK / "run_bgm.py").is_file():
@@ -1698,7 +1842,7 @@ def upload_job(
 
     if not config_only:
         vr_cfg = (sb.get("audio") or {}).get("vocal_remix") or {}
-        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_soulx_singer_cover") in ("colab_soulx_singer_cover", "colab_acemusic_flash_cover", "colab_acestep_cover"):
+        if vr_cfg.get("enabled") and vr_cfg.get("provider", "colab_acemusic_flash_orig_inst") in ("colab_acemusic_flash_orig_inst", "colab_soulx_singer_cover", "colab_acemusic_flash_cover", "colab_acestep_cover"):
             raw_src = str(vr_cfg.get("source_song_path") or (sb.get("audio") or {}).get("source_audio_path") or "").strip()
             if raw_src:
                 sp = Path(raw_src) if Path(raw_src).is_absolute() else (work_dir / raw_src)

@@ -1,8 +1,8 @@
 {
   "name": "parody-cover-mv",
-  "title": "🎤 自制 MV / 原曲改词翻唱 MV 方案",
+  "title": "🎤 自制 MV 全能方案（原曲复用 / 原曲重制 / 从零造歌）",
   "category": "音乐MV",
-  "description": "完整自制 MV 成熟方案：支持直接用原曲生成卡点对口型画面，或开启「原曲改词翻唱」保留曲子旋律——默认用 SoulX-Singer（100% 保留原版无损伴奏 + 逐字音高对齐），也可选 ACE-Music-V1-Flash（48kHz 整曲重编翻唱），在热机阶段试听确认后再锁音对口型生成 1080p MV。",
+  "description": "完整自制 MV 三大模式成熟方案：① 完全复用原曲（本地 0 CU 直接拆 Shot）；② 基于原曲重新制曲（自由勾选是否改歌词 / 改声音 / 改乐器伴奏，不改变节奏，本地仍先拆 Shot，热机默认走 S 级 Flash 干声 + RoFormer 满血原伴奏对齐混音，也可选 SoulX-Singer 换声或 Flash 乐队重编）；③ 从零自造原创歌曲（先开机造歌确认，再扒拍拆 Shot 拍 MV）。",
   "defaults": {
     "resolution": { "width": 1920, "height": 1080, "fps": 24 },
     "audio": {
@@ -12,13 +12,19 @@
       "subtitle_mode": "single",
       "subtitle_align": "whisper",
       "vocal_remix": {
+        "mv_music_mode": "remake_from_original",
         "enabled": true,
-        "provider": "colab_soulx_singer_cover",
+        "change_lyrics": true,
+        "change_voice": false,
+        "change_instrumental": false,
+        "provider": "colab_acemusic_flash_orig_inst",
+        "roformer_model": "mel_band_roformer_karaoke",
         "separator": "cloud_demucs",
         "source_song_path": "",
+        "target_duration_sec": 45,
         "lyrics": "",
-        "style_prompt": "expressive studio lead vocal, crisp diction, well-balanced mix",
-        "style_prompt_zh": "富有表现力的棚录主唱人声，咬字清晰，人声与伴奏融合自然",
+        "style_prompt": "expressive studio lead vocal, crisp diction, passionate performance, well-balanced mix",
+        "style_prompt_zh": "富有表现力的棚录主唱人声，咬字清晰，情绪饱满，人声与伴奏融合自然",
         "ref_audio_strength": 0.65
       }
     },
@@ -38,34 +44,57 @@
     "h3_mode": "ref2va"
   },
   "pipeline_steps": [
-    { "id": "separate", "label": "① 原曲词曲分离 & 扒词扒拍 (0 CU)", "desc": "分离原唱干声与伴奏，分析每句歌词字数与重拍点" },
-    { "id": "cover_gate", "label": "② 热机改词翻唱试听确认 (Gate 3.2)", "desc": "可选：SoulX-Singer（100% 原伴奏）或 ACE-Music-V1-Flash（48kHz 整曲重编）唱新词，热机试听满意后放行", "optional": true },
-    { "id": "beat_cut", "label": "③ 歌词句界 + 重拍吸附切镜", "desc": "按 4–9s 黄金时长切分分镜，绝不在歌词中间拦腰切断" },
-    { "id": "lipsync_render", "label": "④ 锁音对口型生视频 & 1080p 云端增强", "desc": "主唱镜头用干声驱动 h3_digital_human_lipsync，自动 1080p 超分" },
-    { "id": "final_mv", "label": "⑤ 全曲零漂移合片 & 歌词字幕", "desc": "setpts 精确贴拍 + 全曲无损音轨铺底 + Whisper 歌词轴" }
+    { "id": "music_mode", "label": "① 选定 MV 制曲模式（原曲复用 / 原曲重制 / 从零造歌）", "desc": "模式 1 & 2 不改变原曲节拍，可先在本地 0 CU 完成拆 Shot 与分镜设计；模式 3 须先开机造歌确认后再拆 Shot" },
+    { "id": "beat_cut", "label": "② 歌词句界 + 重拍吸附拆 Shot (模式1/2本地0CU先做)", "desc": "按 4–9s 黄金时长切分分镜，绝不在歌词中间拦腰切断；模式 3 在造歌完成后执行本步" },
+    { "id": "cover_gate", "label": "③ L4 热机制曲与试听确认 (Gate 3.2)", "desc": "模式 2：按「改歌词/改声音/改伴奏」路由至 S级 RoFormer+Flash / SoulX-Singer / Flash 整曲重编；模式 3：Flash 从零造歌。试听确认后无缝替换音轨", "optional": true },
+    { "id": "lipsync_render", "label": "④ 锁音对口型生视频 & 1080p 云端增强", "desc": "主唱镜头用纯干声驱动 h3_digital_human_lipsync，自动 1080p 超分" },
+    { "id": "final_mv", "label": "⑤ 全曲零漂移合片 & 歌词字幕", "desc": "setpts 精确贴拍 + 全曲无损音轨铺底 + Whisper 歌词轴（进阶动态卡拉OK字幕可参考 ai_subtitle_enhance）" }
   ],
   "input_fields": [
     {
+      "key": "mv_music_mode",
+      "label": "MV 制曲方案（三大模式）",
+      "type": "select",
+      "default": "remake_from_original",
+      "options": [
+        { "value": "reuse_original", "label": "① 完全复用原曲（本地 0 CU 直接拆 Shot，不重唱）" },
+        { "value": "remake_from_original", "label": "② 基于原曲重新制曲（保留节奏，本地仍先拆 Shot，热机出新曲再拍）" },
+        { "value": "create_original_song", "label": "③ 从零自造原创歌曲（需先开机用 Flash 造歌确认，再拆 Shot）" }
+      ]
+    },
+    {
       "key": "source_song_path",
-      "label": "原曲音频路径（MP3 / WAV，留空可建完后再填）",
+      "label": "原曲音频路径（模式 1 / 2 必填，模式 3 留空）",
       "type": "text",
       "default": "",
       "placeholder": "如 audio/original.mp3 或本地绝对路径"
     },
     {
-      "key": "enable_vocal_remix",
-      "label": "是否替换原唱歌词与人声（保留原曲旋律，默认 SoulX-Singer 100% 原伴奏改词）",
+      "key": "change_lyrics",
+      "label": "[模式 2] 是否改歌词（新歌词替换原唱词）",
       "type": "checkbox",
       "default": true
     },
     {
-      "key": "separator_mode",
-      "label": "词曲分离方式",
+      "key": "change_voice",
+      "label": "[模式 2] 是否改声音 / 克隆原唱或指定角色音色（勾选将自动优先走 SoulX-Singer）",
+      "type": "checkbox",
+      "default": false
+    },
+    {
+      "key": "change_instrumental",
+      "label": "[模式 2] 是否改乐器伴奏（勾选将走 Flash 48kHz 现代乐队重编直出；不勾选则默认保留 100% 原版满血伴奏）",
+      "type": "checkbox",
+      "default": false
+    },
+    {
+      "key": "roformer_model",
+      "label": "[模式 2 保留原伴奏] 原曲满血伴奏分离模型",
       "type": "select",
-      "default": "cloud_demucs",
+      "default": "mel_band_roformer_karaoke",
       "options": [
-        { "value": "cloud_demucs", "label": "☁️ 云端 L4 Demucs 高精分离（95 分 · 3–5 秒）" },
-        { "value": "local_onnx", "label": "🖥️ 本地轻量分离（0 CU · 策划阶段秒用）" }
+        { "value": "mel_band_roformer_karaoke", "label": "🔥 Mel-Band RoFormer Karaoke（保留和声/吉他空气感 · 气势最强 · 推荐）" },
+        { "value": "bs_roformer", "label": "🧹 BS-RoFormer SDR-12.97（彻底剥离所有原词合音 · 最干净伴奏）" }
       ]
     },
     {
@@ -82,10 +111,10 @@
     },
     {
       "key": "remix_lyrics_theme",
-      "label": "改词主题或新歌词草稿（选填，留空则由导演 Agent 协助填词）",
+      "label": "新歌词草稿或主题（模式 2 改词 / 模式 3 自造歌填写，留空则由导演 Agent 协助填词）",
       "type": "textarea",
       "default": "",
-      "placeholder": "例如：把原曲改成打工人周五下班的欢快吐槽歌词，保持原句字数押韵…"
+      "placeholder": "例如：把原曲改成打工人吐槽歌词，保持原句字数押韵；或模式 3 描述原创歌曲主题与曲风…"
     }
   ],
   "rhythm_template": {
@@ -94,12 +123,14 @@
     "representative_shot_rule": "优先抽 1 个副歌主唱对口型特写镜做 Gate 3.3 验收"
   },
   "prompt_rules": [
-    "先扒原曲每句字数与毫秒时间轴，新歌词每句字数尽量与原句误差 <= 1–2 字，避免 ACE-Step 赶拍或吞字。",
-    "主唱特写镜头使用 h3_digital_human_lipsync 工作流并绑定干声切片（slice_vocals），避免大幅度背身或遮挡嘴部。",
-    "纯伴奏前奏/间奏镜头切为 beat_sync（slice_source_audio）或自由空镜（none），与演唱特写形成节奏对比。"
+    "模式 1（原曲复用）与模式 2（基于原曲重制）均不改变原曲节拍结构：先在本地 0 CU 用原曲跑 analyze-audio 切好 Shot 与分镜设计，再上 L4 热机。",
+    "模式 3（从零自造歌）没有既定节拍：必须先在 L4 Gate 3.2 跑 --phase audio (colab_acemusic_flash_song) 生成原创歌曲并试听确认，再用生成好的 cover_song.wav 跑 analyze-audio 切分 Shot。",
+    "模式 2 自动引擎路由：不改伴奏+改歌词 → S级 colab_acemusic_flash_orig_inst（Flash 干声 + RoFormer 满血原伴奏 + 自动拍点对齐 + normalize=0 满血混音）；不改伴奏+改声音/克隆音色 → colab_soulx_singer_cover；改乐器伴奏 → colab_acemusic_flash_cover（48kHz 乐队重编直出）。",
+    "主唱特写镜头使用 h3_digital_human_lipsync 工作流并绑定纯干声切片（slice_vocals），避免大幅度背身或遮挡嘴部。"
   ],
   "lessons": [
-    "务必在 Gate 3.2（音频热机审听阶段）先试听确认 cover_song.wav 与 cover_vocals.wav 满意后，再开启全片分镜视频渲染。",
-    "翻唱确认后，直接用新生成的 cover_vocals.wav 跑 analyze-audio --apply 重拍吸附切镜，保证零累计漂移。"
+    "FFmpeg amix 混音必须带 normalize=0 与 alimiter=limit=0.96，否则默认 normalize=1 会把伴奏音量砍掉 -6 dB 导致气势发虚。",
+    "原曲伴奏分离务必用 Mel-Band RoFormer Karaoke（保留和声/吉他空气感）或 BS-RoFormer，不要直接用 Demucs 拆原曲伴奏（Demucs 会把和声与吉他高频泛音一起抠薄）。",
+    "务必在 Gate 3.2（L4 热机审听阶段）先试听确认 cover_song.wav 与 cover_vocals.wav 满意后，再开启全片分镜视频渲染。"
   ]
 }

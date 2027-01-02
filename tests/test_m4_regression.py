@@ -670,6 +670,10 @@ class TestM4Regression(unittest.TestCase):
         self.assertIn("--midi_transcribe", bgm_tpl)
         self.assertIn("cli.inference", bgm_tpl)
         self.assertIn("pypinyin", bgm_tpl)
+        self.assertIn("colab_acemusic_flash_orig_inst", bgm_tpl)
+        self.assertIn("colab_acemusic_flash_song", bgm_tpl)
+        self.assertIn("mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt", bgm_tpl)
+        self.assertIn("normalize=0", bgm_tpl)
 
         # 2. motion_extend with lock_first_frame=True must mount MiniMaxH3AddGuide(frame_idx=0)
         tpl_src = opr.REMOTE_RUNNER_TEMPLATE
